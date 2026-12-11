@@ -244,6 +244,26 @@ export interface GroundView {
   readonly scale: number;
   /** Width of the soft edge, patch tiles. */
   readonly fade: number;
+  /**
+   * A real place: the map's locs inside the patch are drawn too (walls, wall decoration, objects; roofs left out),
+   * from `planes` (default the plane of `from`), lying flat like the floor.
+   */
+  readonly locs?: boolean;
+  readonly planes?: readonly number[];
+  /** Map locs left out of the patch (a scene draws its own copy): its id and a map tile its footprint covers. */
+  readonly omit?: readonly { readonly id: number; readonly x: number; readonly y: number }[];
+  /**
+   * A cutaway: walls and wall decoration (shapes 0..9; with `objects` every loc but ground decoration) on map tiles
+   * nearer the viewer than tile (x, y)'s row are left out, the viewer on side `view` (0 south, 1 west, 2 north, 3 east);
+   * with `half` an object goes only if its centre is within `half` tiles of tile (x, y) across the view (in front of
+   * the boss, not off to its sides).
+   */
+  readonly cut?: { readonly x: number; readonly y: number; readonly view: number; readonly objects?: boolean; readonly half?: number };
+  /**
+   * Keep the map's heights (a raised bank, a pool's floor) instead of drawing it flat: the ground under world point
+   * (x, y) on `plane` (tile units, fractional) lies at the stage floor, the rest stands up or sinks from it.
+   */
+  readonly relief?: { readonly x: number; readonly y: number; readonly plane: number };
 }
 
 /**

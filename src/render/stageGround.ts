@@ -2,18 +2,20 @@
 // terrain's own colours and light (terrain.ts) and drawn flat each frame where the scene stands, turned with its
 // slot. Its edge fades out (vertex alpha) and darkens toward the backdrop, so the patch has no hard border.
 
-import { TILE_UNITS, regionsUnder, type GroundView, type MapSquare } from '../shared';
+import { inPlace, regionsUnder, TILE_UNITS, type GroundView, type LocDef, type MapSquare, type PlaceRect } from '../shared';
 import { shade, type LitModel } from './lighting';
-import { emitStatic } from './scene';
-import { buildGrid, emitTerrain, type TerrainDefs } from './terrain';
+import { emitStatic, locCentre, xzRadius } from './scene';
+import { addLocShadow, buildGrid, emitTerrain, locShadowAmount, type TerrainDefs } from './terrain';
 import { cos11, sin11 } from './trig';
 import { packAbhsl, VertexWriter, WORDS } from './vertices';
 
 /**
  * Own values, by eye: the patch's lift over the stage glass (units), how dark its rim gets (0..1), and the depth bias
- * of its ground decoration over its own floor (small: a ground spotanim's own bias still wins over it).
+ * of its ground decoration over its own floor (small: a ground spotanim's own bias still wins over it), and how far each
+ * lower plane's floor of a real place sits under the one above, and how tall an object may be and still count as floor
+ * for a cutaway (units).
  */
-export const GROUND = { lift: 3, dim: 0.6, decorBias: 24 } as const;
+export const GROUND = { lift: 3, dim: 0.6, decorBias: 24, planeDrop: 2, flatTop: 32 } as const;
 /** Loc shape of ground decoration (the map's floor planes, cracks, flowers). */
 const GROUND_DECOR = 22;
 
@@ -42,15 +44,21 @@ const smooth = (a: number, b: number, t: number): number => {
   return k * k * (3 - 2 * k);
 };
 
+/** What a patch reads of a loc def: footprint, shadow and model kind. */
+export type PatchLocDef = Pick<LocDef, 'sizeX' | 'sizeY' | 'castsShadow' | 'anim' | 'mergeNormals'>;
+
 /**
  * Build a patch from loaded map squares: the terrain of `w` x `h` tiles from `from` on its plane and its ground
- * decoration (shape 22 locs: many floors are drawn by them), heights flattened (the light keeps their slopes). The
- * rim is an ellipse inside the rectangle: transparent at its edge, opaque `fade` tiles in, and darkening from the
- * middle out. Null when a square it needs is not loaded.
+ * decoration (shape 22 locs: many floors are drawn by them), heights flattened (the light keeps their slopes). With
+ * `locs` (a real place) every loc inside it on its planes is drawn too (placeShape: walls, wall decoration, objects),
+ * standing on the flattened floor and casting its shadow on it, less those in `omit`. The rim is an ellipse inside
+ * the rectangle: transparent at its edge, opaque `fade` tiles in, and darkening from the middle out. Null when a
+ * square it needs is not loaded.
  */
 export function buildGroundPatch(
-  g: Pick<GroundView, 'from' | 'w' | 'h' | 'fade'>, square: (r: number) => MapSquare | undefined, defs: TerrainDefs,
-  decor: (id: number, rotation: number) => LitModel | null = () => null,
+  g: Pick<GroundView, 'from' | 'w' | 'h' | 'fade' | 'locs' | 'planes' | 'omit' | 'cut' | 'relief'>, square: (r: number) => MapSquare | undefined, defs: TerrainDefs,
+  model: (id: number, shape: number, rotation: number) => LitModel | null = () => null,
+  locDef: (id: number) => PatchLocDef | undefined = () => undefined,
 ): GroundPatch | null {
   const squares: MapSquare[] = [];
   for (const r of regionsUnder(g.from, g.w, g.h)) {
@@ -62,18 +70,70 @@ export function buildGroundPatch(
   const out = new VertexWriter(1 << 12);
   // Texture ids stand in for layers here; the frame maps them to layers (or average colours) when it draws.
   const byId = (id: number): number => id;
-  emitTerrain(grid, g.from.plane, defs, out, byId);
-  const floorEnd = out.count;
-  // Ground decoration on the flattened floor (its own alpha faces join the stream: the rim decides the pass).
-  grid.heights.fill(0);
-  const see = new VertexWriter(1 << 8);
-  for (const sq of squares) {
-    for (const l of sq.locs) {
-      const x = l.x - g.from.x, y = l.y - g.from.y;
-      if (l.shape !== GROUND_DECOR || l.plane !== g.from.plane || x < 0 || y < 0 || x >= g.w || y >= g.h) continue;
-      const m = decor(l.id, l.rotation);
-      if (m) emitStatic(m, grid, l.plane, x * TILE_UNITS + 64, y * TILE_UNITS + 64, true, defs, out, see, 0, byId);
+  // A real place takes every drawn loc on its planes; otherwise only the floor's ground decoration.
+  const place: PlaceRect = { from: g.from, w: g.w, h: g.h, planes: g.planes };
+  const omitted = (l: { id: number; x: number; y: number; rotation: number; shape: number }, d: PatchLocDef | undefined): boolean =>
+    !!g.omit?.some((o) => {
+      const odd = (l.rotation & 1) === 1, sx = l.shape >= 10 && l.shape <= 11 ? (odd ? d?.sizeY : d?.sizeX) ?? 1 : 1;
+      const sy = l.shape >= 10 && l.shape <= 11 ? (odd ? d?.sizeX : d?.sizeY) ?? 1 : 1;
+      return o.id === l.id && o.x >= l.x && o.y >= l.y && o.x < l.x + sx && o.y < l.y + sy;
+    });
+  // A cutaway: walls toward the viewer from the cut tile's row go (0 south, 1 west, 2 north, 3 east of it); with
+  // `objects` the objects too, but not a flat one (a floor laid as locs, the Wardens' room).
+  const cutAway = (l: { id: number; x: number; y: number; shape: number; rotation: number }): boolean => {
+    const c = g.cut;
+    if (!c || l.shape > (c.objects ? 11 : 9)) return false;
+    const v = c.view & 3;
+    const near = v === 0 ? l.y < c.y : v === 1 ? l.x < c.x : v === 2 ? l.y > c.y : l.x > c.x;
+    if (!near) return false;
+    if (l.shape <= 9) return true;
+    if (c.half !== undefined) {
+      // An object off to the boss's side (rocks along a bank) does not hide it: only those in front of it go.
+      const d = locDef(l.id), odd = (l.rotation & 1) === 1, sx = (odd ? d?.sizeY : d?.sizeX) ?? 1, sy = (odd ? d?.sizeX : d?.sizeY) ?? 1;
+      const across = v & 1 ? l.y + sy / 2 - (c.y + 0.5) : l.x + sx / 2 - (c.x + 0.5);
+      if (Math.abs(across) > c.half) return false;
     }
+    return -(model(l.id, l.shape, l.rotation)?.minY ?? 0) > GROUND.flatTop;
+  };
+  const taken = squares.flatMap((sq) => sq.locs.filter((l) => (g.locs ? inPlace(place, l) : l.shape === GROUND_DECOR && l.plane === g.from.plane
+    && l.x >= g.from.x && l.y >= g.from.y && l.x < g.from.x + g.w && l.y < g.from.y + g.h) && !omitted(l, locDef(l.id)) && !cutAway(l)));
+  // Loc shadows darken the floor's light (as the static scene does), so they go in before the terrain.
+  if (g.locs) {
+    for (const l of taken) {
+      const d = locDef(l.id);
+      if (!d || d.castsShadow === false) continue;
+      let amount = 0;
+      if (l.shape === 10 || l.shape === 11) {
+        const m = model(l.id, l.shape, l.rotation);
+        if (!m) continue;
+        amount = locShadowAmount(d.anim !== -1 || d.mergeNormals ? null : xzRadius(m));
+      }
+      const odd = (l.rotation & 1) === 1;
+      addLocShadow(grid, l.plane, l.x - g.from.x, l.y - g.from.y, l.shape, l.rotation, odd ? d.sizeY : d.sizeX, odd ? d.sizeX : d.sizeY, amount);
+    }
+  }
+  // A real place shows the planes under its own through its holes (the client draws every plane up to the
+  // player's): each lower floor flattened a little under the one above it, so the upper one wins where both are.
+  const drops: [number, number][] = [];
+  for (let pl = g.locs ? 0 : g.from.plane; pl <= g.from.plane; pl++) {
+    emitTerrain(grid, pl, defs, out, byId);
+    drops.push([out.count, (g.from.plane - pl) * GROUND.planeDrop]);
+  }
+  const floorEnd = out.count;
+  // With relief the map's heights stay about the reference point's ground, none lower (the stage glass would hide
+  // it: a pool's far floor and lower planes lie flat at the boss's feet); otherwise locs stand on the flat floor
+  // (their own alpha faces join the stream: the rim decides the pass). The light was taken from the real slopes.
+  const rf = g.relief;
+  const ref = rf ? grid.heightAt((rf.x - g.from.x) * TILE_UNITS, (rf.y - g.from.y) * TILE_UNITS, rf.plane) : 0;
+  if (rf) for (let i = 0; i < grid.heights.length; i++) grid.heights[i] = Math.min(grid.heights[i]!, ref);
+  else grid.heights.fill(0);
+  const see = new VertexWriter(1 << 8);
+  for (const l of taken) {
+    const m = model(l.id, l.shape, l.rotation);
+    if (!m) continue;
+    const d = locDef(l.id);
+    const [cx, cz] = locCentre(l.x, l.y, l.shape, l.rotation, d?.sizeX ?? 1, d?.sizeY ?? 1, g.from.x, g.from.y);
+    emitStatic(m, grid, l.plane, cx, cz, true, defs, out, see, 0, byId);
   }
   out.append(see);
   const n = out.count;
@@ -91,7 +151,7 @@ export function buildGroundPatch(
     const k = 1 - GROUND.dim * smooth(0, 1, r);
     const abhsl = out.abhsl(i), c = abhsl & 0xffff, own = (abhsl >>> 24) & 255;
     p.x[i] = ex;
-    p.y[i] = i < floorEnd ? 0 : y;
+    p.y[i] = i < floorEnd ? drops.find(([end]) => i < end)![1] + (rf ? Math.min(0, y - ref) : 0) : y - ref;
     p.z[i] = nz;
     p.bias[i] = i < floorEnd ? 0 : GROUND.decorBias;
     p.flags[i] = out.i16[i * WORDS * 2 + 11]!;

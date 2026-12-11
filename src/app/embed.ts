@@ -15,6 +15,8 @@ export interface EmbedQuery {
   readonly solo: boolean;
   /** `preload=1`: sim:ready waits for the host's sim:preload and everything it names (docs/embed.md "Preload"). */
   readonly preload: boolean;
+  /** `arena=1`: a boss with no scene ground of its own stands in its fight's arena (docs/embed.md "Arenas"). */
+  readonly arena: boolean;
 }
 
 const NPC_KEY = /^npc:(\d{1,7})$/;
@@ -36,7 +38,7 @@ export function parseEmbed(search: string, known: readonly string[]): EmbedQuery
   const list = (name: string): string[] => (q.get(name) ?? '').split(',').map((s) => s.trim()).filter(Boolean);
   const keys = [...list('bosses'), ...list('npcs').map((id) => `npc:${id}`)];
   const ids = [...new Set(keys.filter((k) => known.includes(k) || npcSlotId(k) !== null))];
-  return { bosses: ids.length ? ids : null, front: q.get('front'), fit: q.get('fit') === 'front' ? 'front' : 'ring', solo: q.get('solo') === '1', preload: q.get('preload') === '1' };
+  return { bosses: ids.length ? ids : null, front: q.get('front'), fit: q.get('fit') === 'front' ? 'front' : 'ring', solo: q.get('solo') === '1', preload: q.get('preload') === '1', arena: q.get('arena') === '1' };
 }
 
 /** The stage entry of a cache npc slot: no fight, no setup, only what the ring and its dock DOM read. */

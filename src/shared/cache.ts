@@ -1,7 +1,7 @@
 // Cache layer contracts (docs/cache.md). Implemented in src/cache, consumed by render, ui, content and app.
 
 import type { HealthbarDef, HitsplatDef, KitDef, LocDef, NpcDef, ObjDef, OverlayDef, SeqDef, SpotAnimDef, TextureDef, UnderlayDef } from './defs';
-import type { MapSquare } from './map';
+import type { MapSquare, PlaceRect } from './map';
 import type { FrameData, Framemap, ModelData, SkeletalAnim } from './model';
 import type { BitmapFont, Sprite } from './sprite';
 
@@ -106,6 +106,11 @@ export interface AssetManifest {
   readonly regions?: readonly number[];
   /** Regions whose floor alone is needed (stage scene ground): the map square, floor configs and overlay textures, no loc models. */
   readonly floors?: readonly number[];
+  /**
+   * Real places (stage scene ground with its map locs): each rect's map squares load as `floors`, plus the def, models
+   * and retextures of every loc whose tile is inside it on its planes (default the plane of `from`).
+   */
+  readonly places?: readonly PlaceRect[];
   /**
    * Map squares built in code (the boss select floor): mapSquare() serves them like decoded regions, and their floor and loc
    * configs, models and textures load as a region's do.

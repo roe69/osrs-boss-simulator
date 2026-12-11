@@ -23,6 +23,7 @@ glints, the fog and backdrop, and the front boss's showcase seqs, with no contro
 - `solo=1`: only the front slot is on the stage from the start, as after `sim:solo` on (below).
 - `preload=1`: `sim:ready` waits for the host's `sim:preload` and everything it names, and for a still stage
   ("Preload", below). Without it `sim:ready` comes on the first rest, as before.
+- `arena=1`: a boss slot stands in its own fight's arena ("Arenas", below).
 - `front=<id>`: the first front boss (an encounter id or an `npc:<id>` key); default the first on the ring. localStorage `sim.bossSelect` is neither
   read nor written.
 
@@ -102,34 +103,47 @@ swap; a slot coming into view during a turn spawns only the first time (once loa
 its distance).
 
 - Every slot looks the same, boss or `npc:<id>` (a boss's own `showcase.spawn` / `despawn` seqs are not played):
-  - spawn: the model grows from nothing to full size about its feet in 12 client cycles (0.24 s), eased out
-    (cubic), starting at a full glow that cools to none over 20 cycles (0.4 s);
-  - despawn: at full size it heats up to the full glow over 7 cycles, then shrinks into its feet over 10 cycles,
-    eased in (cubic): 0.34 s in all.
-- The glow is an HSL tint toward lightness 127 at up to 64 of 128 (`PRESENCE.glow`, the client's recolour rule,
+  - spawn: the model grows from nothing to full size about its feet in 30 client cycles (0.6 s), eased out
+    (quadratic), starting at a full glow that cools to none over 35 cycles (0.7 s), eased at both ends
+    (smoothstep: it holds, then fades);
+  - despawn: at full size it heats up to the full glow over 12 cycles (smoothstep), then shrinks into its feet over
+    20 cycles, eased at both ends (smoothstep, so it slows to nothing rather than vanishing at speed): 0.64 s in all.
+- The glow is an HSL tint toward lightness 127 at up to 56 of 128 (`PRESENCE.glow`, the client's recolour rule,
   docs/render.md 3.5), hue and saturation kept: a lighter, hotter model with its shading kept. Textured faces take
   no tint, as in the client. Size and glow ride on `ActorView.scale` / `tint` (`LocView.scale` / `tint` for a boss
-  drawn as a loc); nothing else on the stage changes.
+  drawn as a loc).
+- The scene (see Scenes) spawns and despawns as one with the same look and timings (one more presence, `scenePresence`
+  in `src/app/main.ts`): its actors and locs grow about their feet and glow, items, projectiles and mapanims scale,
+  the ground patch grows about its centre, its sprites, tile markers and hitsplats fade with its size. A new or
+  cleared `sim:scene` makes the shown one despawn at once; the new one takes the stage once it has gone. A scene
+  that is not `fixed` stands in front of its boss, so a solo swap despawns and spawns it with the boss; a `fixed`
+  scene stays through a swap that changes only the boss.
+- Solo: the spotlight (shaft and lit floor) fades out over a swap and back in with the new slot (time constant
+  120 ms), so the cut never moves a lit spot; the clear ring the stage fog leaves round the front stand eases to a
+  new stand's size (`BACKDROP_EASE`) instead of snapping.
 - A slot waits, not drawn, until its showcase seqs are loaded, then spawns; on a cold first load the stage shows its
   floor until then. The front boss plays no showcase seqs until it has spawned.
 - A spawn cut short by a despawn (or the other way round) starts from the model's size and glow at that moment.
-- Solo swap: `sim:select` while solo is taken at once and never waits; the front slot despawns, then, with nothing
-  left on the stage and the new slot loaded, the ring is at the new slot with no turn or fade (`RingTurn.cut`) and it
-  spawns there. The camera jumps to the new slot's fit at the cut, unless a `fixed` scene is on the stage: then
-  it eases there, as the scene stays. Another select meanwhile just changes where it goes; `sim:selected` comes when the new slot rests.
+- Solo swap: `sim:select` while solo is taken at once and never waits; the front slot (and a scene that is not
+  `fixed`, or one being replaced) despawns, then, with nothing left on the stage, the new slot loaded and any new
+  scene loaded, the ring is at the new slot with no turn or fade (`RingTurn.cut`) and the slot and the scene spawn
+  there together. The camera jumps to the new slot's fit at the cut (unseen: the stage is clear), unless a `fixed`
+  scene is on the stage: then it eases there, as the scene stays. A card change (select + scene) thus takes about
+  1.3 s: 0.64 s out, the cut, 0.7 s in. Another select meanwhile just changes where it goes; `sim:selected` comes when the new slot rests.
   `sim:solo` off during a swap turns the ring to the asked slot as usual.
 - Empty (`sim:empty`): no slot is wanted. A select cuts the ring the same way and nothing spawns there until empty
   is off. With `fit=front` and a scene set, the camera frames the scene as if a human-size boss (`EMPTY_STAND` in
   `src/app/main.ts`, 64 x 240 units) stood on the scene's front row: at that boss's pitch (`EMPTY_PITCH`, from
   `ringPitch`), the stand-in at FRONT_FIT's height share and the scene inside its `parts` share, and a scene with
   no `scale` at its real size (scaled against the stand-in, not the boss out of sight). The camera eases from the
-  boss's fit to that one and back when empty goes off, and also across a select while empty (the scene stays on the
-  stage, so it never jumps). A scene set while empty changes starts again from its `start` tick, placed for the new
-  scale. Scene steps on
+  boss's fit to that one and back when empty goes on or off; a scene that is not `fixed` despawns first and the
+  camera follows the change only once it has gone (then the scene spawns again placed for the new scale, from its
+  `start` tick). A select while empty cuts like a solo swap: such a scene despawns and comes back at the new slot. Scene steps on
   `'boss'` are ignored while empty (its seqs, spotanims and facing have no model to play on); a projectile from or
   to `'boss'` still flies from or to the slot's tile.
 - `__sim.ring` has `solo`, `empty`, `soloNext` (the slot a swap goes to, -1 = none) and `presence` (each slot's
-  state: `hidden`, `waiting`, `spawning`, `shown`, `despawning`).
+  state: `hidden`, `waiting`, `spawning`, `shown`, `despawning`), `scenePresence` (the scene's, null outside embed)
+  and `sceneScale` (the scene's size now, 0..1).
 
 ## Scenes
 A scene is a small play a host sets with `sim:scene`: players in plain cache outfits, npcs, floating item models,
@@ -138,7 +152,8 @@ engine, no input, nothing in a replay. Code: `src/app/stageScene.ts` (parse, ass
 the `sim:scene` branch and `ringSnapshot` in `src/app/main.ts`; sample `src/app/stageScene.sample.ts`.
 
 - The scene is checked first (`parseScene`); a scene it refuses is logged to the console and changes nothing.
-  Its assets then load; the scene shown until then stays (a newer `sim:scene` wins over a slower one).
+  Its assets then load; in embed the scene shown despawns meanwhile and the new one spawns once it has gone and
+  loaded ("Spawn and despawn" above; a newer `sim:scene` wins over a slower one).
 - It plays once the ring rests, from that tick, in front of whichever boss is at the front; a turn hides it and
   the next rest starts it again from its `start` tick (unless `fixed`, below). While a scene is set the front boss plays no showcase seqs
   of its own, only the scene's.
@@ -177,7 +192,7 @@ The front boss is never scaled. Orientations are JAU11 (0 south, 512 west, 1024 
       seq?: 808,            // looped while it stands (a player's stand seq, an npc's base seq)
       spot?: { id, height },// played at every loop start
       path?: [[0, 0], [1, 0], [1, 1], [0, 1]], // walks the loop (neighbouring tiles; runs when scale > 1)
-      beside?: '<loc or actor>', // stands next to that prop and faces it (below); not with path
+      beside?: '<loc or actor>' | 'boss', // stands next to that prop and faces it (below); not with path
       overhead?: 'melee' | 'missiles' | 'magic' | ..., // overhead prayer icon (below)
       hidden?: true },
     { id: 'pet', npc: 12159, at: [2, 0] },
@@ -187,10 +202,13 @@ The front boss is never scaled. Orientations are JAU11 (0 south, 512 west, 1024 
   sprites?: [{ id, sprite, frames?: [0], frameMs?: 100, once?: false, at | on: '<actor>', hidden? }], // up to 48
   steps?: [                 // up to 240
     { at: 0, actor: 'me' | 'boss', seq?: 10092 | 'attack', spot?: { id, height }, face?,
-      projectile?: { id, to: '<actor>' | 'boss' | [x, y], ticks: 1..20, startHeight?: 172, endHeight?: 124, slope?: 16 },
+      projectile?: { id, to: '<actor>' | 'boss' | [x, y], ticks: 1..20, startHeight?: 172, endHeight?: 124, slope?: 16, delay?: 0 },
       fade?: { from?: 0, to: 0..255, ticks },
       move?: { to: [x, y], run?: false, click?: true },  // a scene actor (not 'boss', not one with a path)
-      overhead?: 'magic' | null },  // a scene actor's overhead icon from here on
+      overhead?: 'magic' | null,  // a scene actor's overhead icon from here on
+      wear?: [21018, 21021, 21024],  // a player actor's worn items from here on (a gear switch)
+      hit?: { amount: 0, kind?: 'block' | 'damage' | ... },  // a hitsplat on the actor
+      by?: '<actor>' },  // whose attack this step shows (held while that actor walks, below)
     { at: 1, projectile: { id, from: [x, y], to: [x, y] | '<actor>', ticks } },  // no actor: flies from a tile
     { at: 1, marks: { tiles: [[0, 0], [1, 0]], ticks: 3, colour?: [255, 90, 30] } }, // up to 16 tiles
     { at: 2, mapAnim: { id, at, height? } },
@@ -207,11 +225,22 @@ The front boss is never scaled. Orientations are JAU11 (0 south, 512 west, 1024 
 - `beside` stands the actor as the game does to work on a loc or hit an npc: on the world tile next to that prop's
   footprint (scaled with the scene, about its centre), on the side its own `at` is on, never diagonal, facing the
   footprint's centre unless `face` is set (`besideTile`). A numeric `face` is a world orientation, so it points
-  another way on every slot; `beside` or an actor id does not.
+  another way on every slot; `beside` or an actor id does not. `beside: 'boss'` is melee distance from the front
+  boss: the tile next to its footprint (its own size, never scaled), about the slot's centre. Each such actor gets a
+  tile of its own (`besideBossTiles`): the side tiles first (not the far side, hidden behind the boss), nearest its
+  own `at`, then the corners and tiles further out when the sides are full, never on or just behind another actor
+  (`sceneClash`: under 0.7 tiles apart across the view and 3.5 along it, one draws over the other at the stage's
+  pitch). Other actors keep their `at`; a host spaces those itself. In a `fixed` scene they are placed again for
+  each new front boss's size: each walks there from where it stood (on a solo swap from the tick after the swap is asked, while the old boss
+  despawns, so nobody stands where the new one grows in; on a ring turn from the tick after it rests; one
+  tile a tick, running two a tick past 2 tiles, facing its steps, with its weapon's walk and run seqs; no click
+  cross). While it walks its own seqs, spotanims, projectiles and hits are left out, and so are the steps that name
+  it in `by` (its hits and impacts on the boss) until its first seq after it arrives.
 - An item is its inventory model with the obj's resize: `scale: 128` is the size the game draws it on the ground.
   `flat: true` lays it as a ground item (no tilt); without it the model is tilted as its inventory icon (`xan2d`).
 - A player wears each item in the slot of its `wearPos1`; the body kits its items cover are dropped, as the
-  client does. Movement seqs are the default human ones (808 stand, 819 walk, 824 run).
+  client does. It stands on 808 (or its `seq`) and walks and runs on its weapon's seqs (the sim's weapon data,
+  `SceneDefs.bas`), the default human ones (819 walk, 824 run) without one.
 - `seq: 'attack'` on the boss is the front boss's first showcase seq; a boss drawn as a loc (the Olm) plays it on
   the loc. The boss cannot fade.
 - A step's seq, spotanim, face and fade belong to the actor named; projectiles fly from it (`to` the same
@@ -229,6 +258,17 @@ The front boss is never scaled. Orientations are JAU11 (0 south, 512 west, 1024 
 - `overhead` puts a prayer icon over the actor's head as the game draws one (the headicon sprite 440, frame by name
   as the engine's npc headicons, `OVERHEAD_FRAME`; `'missiles'` is `'ranged'`). The actor's own holds from each
   loop start; a step's `overhead` changes it to the end of the loop, `null` clears it. The boss takes none.
+- `wear` dresses a player actor in these items from the step's tick to the end of the loop, all at once on the tick
+  as a gear switch is in the game (no seq), by the same rules as `player`; every loop opens on the actor's own
+  `player` items again, so a scene that switches back says so with another `wear`.
+- `hit` shows a hitsplat on the actor (a scene actor or `'boss'`) from the step's tick: the local player's splats,
+  `block` (sprite 1358, the blue 0 of a hit prayer or armour stopped) or `damage` (1359, red), and the others of
+  `HITMARK` (`src/ui/draw/ids.ts`), with the amount in the p11 font. Default kind: block for 0, damage for more. As
+  in the game (hitsplat configs 26 / 28, which 12 / 16 resolve to for the local player) it stays still at the
+  model's mid height for 50 client cycles (`SCENE_SPLAT_CYCLES`, 1 s) with no fade, in the client's four slots
+  round the centre (the newest four per actor). Sized as the scene's sprites (1x on the boss).
+- A projectile's `delay` (client cycles, below `ticks` x 30) sets it off that long after the step's tick, as the
+  game's projectile delay; it still lands on `ticks`.
 - `move` walks the actor from where it stands (one tile a tick; two with `run`, or always two in a scaled scene)
   along the client's straight-then-diagonal line to the tile (`lineTiles` / `moveAt`); while it moves it faces its
   steps, then its `face` again. Every loop starts it back on its own `at`, so a scene moves it back itself.
@@ -257,6 +297,52 @@ A scene can stand on real ground instead of the bare stage, with a few locs roun
   the map square, floor configs, overlay textures and its ground decoration's models; no other loc models).
 - `decor`: locs (shape 10) placed like `locs` (footprint centre on `at`, `rotation`), `scale` 128 = their cache
   size times the scene's. They cannot be named, hidden or stood beside.
+- `ground.place: [x, y]` makes the patch a real place: the map tile scene tile [0, 0] stands on. The patch then
+  draws the map's locs inside it as well (walls, wall decoration, objects and ground decoration, each lying on the
+  flattened floor and casting its shadow on it; roofs, shapes 12..21, left out), and the planes under its own
+  through its holes. The scene is laid on the map's grid: it is placed facing the cardinal way nearest the slot's
+  facing and the frame turns the whole of it (patch, actors, locs, items, sprites) the rest of the way about the
+  slot (`fixedCarry` in `src/app/main.ts`), so every prop stands on its own map tile on any slot. Map tile (x, y)
+  is scene tile `placeAt(place, view, [x, y])` (`src/app/stageScene.ts`: [x - px, py - y] for view 0); a prop
+  bigger than a tile names its SW map tile; loc `rotation` and a numeric `face` are the map's. A scene loc on the
+  map loc's own tile with the same id stands in for it (the patch leaves the map's copy out), so a player can
+  stand `beside` it. A place is real size (scale 1, `scale` is not used) and cannot be `fixed`. `ground.at` is
+  not used.
+- `ground.view` 0..3: the place's side the viewer looks from (0 south, the default: the map's north away; 1 west,
+  2 north, 3 east). `ground.open: true`: an indoor place as a cutaway, walls and wall decoration (shapes 0..9) on
+  map tiles nearer the viewer than the `place` tile's row left out.
+- Its regions load with the scene (`AssetManifest.places`: the map squares, floor configs, overlay textures and
+  the def, models and retextures of every loc inside it), so `sim:preload` covers it.
 - A host keeps decor clear of the actors and of whatever it draws over the frame.
+
+### Arenas
+With `arena=1` a boss slot stands in the arena of its own fight (`src/app/stageArena.ts`): the map round where the
+boss stands at the start of its fight, built as a real place (`ground.place` above: floor, walls and locs, every
+plane the fight draws and every plane under them) 7 tiles past its footprint each side (`ARENA_REACH`) and kept inside the
+fight's own regions, centred under the boss (off centre where a region edge cut it), its rim faded into the
+stage. The room is turned so the viewer looks from the players' side: the side of the boss's footprint the fight
+puts the player on at its start (`view`, by the larger of the two offsets from the footprint's centre: 0 south, 1
+west, 2 north, 3 east), so the Olm is at its wall and Zebak in his pool with the room in front. The boss keeps
+facing out of its slot; the room turns under it (the cardinal turn plus the slot's own). Every wall nearer the
+viewer than the boss's middle row or column is left out, and every standing loc there (pillars, rocks) within one
+tile past the boss's half width across the view (`ARENA_CUT_MARGIN`), so nothing of the room hides the boss; flat
+locs (a floor laid as locs, `GROUND.flatTop`) and objects off to its sides stay. The arena keeps the map's heights
+(`relief`): the ground under the boss's footprint centre lies on the stage floor, higher ground (a bank, a raised
+platform) stands up from it, and nothing goes below it (lower ground and lower planes lie flat there, or the stage
+glass would hide them); the light is the real slopes' either way.
+
+- A boss's plane can be below the players' floor: Zebak stands in his plane-0 pool while the platform the players
+  fight on is plane 1 (bridge tiles over plane 0's own floor). Drawing only up to the boss's plane showed plane 0's
+  floor under the bridge (a bright teal slab) where the platform is.
+
+- Where the boss stands comes from the encounter itself: it is started with its default options and first preset
+  on an open map with no game data and run up to 20 ticks: the boss-flagged npc, else the lobby npc, else its
+  camera target (the Great Olm), else the middle of the npcs up by then (the Nylocas' pillars). Its planes are the
+  fight's `planes` and every plane under them.
+- The arena loads with the slot's showcase seqs (`warmPresence`), so the slot spawns standing in it and
+  `sim:preload` covers it; it grows and shrinks with the boss (spawn and despawn).
+- It shows under the front slot while the stage is not empty and the scene brings no `ground` of its own (a
+  scene with only actors stands in it); it eases in and out over `ARENA_FADE_MS` when a scene with ground comes or
+  goes. `npc:<id>` slots have none.
 - Ids are not checked against the cache; one with no def draws nothing. `SIM_NET=1 npx vitest run
   src/app/stageScene.net.test.ts` loads every id of the sample scene.

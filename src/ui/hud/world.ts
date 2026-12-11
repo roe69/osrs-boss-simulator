@@ -11,7 +11,7 @@ import { menuText } from '../menu/entries';
 /** Hitsplat life in client cycles (HITSPLAT config default duration). */
 export const HITSPLAT_CYCLES = 70;
 /** OSRS splat slots around the centre anchor: centre, up, lower left, lower right. */
-const SPLAT_SLOTS: readonly (readonly [number, number])[] = [[0, 0], [0, -20], [-15, -10], [15, -10]];
+export const SPLAT_SLOTS: readonly (readonly [number, number])[] = [[0, 0], [0, -20], [-15, -10], [15, -10]];
 /** Text badge while the headicon sprite is not loaded. */
 const OVERHEAD_LABEL: Readonly<Record<NonNullable<ActorView['overhead']>, string>> = {
   melee: 'Me', ranged: 'Ra', magic: 'Ma', retribution: 'Re', smite: 'Sm', redemption: 'Rd',

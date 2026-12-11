@@ -383,6 +383,7 @@ const createSimRenderer = (canvas: HTMLCanvasElement, assets: Assets, initial: R
   const textureColor = (id: number): number => assets.texture(id)?.averageHsl ?? 0;
   // Stage scene ground patches by what they copy, built once their map squares are loaded (stageGround.ts).
   const grounds = new Map<string, GroundPatch>();
+  const GROUND_KEEP = 8;
 
   const target = gl2 ? createSceneTarget(gl2) : createCanvasTarget(gl);
   /** MSAA samples for the option: 'auto' = 4 unless software rendering (render.md 12.5: fill rate); none on WebGL1. */
@@ -601,11 +602,14 @@ const createSimRenderer = (canvas: HTMLCanvasElement, assets: Assets, initial: R
 
       // Ground first: its see-through rim is drawn before every other alpha face.
       for (const g of snap.grounds ?? []) {
-        const key = `${g.from.x},${g.from.y},${g.from.plane},${g.w},${g.h},${g.fade}`;
+        const key = `${g.from.x},${g.from.y},${g.from.plane},${g.w},${g.h},${g.fade}`
+          + (g.locs ? `:${(g.planes ?? []).join('.')}:${(g.omit ?? []).map((o) => `${o.id}@${o.x}.${o.y}`).join(',')}:${g.cut ? `${g.cut.x}.${g.cut.y}.${g.cut.view}.${g.cut.objects ? 1 : 0}.${g.cut.half ?? ''}` : ''}:${g.relief ? `${g.relief.x}.${g.relief.y}.${g.relief.plane}` : ''}` : '');
         let patch = grounds.get(key);
         if (!patch) {
-          const built = buildGroundPatch(g, (r) => assets.mapSquare(r), assets, (id, rot) => models.loc(id, 22, rot));
+          const built = buildGroundPatch(g, (r) => assets.mapSquare(r), assets, (id, shape, rot) => models.loc(id, shape, rot), (id) => assets.loc(id));
           if (!built) continue;
+          // The newest few kept (a real place holds tens of thousands of vertices).
+          if (grounds.size >= GROUND_KEEP) grounds.delete(grounds.keys().next().value!);
           grounds.set(key, (patch = built));
         }
         const [x, z] = carried(g, (g.x - bx0) * TILE_UNITS, (g.y - by0) * TILE_UNITS);
@@ -712,8 +716,10 @@ const createSimRenderer = (canvas: HTMLCanvasElement, assets: Assets, initial: R
         backdropTarget(projectPoint(view, d.x, 0, d.z), projectPoint(view, d.x, -d.top, d.z), cssW, cssH, d.tint, backWant);
         if (backSnap) backNow.set(backWant);
         else easeToward(backNow, backWant, (frame.now - lastNow) / 1000, BACKDROP_EASE);
+        // The clear ring round the front stand eases with the backdrop: a new front of another size never pops it.
+        const fogWant = d.radius * 1.12;
+        fogStart = backSnap ? fogWant : fogStart + (fogWant - fogStart) * (1 - Math.exp(-Math.max(0, frame.now - lastNow) / 1000 / BACKDROP_EASE));
         backSnap = false;
-        fogStart = d.radius * 1.12;
         fogX = d.x;
         fogZ = d.z;
         stageFogColor(backNow[4]!, backNow[5]!, backNow[6]!, fogColor);

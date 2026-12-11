@@ -1,15 +1,16 @@
 // Stage embed spawn / despawn (docs/embed.md "Spawn and despawn"): a slot pops out of its spot on the floor and
 // back into it. Spawn: it grows from nothing to full size about its feet, eased out, glowing white-hot at first
-// and cooling to its own colours. Despawn: it heats up to that glow, then shrinks into its feet, eased in. Pure:
-// per-slot state on the engine's client cycles (20 ms); main.ts turns a slot's look into its model's scale and tint.
+// and cooling softly to its own colours. Despawn: it heats up to that glow, then shrinks into its feet, eased at both
+// ends so it never vanishes at speed. Pure: per-slot state on the engine's client cycles (20 ms); main.ts turns a
+// slot's look into its model's scale and tint (the scene's actors use one more Presence of their own).
 
 export const PRESENCE = {
   /** Spawn: cycles to grow from nothing to full size, and for the glow to fade from full to none. */
-  grow: 12,
-  cool: 20,
+  grow: 30,
+  cool: 35,
   /** Despawn: cycles to heat up to the full glow, then to shrink to nothing. */
-  heat: 7,
-  shrink: 10,
+  heat: 12,
+  shrink: 20,
   /**
    * The glow: an HSL tint (render.md 3.5; saturation 0..7, lightness 0..127, -1 = kept) at most `amount` of 128
    * (past 128 the tint overshoots its target). Hue kept: a tint toward one hue sweeps a blue model through green.
@@ -56,12 +57,14 @@ export interface Presence {
 }
 
 const clamp01 = (v: number): number => (v < 0 ? 0 : v > 1 ? 1 : v);
-const easeOut = (t: number): number => 1 - (1 - t) ** 3;
-const easeIn = (t: number): number => t * t * t;
+const easeOut = (t: number): number => 1 - (1 - t) ** 2;
+/** Eased at both ends (smoothstep): the glow holds, then fades; a shrink slows to nothing. */
+const smooth = (t: number): number => t * t * (3 - 2 * t);
 
 /** A spawn's or despawn's length in cycles from where it starts. */
 const spawnLen = (fromScale: number): number => Math.max(Math.round(PRESENCE.grow * (1 - fromScale)), PRESENCE.cool, 1);
-const heatLen = (fromGlow: number): number => Math.round(PRESENCE.heat * (1 - fromGlow));
+// Rounded up: a glow just under full still eases up from where it was.
+const heatLen = (fromGlow: number): number => Math.ceil(PRESENCE.heat * (1 - fromGlow) - 1e-9);
 const despawnLen = (fromGlow: number, fromScale: number): number => heatLen(fromGlow) + Math.max(1, Math.round(PRESENCE.shrink * fromScale));
 
 export function createPresence(n: number): Presence {
@@ -76,15 +79,15 @@ export function createPresence(n: number): Presence {
       return {
         visible: true,
         scale: s.fromScale + (1 - s.fromScale) * easeOut(clamp01(t / grow)),
-        glow: 1 - clamp01(t / PRESENCE.cool),
+        glow: 1 - smooth(clamp01(t / PRESENCE.cool)),
       };
     }
     const heat = heatLen(s.fromGlow);
     const shrink = Math.max(1, Math.round(PRESENCE.shrink * s.fromScale));
     return {
       visible: true,
-      glow: heat > 0 ? s.fromGlow + (1 - s.fromGlow) * clamp01(t / heat) : 1,
-      scale: s.fromScale * (1 - easeIn(clamp01((t - heat) / shrink))),
+      glow: heat > 0 ? s.fromGlow + (1 - s.fromGlow) * smooth(clamp01(t / heat)) : 1,
+      scale: s.fromScale * (1 - smooth(clamp01((t - heat) / shrink))),
     };
   };
   const settle = (s: Slot, c: number): boolean => {

@@ -4,10 +4,10 @@ import { embedCommand } from './embed';
 import { ringLayout, sceneCarry } from './ring';
 import { SAMPLE_SCENE } from './stageScene.sample';
 import {
-  CLICK_FRAMES, CLICK_LEAD, FRONT_SCENE_SHARE, PLAYER_SEQS, besideTile, PLAYER_TOP, SCENE_LIMITS, sceneProps, createScenePlayer, parseScene, sceneAppearance, sceneManifest, scenePoint, sceneScale, sceneTile, spriteFrameAt, walkTiles,
+  CLICK_FRAMES, CLICK_LEAD, FRONT_SCENE_SHARE, SCENE_SPLAT_CYCLES, SPLAT_FONT, PLAYER_SEQS, besideTile, PLAYER_TOP, SCENE_LIMITS, sceneProps, createScenePlayer, parseScene, sceneAppearance, sceneManifest, scenePoint, sceneScale, sceneTile, spriteFrameAt, walkTiles,
   type SceneAnchor, type SceneDefs, type StageScene,
 } from './stageScene';
-import { CROSS, HEADICONS_PRAYER, OVERHEAD_FRAME } from '../ui/draw/ids';
+import { CROSS, HEADICONS_PRAYER, HITMARK, OVERHEAD_FRAME } from '../ui/draw/ids';
 
 const error = (data: unknown): string => {
   const r = parseScene(data);
@@ -506,6 +506,80 @@ describe('stage scene clicks, overheads and scenery', () => {
     expect(error({ ...s, ground: { from: [3200, 3226], size: [16, 12] } })).toMatch(/ground/);
     expect(error({ ...s, ground: { from: [3200, 3226, 0], size: [1, 12] } })).toMatch(/ground/);
     expect(error({ ...s, decor: [{ loc: 1276 }] })).toMatch(/decor/);
+  });
+
+  it('switches a player\'s worn items on a step\'s tick, back to its own at the next loop', () => {
+    const s: StageScene = {
+      loop: 10, actors: [{ id: 'me', player: [1163], at: [0, 0] }],
+      steps: [{ at: 4, actor: 'me', wear: [1127] }],
+    };
+    expect(error(s)).toBe('');
+    const p = createScenePlayer(s, SOUTH, DEFS, 0);
+    const worn = (t: number) => p.frame(t).actors[0]!.appearance!.worn;
+    expect(worn(3)).toEqual({ head: 1163 });
+    expect(worn(4)).toEqual({ body: 1127 });
+    expect(worn(9)).toEqual({ body: 1127 });
+    expect(worn(10)).toEqual({ head: 1163 });
+    expect(sceneManifest(s, []).objs).toEqual([1163, 1127]);
+    expect(error({ ...s, steps: [{ at: 1, wear: [1] }] })).toMatch(/actor/);
+    expect(error({ ...s, steps: [{ at: 1, actor: 'boss', wear: [1] }] })).toMatch(/player actor/);
+    expect(error({ ...s, actors: [{ id: 'me', npc: 1, at: [0, 0] }], steps: [{ at: 1, actor: 'me', wear: [1] }] })).toMatch(/player actor/);
+    expect(error({ ...s, steps: [{ at: 1, actor: 'me', wear: [-1] }] })).toMatch(/wear/);
+  });
+
+  it('shows a hitsplat on its actor for the splat\'s cycles, blue for 0 and red for damage', () => {
+    const s: StageScene = {
+      loop: 10, scale: 2, actors: [{ id: 'me', player: [], at: [0, 0] }],
+      steps: [{ at: 2, actor: 'me', hit: { amount: 0 } }, { at: 3, actor: 'me', hit: { amount: 12 } }, { at: 9, actor: 'boss', hit: { amount: 5, kind: 'poison' } }],
+    };
+    expect(error(s)).toBe('');
+    const p = createScenePlayer(s, SOUTH, DEFS, 0);
+    expect(p.frame(1).splats).toEqual([]);
+    expect(p.frame(2).splats).toEqual([{ on: 'p100000', kind: 'block', value: 0, startCycle: 2 * C, scale: 2 }]);
+    expect(p.frame(3).splats.map((v) => [v.kind, v.value])).toEqual([['block', 0], ['damage', 12]]);
+    // 50 cycles: still in the frame of the tick after (the draw cuts it at the cycle), gone two ticks on.
+    expect(SCENE_SPLAT_CYCLES).toBe(50);
+    expect(p.frame(4).splats.map((v) => v.value)).toEqual([12]);
+    expect(p.frame(5).splats).toEqual([]);
+    // The boss's splat is drawn at 1x and carries over the loop end.
+    expect(p.frame(10).splats).toEqual([{ on: 'n4', kind: 'poison', value: 5, startCycle: 9 * C, scale: 1 }]);
+    const m = sceneManifest(s, []);
+    expect(m.sprites).toEqual([HITMARK.block, HITMARK.damage, HITMARK.poison]);
+    expect(m.fonts).toEqual([SPLAT_FONT]);
+    expect(error({ ...s, steps: [{ at: 1, actor: 'me', hit: { amount: -1 } }] })).toMatch(/hit/);
+    expect(error({ ...s, steps: [{ at: 1, actor: 'me', hit: { amount: 1, kind: 'crit' } }] })).toMatch(/hit/);
+    expect(error({ ...s, steps: [{ at: 1, hit: { amount: 1 } }] })).toMatch(/actor/);
+  });
+
+  it('stands an actor beside the boss at melee distance, again beside a fixed scene\'s new boss of another size', () => {
+    const s: StageScene = { loop: 4, fixed: true, actors: [{ id: 'm', player: [], at: [0, 0], beside: 'boss' }, { id: 'r', player: [], at: [2, 1] }] };
+    expect(error(s)).toBe('');
+    const big: SceneAnchor = { ...SOUTH, clear: 5 };
+    const p = createScenePlayer(s, big, DEFS, 0);
+    // The size 3 boss covers 100..102 x 100..102; the actor's own tile is south of it, so it stands on y 99.
+    expect(p.frame(0).actors[0]!.tile).toEqual({ x: 101, y: 99, plane: 0 });
+    expect(p.frame(0).actors[0]!.orientation).toBe(1024);
+    // A size 1 boss on the same centre (101, 101): beside it, not in front where it would hide the boss.
+    p.bind({ key: 'n7', attackSeq: 1, size: 1 });
+    expect(p.frame(1).actors[0]!.tile).toEqual({ x: 100, y: 101, plane: 0 });
+    // A size 5 boss (99..103): further out.
+    p.bind({ key: 'n8', attackSeq: 1, size: 5 });
+    expect(p.frame(2).actors[0]!.tile).toEqual({ x: 101, y: 98, plane: 0 });
+    // The other actor keeps its place.
+    expect(p.frame(2).actors[1]!.tile).toEqual(sceneTile(big, [2, 1]));
+    expect(error({ ...s, actors: [{ id: 'm', player: [], at: [0, 0], beside: 'nobody' }] })).toMatch(/beside/);
+  });
+
+  it('sets a projectile off its delay in client cycles after the step\'s tick', () => {
+    const s: StageScene = {
+      loop: 10, actors: [{ id: 'me', player: [], at: [0, 0] }],
+      steps: [{ at: 1, projectile: { id: 1339, from: [4, -2], to: 'me', ticks: 2, delay: 32 } }],
+    };
+    expect(error(s)).toBe('');
+    expect(createScenePlayer(s, SOUTH, DEFS, 0).frame(1).projectiles[0]).toMatchObject({ startCycle: C + 32, endCycle: 3 * C });
+    const bad = (delay: unknown) => error({ ...s, steps: [{ at: 1, projectile: { id: 1339, from: [4, -2], to: 'me', ticks: 2, delay } }] });
+    expect(bad(2 * C)).toMatch(/delay/);
+    expect(bad(-1)).toMatch(/delay/);
   });
 
   it('puts a point on the scene\'s axes before rounding to a tile', () => {

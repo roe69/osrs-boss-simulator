@@ -46,6 +46,23 @@ export function regionIdOf(x: number, y: number): number {
   return ((x >> 6) << 8) | (y >> 6);
 }
 
+/** A rectangle of map tiles from its SW tile, and the planes whose locs it takes (default the plane of `from`). */
+export interface PlaceRect {
+  readonly from: { readonly x: number; readonly y: number; readonly plane: number };
+  readonly w: number;
+  readonly h: number;
+  readonly planes?: readonly number[];
+}
+
+/** Loc shapes a real place draws: walls, wall decoration and objects (0..11) and ground decoration (22); roofs (12..21) are left out. */
+export const placeShape = (shape: number): boolean => shape <= 11 || shape === 22;
+
+/** A map loc that a place takes: its plane listed, a drawn shape, its tile inside the rectangle. */
+export function inPlace(p: PlaceRect, l: { readonly x: number; readonly y: number; readonly plane: number; readonly shape: number }): boolean {
+  const x = l.x - p.from.x, y = l.y - p.from.y;
+  return x >= 0 && y >= 0 && x < p.w && y < p.h && placeShape(l.shape) && (p.planes ?? [p.from.plane]).includes(l.plane);
+}
+
 /** Regions under a rectangle of tiles no wider or taller than a region (its four corners' regions). */
 export function regionsUnder(from: { readonly x: number; readonly y: number }, w: number, h: number): number[] {
   const out = new Set<number>();

@@ -26,7 +26,7 @@ import type {
   TextureDef,
   UnderlayDef,
 } from '../shared';
-import { Archive, ConfigGroup } from '../shared';
+import { Archive, ConfigGroup, inPlace, regionsUnder } from '../shared';
 import { decodeFrame, decodeFramemap, decodeSkeletalAnim, frameFramemapId } from './anim';
 import { CacheArchiveReader } from './archive';
 import { decodeLoc } from './config/loc';
@@ -293,7 +293,8 @@ export class CacheAssetsImpl implements Assets {
     if (manifest.objs?.length) groups.add(ConfigGroup.Obj);
     if (manifest.kits?.length) groups.add(ConfigGroup.Identkit);
     if (regionIds.length) [ConfigGroup.Underlay, ConfigGroup.Overlay, ConfigGroup.Loc].forEach((g) => groups.add(g));
-    const floorIds = manifest.floors ?? [];
+    const places = manifest.places ?? [];
+    const floorIds = [...new Set([...(manifest.floors ?? []), ...places.flatMap((p) => regionsUnder(p.from, p.w, p.h))])];
     if (floorIds.length) groups.add(ConfigGroup.Underlay).add(ConfigGroup.Overlay).add(ConfigGroup.Loc);
     if (manifest.locs?.length) groups.add(ConfigGroup.Loc).add(ConfigGroup.Seq);
     if (manifest.hitsplats) groups.add(ConfigGroup.Hitsplat);
@@ -362,6 +363,17 @@ export class CacheAssetsImpl implements Assets {
         if (t !== undefined && t >= 0) textures.add(t);
       }
       for (const id of new Set((sq?.locs ?? []).filter((l) => l.shape === GROUND_DECOR_SHAPE).map((l) => l.id))) {
+        const loc = this.loc(id);
+        if (!loc) continue;
+        addAll(models, loc.models.map((m) => m.model));
+        addRetextures(textures, loc.retexture);
+      }
+    }
+    // A real place: every loc inside its rectangle (walls, objects; roofs left out).
+    for (const p of places) {
+      const ids = new Set<number>();
+      for (const r of regionsUnder(p.from, p.w, p.h)) for (const l of this.squares.get(r)?.locs ?? []) if (inPlace(p, l)) ids.add(l.id);
+      for (const id of ids) {
         const loc = this.loc(id);
         if (!loc) continue;
         addAll(models, loc.models.map((m) => m.model));

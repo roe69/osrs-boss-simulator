@@ -16,6 +16,12 @@ describe('stage embed query', () => {
     expect(parseEmbed('?embed=stage', KNOWN)).toMatchObject({ bosses: null, front: null });
   });
 
+  it('stands bosses in their arenas only with arena=1', () => {
+    expect(parseEmbed('?embed=stage', KNOWN)?.arena).toBe(false);
+    expect(parseEmbed('?embed=stage&arena=1', KNOWN)?.arena).toBe(true);
+    expect(parseEmbed('?embed=stage&arena=yes', KNOWN)?.arena).toBe(false);
+  });
+
   it('fits one camera on every slot unless fit=front asks for the front slot\'s own fit', () => {
     expect(parseEmbed('?embed=stage', KNOWN)?.fit).toBe('ring');
     expect(parseEmbed('?embed=stage&fit=other', KNOWN)?.fit).toBe('ring');

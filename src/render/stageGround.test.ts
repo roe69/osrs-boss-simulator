@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { regionsUnder, type MapSquare } from '../shared';
 import { buildGroundPatch, emitGroundPatch, GROUND } from './stageGround';
 import { VertexWriter, WORDS } from './vertices';
+import type { LitModel } from './lighting';
 
 // One region of plain underlay 1 at plane 0 (world 3200..3263, 3200..3263), heights flat.
 const N = 64 * 64 * 4;
@@ -35,6 +36,44 @@ describe('stage scene ground', () => {
     expect(p.alpha[edge]).toBe(255);
     expect(p.col[mid]! & 127).toBeGreaterThan(p.col[near(-384, 0)]! & 127);
     expect(Array.from(p.y).every((y) => y === 0)).toBe(true);
+  });
+
+  it('draws a real place\'s locs inside it (no roofs), less those the scene draws and those cut away', () => {
+    // One opaque face per loc model, 2 units up.
+    const tri = {
+      vertexCount: 3, faceCount: 1, vx: new Int32Array([0, 10, 0]), vy: new Int32Array([-2, -2, -2]), vz: new Int32Array([0, 0, 10]),
+      fa: new Int32Array([0]), fb: new Int32Array([1]), fc: new Int32Array([2]), color1: new Int32Array([100]), color2: new Int32Array([100]),
+      color3: new Int32Array([-1]), alphas: null, priorities: null, bias: null, textures: null, uvs: null,
+    } as unknown as LitModel;
+    const loc = (id: number, x: number, y: number, shape: number) => ({ id, x, y, plane: 0, shape, rotation: 0 });
+    const sq: MapSquare = { ...SQUARE, locs: [loc(1, 3212, 3212, 0), loc(2, 3213, 3213, 10), loc(3, 3213, 3214, 12), loc(4, 3230, 3230, 10), loc(5, 3212, 3211, 0)] };
+    const view = { ...VIEW, locs: true };
+    // The object (id 2) stands tall; a flat one would count as floor and stay in a cutaway.
+    const tall = { ...tri, vy: new Int32Array([-100, -100, -100]), minY: -100 } as LitModel;
+    const faces = (g: Parameters<typeof buildGroundPatch>[0]): number => buildGroundPatch(g, () => sq, DEFS, (id) => (id === 2 ? tall : tri), () => ({ sizeX: 1, sizeY: 1, anim: -1, mergeNormals: false }))!.count / 3;
+    const floor = buildGroundPatch(VIEW, () => sq, DEFS)!.count / 3;
+    // The wall, the object and the south wall; not the roof or the loc outside the patch.
+    expect(faces(view)).toBe(floor + 3);
+    expect(faces({ ...view, omit: [{ id: 2, x: 3213, y: 3213 }] })).toBe(floor + 2);
+    // Seen from the south with the cut on row 3212: the wall on row 3211 goes.
+    expect(faces({ ...view, cut: { x: 3212, y: 3212, view: 0 } })).toBe(floor + 2);
+    // With objects too, from row 3214: the walls and the object south of it all go.
+    expect(faces({ ...view, cut: { x: 3212, y: 3214, view: 0, objects: true } })).toBe(floor);
+    // With `half` the object off to the side (its centre a tile across from the cut tile's) stays; walls still go.
+    expect(faces({ ...view, cut: { x: 3212, y: 3214, view: 0, objects: true, half: 0.5 } })).toBe(floor + 1);
+    expect(faces({ ...view, cut: { x: 3212, y: 3214, view: 0, objects: true, half: 1 } })).toBe(floor);
+  });
+
+  it('keeps the map\'s heights with relief, about the reference ground, nothing under it', () => {
+    // A bank: the east half of the patch 100 units up, the west half 50 down.
+    const heights = new Int32Array(N);
+    for (let x = 0; x < 64; x++) for (let y = 0; y < 64; y++) heights[x * 64 + y] = x >= 14 ? -100 : x < 12 ? 50 : 0;
+    const sq: MapSquare = { ...SQUARE, heights };
+    const ys = (g: Parameters<typeof buildGroundPatch>[0]): number[] => Array.from(buildGroundPatch(g, () => sq, DEFS)!.y);
+    expect(ys(VIEW).every((y) => y === 0)).toBe(true);
+    const r = ys({ ...VIEW, relief: { x: 3213, y: 3213, plane: 0 } });
+    expect(Math.min(...r)).toBe(-100);
+    expect(Math.max(...r)).toBe(0);
   });
 
   it('draws flat over the stage glass, turned and scaled, faces with a see-through corner in the alpha stream', () => {
