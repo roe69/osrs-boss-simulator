@@ -8,6 +8,8 @@ glints, the fog and backdrop, and the front boss's showcase seqs, with no contro
 <iframe src="index.html?embed=stage&bosses=zuk,jad,verzik&front=jad"></iframe>
 ```
 
+A second mode, `embed=music`, plays game music with no stage at all ("Music embed", at the end).
+
 ## Query
 - `embed=stage` turns the mode on. Without it nothing changes.
 - `bosses=<id,id,...>`: the ring holds only these encounter ids (`src/content/index.ts`), in this order. Unknown
@@ -346,3 +348,46 @@ glass would hide them); the light is the real slopes' either way.
   goes. `npc:<id>` slots have none.
 - Ids are not checked against the cache; one with no def draws nothing. `SIM_NET=1 npx vitest run
   src/app/stageScene.net.test.ts` loads every id of the sample scene.
+
+## Music embed
+
+`embed=music` plays the game's music tracks from the cache on the cache's own instruments, for a host page that
+wants music before (or without) the stage. Code: `src/app/musicEmbed.ts` (query, messages, loading),
+`src/audio/music/` (synth, player, crossfade), `src/cache/music.ts`, `musicpatch.ts`, `vorbis.ts`,
+`musicbank.ts` (decoders; formats in cache.md 11.1).
+
+```html
+<iframe src="index.html?embed=music&tracks=scape%20main,sea%20shanty%202" allow="autoplay" hidden></iframe>
+```
+
+- No renderer, canvas drawing, ring, UI or loading screen; the page stays black. It loads only the master index,
+  the index 6 table (track names), each asked track and the patches and samples of the keys that track plays.
+- `tracks=<name,name>` (optional): load these at boot, in order, before any is asked, so a later switch has no
+  wait. Names are the game's track names in any case; the cache spells some without the space before a final
+  number ("sea shanty2"), and both spellings find it.
+- A cold load of Scape Main and Sea Shanty 2 is 100 fetches, 365 KB from OpenRS2 (the master index and index 6
+  table 13 KB, Scape Main 279 KB, Sea Shanty 2 another 73 KB; `src/cache/music.net.test.ts`). The same IndexedDB
+  store as the sim keeps them, so a later visit fetches nothing.
+- Each track is rendered in 6 s chunks behind playback (Scape Main's 248 s in about 0.5 s of work in all) and
+  loops for as long as it plays, the notes still sounding at its end carrying into the start of the next loop.
+  Memory: about 44 MB of audio for Scape Main, 22 MB for Sea Shanty 2, freed when a track has faded out.
+
+| From host | Does |
+|---|---|
+| `{ type: 'sim:music', track, fadeMs?, volume? }` | crossfade to `track` (a track name, or `null` = fade to silence) over `fadeMs` (default 3000, 0..60000), equal power: the old track falls on cos, the new one rises on sin. `volume` (0..1, default 1) is the new track's own level under the master volume; the same track again only moves to the new level over `fadeMs`. The old track keeps playing until the new one has loaded |
+| `{ type: 'sim:volume', volume }` | master volume 0..1 (the host's volume control), eased over about 0.15 s |
+| `{ type: 'sim:resume' }` | resume the audio context: send it from the host's first click or key press. A click or key press inside the frame does the same |
+
+| To host | When |
+|---|---|
+| `{ type: 'sim:hello' }` | once at boot, when the frame listens |
+| `{ type: 'sim:music-state', playing, blocked, track, loaded, total }` | on any change, at most every 100 ms: `playing` = a track is scheduled and the context runs; `blocked` = the browser keeps the context suspended until a user gesture (show "click for sound"); `track` = the asked track or null; `loaded` / `total` = files loaded and known so far, as `sim:progress` (neither goes down, `total` grows as a track's patch list is read) |
+
+- Messages are taken only from `window.parent`; posts go to it with target `'*'` (no private data).
+- Browsers keep an AudioContext suspended until the page has had a user gesture. A gesture in the host page does
+  not by itself count inside the frame: the host forwards it with `sim:resume`, and the iframe should carry
+  `allow="autoplay"`. Whether a forwarded resume is honoured differs by browser: UNVERIFIED; `blocked` in
+  `sim:music-state` says what happened.
+- Levels: the synth works in the game client's integer volume units; the output gain at volume 1 is
+  `MUSIC_GAIN` 0.5 (`src/audio/music/player.ts`), chosen so Sea Shanty 2 (peaks at 1.42 of full scale in those
+  units) does not clip. The client's own music level is UNVERIFIED.

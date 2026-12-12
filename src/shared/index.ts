@@ -22,3 +22,4 @@ export * from './pixels';
 export * from './addon';
 export * from './spells';
 export * from './equip';
+export * from './music';

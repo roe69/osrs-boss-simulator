@@ -3,7 +3,7 @@
 // the cache stores each MIDI field in its own delta-coded column; this rebuilds a standard MIDI file.
 // parseMidi (standard MIDI file -> timed events) is our own.
 
-import type { ArchiveReader } from '../shared';
+import type { ArchiveReader, MusicEvent, MusicEventKind, MusicTrack } from '../shared';
 import { Archive } from '../shared';
 
 // Jagex status codes (low nibble; the high nibble is xor-ed into the running channel).
@@ -280,30 +280,6 @@ export function jagexTrackToMidi(b: Uint8Array): Uint8Array {
     out.setU32(lenAt, out.len - lenAt - 4);
   }
   return out.bytes();
-}
-
-export type MusicEventKind = 'on' | 'off' | 'control' | 'program' | 'bend' | 'pressure' | 'poly';
-
-/** One channel event at its time from the start of the track. */
-export interface MusicEvent {
-  /** Seconds from the start, after the tempo map. */
-  time: number;
-  tick: number;
-  kind: MusicEventKind;
-  channel: number;
-  /** Key, controller number, program or bend (0..16383, 8192 = centre). */
-  a: number;
-  /** Velocity or controller value; 0 where unused. */
-  b: number;
-}
-
-export interface MusicTrack {
-  /** Ticks per quarter note. */
-  division: number;
-  /** Channel events in time order (tracks merged; ties keep file order). */
-  events: MusicEvent[];
-  /** Seconds to the last end-of-track. */
-  duration: number;
 }
 
 /** Standard MIDI file -> channel events timed by its tempo map (default 120 bpm). */

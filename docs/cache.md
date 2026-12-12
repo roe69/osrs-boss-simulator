@@ -303,11 +303,23 @@ Data layout rules shared by all variants (port the offset arithmetic exactly; it
   (4838 B, 10 tracks, 480 ticks, 600000 us, 124.8 s). The wiki gives 03:16 and 02:08 for the two.
 - Format: every MIDI field in its own delta-coded column; `jagexTrackToMidi` (from RuneLite `TrackLoader`)
   rebuilds a standard MIDI file, `parseMidi` times its events.
-- Index 15 = music patches (instruments): 192 groups, 16 KB in all; group ids are bank * 128 + program as the
-  tracks select them (bank = controller 32; mapping UNVERIFIED, inferred from the ids present): 0-127, 128-185 and 255 (bank 1; Scape Main's drum channel 9
-  selects 128), 256-303 (bank 2). Scape Main uses banks 0-2, Sea Shanty 2 bank 0 only. Index 14 = music samples, 612 unnamed groups (4.3 MB, median 4 KB, largest 54 KB).
-- No allowed source decodes index 15 or 14: RuneLite's cache module (master, checked 2026-12-12) has
-  `TrackLoader` only, no patch or sample loader. The sim therefore plays no music yet.
+- Index 15 = music patches (instruments): 192 groups, 16 KB in all, one file each. Patch id = program + bank,
+  bank = controller 0 << 14 + controller 32 << 7 as the game client keeps it, so bank 1 = 128..: 0-127,
+  128-185 and 255, 256-303. Scape Main uses 19 patches over banks 0-2 (its drum channel 9 selects 128), Sea
+  Shanty 2 eight in bank 0. Format (`musicpatch.ts`): per-key sample ref, root pitch (1/256 semitone, bit 15 =
+  loop), volume, pan, exclusive class and a shared shape (attack and release envelopes stepped every 10 ms,
+  decay, vibrato), all run-length coded; layout in the file's header comment.
+- A sample ref r: (r - 1) >> 2 = sample id, bit 0 of r - 1 set = index 14 Vorbis, clear = index 4 synth. Both
+  tracks use Vorbis only (53 and 17 samples; sample rates 16000-22050).
+- Index 14 = music samples, 612 groups (4.3 MB, median 4 KB, largest 54 KB), one file each. Group 0 is a Vorbis I
+  setup header shared by all (two 4-bit block size exponents, then the setup without its packet type and tag;
+  here both block sizes are 1024, 35 codebooks, floor 1 only, one residue, mapping and mode); every other group
+  is one mono sample: s32 rate, count, loop start, loop end (negative = ~end, back-and-forth loop), packet
+  count, packets with 255-continued lengths. `vorbis.ts` decodes it per the public Vorbis I spec (own code);
+  decoded samples peak near full scale.
+- `musicbank.ts` loads a track's patches and only the samples of the keys it plays, as the game client loads them.
+- RuneLite's cache module (master, checked 2026-12-12) has `TrackLoader` only; the patch and sample layouts are
+  the game client's, read from it, and the decoders are written from scratch.
 
 ## 12. Maps, index 5 (verified on region 9551 and 9043)
 

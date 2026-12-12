@@ -17,6 +17,8 @@ export const Archive = {
   Sprites: 8,
   Textures: 9,
   Fonts: 13,
+  MusicSamples: 14,
+  MusicPatches: 15,
   Skeletal: 22,
   GameVals: 24,
   Meta: 255,

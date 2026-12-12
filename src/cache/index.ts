@@ -7,6 +7,9 @@ import type { ItemIndex } from './items';
 export { CacheArchiveReader } from './archive';
 export { OpenRs2Source } from './net';
 export { synthesizeSound } from './sound';
+export { createStore } from './store';
+export { loadMusicTrack } from './music';
+export { loadMusicBank } from './musicbank';
 export type { CacheItem, ItemIndex } from './items';
 
 export const createAssets: CreateAssets = (config) => new CacheAssetsImpl(config);

@@ -174,7 +174,9 @@ The music track format (index 6) is read as in
 
 - Copyright (c) 2017, Adam <Adam@sigterm.info>: `TrackLoader` (`music.ts`: jagexTrackToMidi)
 
-The standard MIDI parser and tempo map in `music.ts` (parseMidi) are our own.
+The standard MIDI parser and tempo map in `music.ts` (parseMidi), the patch decoder (`musicpatch.ts`), the
+Vorbis decoder (`vorbis.ts`, written from the public Vorbis I specification) and the music synth and player
+(`src/audio/music/`) are our own.
 
 #### UI module (`src/ui`)
 

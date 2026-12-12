@@ -20,6 +20,7 @@ import { ACHIEVEMENTS } from '../content/achievements';
 import { achievementStore, createTracker } from '../achievements';
 import type { AchievementOutcome } from '../shared/achievements';
 import { createLoadingScreen } from './loading';
+import { bootMusicEmbed, parseMusicEmbed } from './musicEmbed';
 import { NO_INSET, createLoadSum, embedCommand, insetStage, npcSlotId, npcSlotInfo, parseEmbed, type EmbedCommand, type Inset } from './embed';
 import {
   LOBBY_BASE, LOBBY_LOADOUT, LOBBY_SIZE, lobbyLocOffset, showcaseEncounter, showcaseModels, showcaseScene,
@@ -1702,4 +1703,7 @@ async function boot(): Promise<void> {
   requestAnimationFrame(frame);
 }
 
-void boot();
+// Music embed (docs/embed.md "Music embed"): no renderer, ring or UI, only the music player.
+const musicEmbed = parseMusicEmbed(location.search);
+if (musicEmbed) bootMusicEmbed(musicEmbed);
+else void boot();
