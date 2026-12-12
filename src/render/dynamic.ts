@@ -39,6 +39,11 @@ export interface Placement {
   readonly unfogged?: boolean;
   /** Row-major 3x3 rotation applied about the model's bounding-box centre, first (loot tumble); filled per frame by the caller. */
   readonly tumble?: ArrayLike<number>;
+  /**
+   * Faces turned away from the eye are drawn too, from behind (an item's inventory model is an open shell made to be
+   * seen from its icon's side: rolled over, its inside would be see-through).
+   */
+  readonly twoSided?: boolean;
 }
 
 /** Result of emitting one instance: its top in world y and its view-space centre depth. */
@@ -161,7 +166,7 @@ export class DynamicEmitter {
         sy[v] = view.cy + ((dy * vc - y1 * vs) * view.scale) / d;
       }
     }
-    const boundsOnly = at.boundsOnly ?? false;
+    const boundsOnly = at.boundsOnly ?? false, twoSided = at.twoSided ?? false;
     if (pick) {
       // The box is taken from the offsets at this orientation (world minus origin), then restored.
       for (let v = 0; v < m.vertexCount; v++) {
@@ -185,7 +190,7 @@ export class DynamicEmitter {
         pick.face(owner, sx[a]!, sy[a]!, sx[b]!, sy[b]!, sx[c]!, sy[c]!, (sd[a]! + sd[b]! + sd[c]!) / 3);
       }
       const behind = sd[a]! < NEAR || sd[b]! < NEAR || sd[c]! < NEAR;
-      if (!behind && (sx[a]! - sx[b]!) * (sy[c]! - sy[b]!) - (sx[c]! - sx[b]!) * (sy[a]! - sy[b]!) <= 0) continue;
+      if (!behind && !twoSided && (sx[a]! - sx[b]!) * (sy[c]! - sy[b]!) - (sx[c]! - sx[b]!) * (sy[a]! - sy[b]!) <= 0) continue;
       if (sd[a]! < NEAR && sd[b]! < NEAR && sd[c]! < NEAR) continue;
       const key = r + Math.trunc((sd[a]! + sd[b]! + sd[c]! - 3 * zero) / 3);
       depth[f] = key < 0 ? 0 : key >= diameter ? diameter - 1 : key;
@@ -199,6 +204,10 @@ export class DynamicEmitter {
       const a = m.fa[f]!, b = m.fb[f]!, c = m.fc[f]!;
       let c1 = m.color1[f]!, c2 = m.color2[f]!, c3 = m.color3[f]!;
       if (c3 === -1) c2 = c3 = c1;
+      // A two-sided face seen from behind is wound the other way round (second and third corner swapped), so the
+      // GPU's back-face cull keeps it.
+      const back = twoSided && sd[a]! >= NEAR && sd[b]! >= NEAR && sd[c]! >= NEAR
+        && (sx[a]! - sx[b]!) * (sy[c]! - sy[b]!) - (sx[c]! - sx[b]!) * (sy[a]! - sy[b]!) <= 0;
       let texLayer = 0;
       const tex = m.textures ? m.textures[f]! : -1;
       const layer = tex >= 0 && m.uvs && at.textureLayer ? at.textureLayer(tex) : -1;
@@ -233,9 +242,10 @@ export class DynamicEmitter {
       const w = al !== 0 ? alpha : opaque;
       const o = w.reserve(3);
       const F = w.f32, I = w.i32, H = w.i16;
-      for (let k = 0; k < 3; k++) {
+      for (let j = 0; j < 3; j++) {
+        const k = back && j > 0 ? 3 - j : j;
         const vi = k === 0 ? a : k === 1 ? b : c;
-        const ok = o + k * WORDS;
+        const ok = o + j * WORDS;
         F[ok] = wx[vi]!;
         F[ok + 1] = wy[vi]!;
         F[ok + 2] = wz[vi]!;

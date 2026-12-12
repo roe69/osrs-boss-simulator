@@ -802,6 +802,8 @@ const createSimRenderer = (canvas: HTMLCanvasElement, assets: Assets, initial: R
           tumble: o.tumble ? tumbleM : undefined,
           scaleXZ: creature ? (sc * npcDef!.widthScale) / 128 : sc, scaleY: creature ? (sc * npcDef!.heightScale) / 128 : sc,
           tint: o.beam ? beamTintOf(o.beam.rgb) : null, textureColor, textureLayer, unfogged: true,
+          // An item's model is an open shell (its icon shows one side): turned over, its inside is drawn too.
+          twoSided: !creature,
         };
         owners.push(o.npc !== undefined ? `o${o.item}/${o.npc}` : `o${o.item}`);
         emitter.emit(m, posed(m, null, creature ? npcDef!.standSeq : -1, frame.cycle, false), { ...at, boundsOnly: true }, view, opaque, alpha, pick, owners.length - 1);

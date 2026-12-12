@@ -44,6 +44,16 @@ describe('DynamicEmitter', () => {
     expect(pick.hit(400, 300)).toEqual([7]);
   });
 
+  it('twoSided keeps a face seen from behind, wound the other way so GL draws it as a front face', () => {
+    const o = new VertexWriter(), a = new VertexWriter();
+    const e = new DynamicEmitter().emit(m, newPose(m), { ...at, twoSided: true }, view, o, a, null, 0);
+    expect(e.faces).toBe(3);
+    expect(o.count).toBe(6);
+    // Face 2 is [0, 2, 1] seen from behind: written as 0, 1, 2 (the same screen winding as face 0).
+    const tris = [0, 3].map((i) => [o.pos(i), o.pos(i + 1), o.pos(i + 2)]);
+    for (const t of tris) expect(t).toEqual([[900, 0, 900], [1100, 0, 900], [1100, 0, 1100]]);
+  });
+
   it('fades the whole model by its transparency: opaque faces go to the alpha stream, alpha faces fade further', () => {
     const o = new VertexWriter(), a = new VertexWriter();
     new DynamicEmitter().emit(m, newPose(m), { ...at, transparency: 128 }, view, o, a, null, 0);
