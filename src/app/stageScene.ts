@@ -95,6 +95,8 @@ export interface SceneItem {
   readonly beam?: readonly [number, number, number];
   /** Circles `around` (an actor id, 'boss' or a scene tile) at its `height`; `at` is then unused for position. */
   readonly orbit?: { readonly around: string | SceneAt; readonly radius: number; readonly periodTicks: number; readonly phase?: number };
+  /** Rolls in place about its own centre on `axis` (any non-zero vector, normalised here), `speed` JAU11 a tick; replaces `spin`. */
+  readonly tumble?: { readonly axis: readonly [number, number, number]; readonly speed: number };
   /** Bobs up and down; true = the defaults (amp 10 units, a bob every 5 ticks). */
   readonly hover?: true | { readonly amp?: number; readonly periodTicks?: number };
   /** Thrown out of an actor ('boss' or an id) on `tick` of the loop onto its tile `at`; lands, then its glow swells. */
@@ -390,6 +392,14 @@ export function parseScene(data: unknown): { scene: StageScene } | { error: stri
       if (!num(o.radius, 0.25, SCENE_LIMITS.reach)) return err(`${w}: orbit.radius is 0.25..${SCENE_LIMITS.reach} tiles`);
       if (!(Number.isInteger(o.periodTicks) && Math.abs(o.periodTicks as number) >= 2 && Math.abs(o.periodTicks as number) <= SCENE_LIMITS.loop)) return err(`${w}: orbit.periodTicks is a whole number, 2..${SCENE_LIMITS.loop} (negative turns the other way)`);
       if (o.phase !== undefined && !num(o.phase, 0, 1)) return err(`${w}: orbit.phase is 0..1 turns`);
+    }
+    if (it.tumble !== undefined) {
+      const t = it.tumble as Record<string, unknown>;
+      const e2 = only(t, ['axis', 'speed'], 'tumble');
+      if (e2) return err(e2);
+      const ax = t.axis;
+      if (!(Array.isArray(ax) && ax.length === 3 && ax.every((c) => num(c, -1000, 1000)) && ax.some((c) => c !== 0))) return err(`${w}: tumble.axis is [x, y, z], not all 0`);
+      if (!(Number.isInteger(t.speed) && Math.abs(t.speed as number) <= 2048)) return err(`${w}: tumble.speed is a whole number, -2048..2048 JAU11 a tick`);
     }
     if (it.hover !== undefined && it.hover !== true) {
       const h = it.hover as Record<string, unknown>;
@@ -1455,6 +1465,10 @@ export function createScenePlayer(scene: StageScene, anchor: SceneAnchor, defs: 
             const turns = it.orbit.periodTicks * C;
             o.orbit = { x: c[0], y: c[1], radius: it.orbit.radius * K, period: turns, phase: it.orbit.phase ?? i / Math.max(1, (scene.items ?? []).length) };
           }
+        }
+        if (it.tumble) {
+          const [ax, ay, az] = it.tumble.axis, len = Math.hypot(ax, ay, az);
+          o.tumble = { x: ax / len, y: ay / len, z: az / len, speed: it.tumble.speed / C };
         }
         if (it.hover) {
           const h = it.hover === true ? {} : it.hover;

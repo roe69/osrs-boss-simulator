@@ -53,6 +53,24 @@ export function orbitAt(o: Orbit, cycle: number, out: number[]): void {
   out[1] = o.y + Math.sin(a) * o.radius;
 }
 
+export interface Tumble {
+  /** Unit axis (model space). */
+  readonly x: number;
+  readonly y: number;
+  readonly z: number;
+  /** JAU11 per client cycle (2048 = a whole turn); negative turns the other way. */
+  readonly speed: number;
+}
+
+/** Row-major 3x3 rotation (Rodrigues) of a tumble at a client cycle, written into out[0..8]; no allocation. */
+export function tumbleAt(t: Tumble, cycle: number, out: number[] | Float32Array): void {
+  const a = (2 * Math.PI * t.speed * cycle) / 2048, c = Math.cos(a), s = Math.sin(a), k = 1 - c;
+  const { x, y, z } = t;
+  out[0] = c + x * x * k; out[1] = x * y * k - z * s; out[2] = x * z * k + y * s;
+  out[3] = y * x * k + z * s; out[4] = c + y * y * k; out[5] = y * z * k - x * s;
+  out[6] = z * x * k - y * s; out[7] = z * y * k + x * s; out[8] = c + z * z * k;
+}
+
 export interface Bob {
   /** Units up and down. */
   readonly amp: number;

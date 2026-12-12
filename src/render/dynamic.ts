@@ -37,6 +37,8 @@ export interface Placement {
   readonly boundsOnly?: boolean;
   /** Flag 2 on every vertex: the main shader leaves the stage fog off it (loot items stay readable far from the front stand). */
   readonly unfogged?: boolean;
+  /** Row-major 3x3 rotation applied about the model's bounding-box centre, first (loot tumble); filled per frame by the caller. */
+  readonly tumble?: ArrayLike<number>;
 }
 
 /** Result of emitting one instance: its top in world y and its view-space centre depth. */
@@ -103,8 +105,29 @@ export class DynamicEmitter {
     const zero = (odz * yc - odx * ys) * vc + ody * vs;
     let radius = 1;
     let topY = 0;
+    const R = at.tumble;
+    let cx = 0, cy = 0, cz = 0;
+    if (R) {
+      let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity;
+      for (let v = 0; v < m.vertexCount; v++) {
+        const x = pose.x[v]!, y = pose.y[v]!, z = pose.z[v]!;
+        if (x < x0) x0 = x;
+        if (x > x1) x1 = x;
+        if (y < y0) y0 = y;
+        if (y > y1) y1 = y;
+        if (z < z0) z0 = z;
+        if (z > z1) z1 = z;
+      }
+      if (m.vertexCount > 0) { cx = ((x0 + x1) / 2) * kxz; cy = ((y0 + y1) / 2) * ky; cz = ((z0 + z1) / 2) * kxz; }
+    }
     for (let v = 0; v < m.vertexCount; v++) {
       let x = pose.x[v]! * kxz, y = pose.y[v]! * ky, z = pose.z[v]! * kxz;
+      if (R) {
+        const dx = x - cx, dy = y - cy, dz = z - cz;
+        x = cx + R[0]! * dx + R[1]! * dy + R[2]! * dz;
+        y = cy + R[3]! * dx + R[4]! * dy + R[5]! * dz;
+        z = cz + R[6]! * dx + R[7]! * dy + R[8]! * dz;
+      }
       radius = Math.max(radius, x * x + y * y + z * z);
       topY = Math.min(topY, y);
       for (let t = 0; t < turns; t++) {

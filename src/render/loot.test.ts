@@ -1,5 +1,37 @@
 import { describe, expect, it } from 'vitest';
-import { LOOT, beamTint, bobAt, dropAt, landedAt, orbitAt, smooth } from './loot';
+import { LOOT, beamTint, bobAt, dropAt, landedAt, orbitAt, smooth, tumbleAt } from './loot';
+
+describe('tumble', () => {
+  const m = new Array<number>(9).fill(0);
+  const apply = (v: number[]): number[] => [0, 1, 2].map((r) => m[r * 3]! * v[0]! + m[r * 3 + 1]! * v[1]! + m[r * 3 + 2]! * v[2]!);
+
+  it('is the identity at cycle 0 and whole again after 2048 / speed cycles', () => {
+    tumbleAt({ x: 0, y: 1, z: 0, speed: 16 }, 0, m);
+    expect(m).toEqual([1, 0, 0, 0, 1, 0, 0, 0, 1]);
+    tumbleAt({ x: 0, y: 1, z: 0, speed: 16 }, 128, m);
+    expect(m[0]).toBeCloseTo(1);
+    expect(m[2]).toBeCloseTo(0);
+  });
+
+  it('turns a quarter about its axis, keeps the axis and lengths fixed', () => {
+    tumbleAt({ x: 0, y: 0, z: 1, speed: 8 }, 64, m);
+    const q = apply([1, 0, 0]);
+    expect(q[0]).toBeCloseTo(0);
+    expect(q[1]).toBeCloseTo(1);
+    const d = Math.SQRT1_2;
+    tumbleAt({ x: d, y: d, z: 0, speed: 5 }, 37, m);
+    const r = apply([1, 2, 3]);
+    expect(Math.hypot(r[0]!, r[1]!, r[2]!)).toBeCloseTo(Math.hypot(1, 2, 3));
+    const ax = apply([d, d, 0]);
+    expect(ax[0]).toBeCloseTo(d);
+    expect(ax[2]).toBeCloseTo(0);
+  });
+
+  it('turns the other way for a negative speed', () => {
+    tumbleAt({ x: 0, y: 0, z: 1, speed: -8 }, 64, m);
+    expect(apply([1, 0, 0])[1]).toBeCloseTo(-1);
+  });
+});
 
 describe('loot motion', () => {
   const o = { x: 10, y: 20, radius: 3, period: 400, phase: 0 };

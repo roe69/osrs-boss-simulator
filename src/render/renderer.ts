@@ -16,7 +16,7 @@ import {
   FX_FLOATS, FxWriter, REFLECTION, SPARKLE, SPARKLE_FLOATS, SPOTLIGHT, STAGE_CLIP_Y, STAGE_FOG, emitBackdrop, emitFloor, emitFogSheets, emitShaft,
   BEAM_FLOATS, emitBeams, emitSparkles, sparkleField, spotColor, stageFogColor, type LobbyStage,
 } from './fx';
-import { LOOT, bobAt, beamTint, dropAt, orbitAt, smooth, type LootTint } from './loot';
+import { LOOT, bobAt, beamTint, dropAt, orbitAt, smooth, tumbleAt, type LootTint } from './loot';
 import { cos14, sin14 } from './trig';
 import { ICON_BRIGHTNESS, ICON_H, ICON_W, iconRgba, rasterIcon, stackDef } from './icon';
 import type { LitModel } from './lighting';
@@ -329,6 +329,7 @@ const createSimRenderer = (canvas: HTMLCanvasElement, assets: Assets, initial: R
   const beams = new Float32Array(MAX_BEAMS * BEAM_FLOATS);
   let beamCount = 0;
   const lootPt: number[] = [0, 0, 0];
+  const tumbleM = new Float32Array(9);
   // One tint per beam colour (never built per frame).
   const beamTints = new Map<number, LootTint>();
   const beamTintOf = (c: readonly [number, number, number]): LootTint => {
@@ -750,8 +751,10 @@ const createSimRenderer = (canvas: HTMLCanvasElement, assets: Assets, initial: R
           }
         }
         if (sc < 1) continue;
+        if (o.tumble) tumbleAt(o.tumble, frame.cycle, tumbleM);
         const at: Placement = {
-          x, y: gy - up, z, orientation: (o.spin * frame.cycle) % 2048, pitch: o.flat ? 0 : def.xan2d & 2047,
+          x, y: gy - up, z, orientation: o.tumble ? 0 : (o.spin * frame.cycle) % 2048, pitch: o.flat ? 0 : def.xan2d & 2047,
+          tumble: o.tumble ? tumbleM : undefined,
           scaleXZ: sc, scaleY: sc, tint: o.beam ? beamTintOf(o.beam.rgb) : null, textureColor, textureLayer, unfogged: true,
         };
         emitter.emit(m, posed(m, null, -1, frame.cycle, false), at, view, opaque, alpha, null, -1);

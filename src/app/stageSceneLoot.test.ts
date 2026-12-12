@@ -63,6 +63,20 @@ describe('loot scene fields: parsing', () => {
     expect(error(withItem({ drop: { from: 'boss', tick: 1 }, appear: 2 }))).toMatch(/drop/);
   });
 
+  it('takes a tumble, normalises its axis, refuses a zero axis, a bad speed or a stray key', () => {
+    const r = parseScene(withItem({ tumble: { axis: [0, 3, 4], speed: 20 } }));
+    expect(r).toHaveProperty('scene');
+    const o = createScenePlayer((r as { scene: StageScene }).scene, BOSS, DEFS, 0).frame(0).objs[0]!;
+    expect(o.tumble!.x).toBeCloseTo(0);
+    expect(o.tumble!.y).toBeCloseTo(0.6);
+    expect(o.tumble!.z).toBeCloseTo(0.8);
+    expect(o.tumble!.speed).toBeCloseTo(20 / C);
+    expect(error(withItem({ tumble: { axis: [0, 0, 0], speed: 20 } }))).toMatch(/axis/);
+    expect(error(withItem({ tumble: { axis: [1, 0], speed: 20 } }))).toMatch(/axis/);
+    expect(error(withItem({ tumble: { axis: [1, 0, 0], speed: 1.5 } }))).toMatch(/speed/);
+    expect(error(withItem({ tumble: { axis: [1, 0, 0], speed: 20, tilt: 1 } }))).toMatch(/no tilt/);
+  });
+
   it('keeps the old item format as it was', () => {
     const s = { loop: 4, items: [{ id: 'i', item: 4151, at: [0, 0], height: 96, spin: 32, scale: 128, flat: false }] };
     expect(parseScene(s)).toEqual({ scene: s });

@@ -207,6 +207,7 @@ The front boss is never scaled. Orientations are JAU11 (0 south, 512 west, 1024 
   items?: [{ id, item, at, height?: 96, spin?: 32 /* JAU11 a tick */, scale?: 128, flat?: false, hidden?,   // up to 32
     appear?: 0..loop-1, beam?: [r, g, b], hover?: true | { amp?: 10, periodTicks?: 5 },                      // Loot, below
     orbit?: { around: '<actor>' | 'boss' | [x, y], radius, periodTicks, phase?: 0 },
+    tumble?: { axis: [x, y, z], speed },                                                                     // rolls in place, below
     drop?: { from: '<actor>' | 'boss', tick } }],
   locs?: [{ id, loc, at, rotation?: 0..3, hidden? }],                                          // up to 24
   sprites?: [{ id, sprite, frames?: [0], frameMs?: 100, once?: false, at | on: '<actor>', hidden? }], // up to 48
@@ -333,6 +334,11 @@ Floating items can appear one after another, circle a point, bob, be thrown out 
   actor id, `'boss'` (the front boss's footprint centre) or a scene tile; `radius` in scene tiles (0.25..12, scaled by
   the scene scale), `periodTicks` a whole turn (2..300, negative = the other way), `phase` (0..1 turns, default the
   item's index over the item count, so a ring of items spreads evenly). The item keeps turning at its `spin`.
+- `tumble: { axis, speed }`: the item rolls in place about its own bounding-box centre (not its base) on a fixed
+  axis: `axis` any non-zero [x, y, z] (normalised by the sim), `speed` a whole number of JAU11 a tick (2048 = a whole
+  turn, negative = the other way), so a host draws a different axis per item from its own seed. It replaces `spin`
+  (the vertical turn is ignored) and rides on top of `orbit` / `hover` / `drop`. The rotation matrix (Rodrigues,
+  `tumbleAt` in `render/loot.ts`) is rebuilt per frame from the elapsed cycle, into one shared array.
 - `hover`: bobs up and down `amp` units (0..256) every `periodTicks` (2..300), each item a different phase; `true` =
   10 units every 5 ticks. Works with or without an orbit.
 - `drop: { from, tick }`: from `tick` of the loop the item arcs out of the actor (from the point it stood at when
