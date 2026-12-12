@@ -1,7 +1,9 @@
 // Stage embed arenas for `npc:<id>` slots (docs/embed.md "Arenas"): where each boss stands in its own lair. Bosses
 // with an encounter take its arena (tile, planes, side and regions as `arenaOf` finds them, `enc` names it);
 // instanced lairs are the map copy the instance is built from (recordings carry those template tiles).
-// Every entry is checked against the cache by stageNpcArenas.net.test.ts.
+// Every entry is checked against the cache by stageNpcArenas.net.test.ts. Left out, no place found that draws
+// right: Galvek 8095, Fragment of Seren 8917, the Hallowed Sepulchre grand coffin 12111 (the wiki pin's tile draws
+// inside rock), Tempoross 10572 (its recorded template tile now lies under a ship on plane 1).
 
 import type { Tile } from '../shared';
 import { arenaAround, type StageArena } from './stageArena';
@@ -61,9 +63,6 @@ export const NPC_ARENAS: Readonly<Record<number, NpcArenaSpot>> = {
   // Grotesque Guardians (Dusk): the grotesque-guardians encounter's rooftop; Dusk's own spawn tile (40 adds in the
   // indexed recordings), seen from the side players stand on most there (north).
   7888: { tile: t(1694, 4575), planes: [0, 1], view: 2, regions: [6727], enc: 'grotesque-guardians' },
-  // Hallowed Sepulchre grand coffin: wiki Grand Hallowed Coffin oldid 15416960 (pin 2272,5853), the middle of a
-  // 7x7 dais in a pillared hall whose open end is south (cache map).
-  12111: { tile: t(2272, 5853), planes: [0], view: 0 },
   8583: { tile: t(1246, 10086), planes: [0], view: 0, regions: [5021], enc: 'hespori' },
   3129: { tile: t(2925, 5322, 2), planes: [2], view: 2, regions: [11603], enc: 'kril' },
   239: { tile: t(2269, 4697), planes: [0], view: 0, regions: [9033], enc: 'kbd' },
@@ -82,18 +81,14 @@ export const NPC_ARENAS: Readonly<Record<number, NpcArenaSpot>> = {
   7286: { tile: t(2272, 5669), planes: [0], view: 0, regions: [9048], enc: 'skotizo' },
   // Spindel, Silk Chasm: replays/community/bosses/OSRS-Venenatis-3366-rev235-GridMaster (29 of 41 adds).
   11998: { tile: t(1629, 11546, 2), planes: [2], view: 0 },
-  // Tempoross: the fight's template copy, 58 of 58 adds on this tile, replays/community/bosses/OSRS-Nightmare-552-
-  // rev227-LeaguesV and two more; players north of it, on plane 1 bridge tiles. Wiki Tempoross oldid 15424375
-  // (cove pin 3035,2850).
-  10572: { tile: t(3043, 2973), planes: [0, 1], view: 2 },
   499: { tile: t(2360, 9452), planes: [0], view: 3, regions: [9363, 9619], enc: 'smoke-devil' },
   // Venenatis (the older id): the venenatis encounter.
   6504: { tile: t(3421, 10202, 2), planes: [2], view: 2, regions: [13727], enc: 'venenatis' },
   6611: { tile: t(3294, 10201, 1), planes: [1], view: 2, regions: [13215], enc: 'vetion' },
   // Wintertodt (Pyromancer): the south-east brazier's pyromancer, 22 of 32 adds, replays/community/minigames/
   // OSRS-Wintertodt-3254-rev233; players south of him. Wiki Pyromancer oldid 15239732 (pin 1630,4009). The camp
-  // floor and braziers are plane 1 bridge tiles.
-  7371: { tile: t(1641, 3996), planes: [0, 1], view: 0 },
+  // floor and braziers are plane 1 bridge tiles (the recording's plane 0): he stands on plane 1, as Xarpus does.
+  7371: { tile: t(1641, 3996, 1), planes: [1], view: 0 },
   9049: { tile: t(3031, 6048), planes: [0], view: 2, regions: [12126], enc: 'zalcano' },
 };
 
