@@ -495,11 +495,13 @@ a bank or floats over a dip; an orbiting item keeps its ring level at the height
 `crowd` draws up to 1500 players beside the 32 scene actors, cheaply (`src/render/crowd.ts`, `crowdDraw.ts`, the
 fields and layout in `src/app/stageCrowd.ts`). Not for a `fixed` scene; scene actors stay the way to stand a few
 named players.
-- `crowd: { count, seed, area: [x0, y0, x1, y1], avoid?, looks, emotes, period?, rest?, grow?, wave?, face? }`. Players
+- `crowd: { count, seed, area: [x0, y0, x1, y1], avoid?, looks, emotes, period?, rest?, grow?, wave?, face?, dense? }`. Players
   take distinct tiles of `area`, one player a tile standing in its middle (inclusive scene tiles, each within 48 of the origin, wider than an actor's 16),
   chosen by `seed` (the same scene draws the same crowd) off `avoid` rectangles and the tiles next to a scene actor
   or loc; with fewer free tiles than `count` it draws fewer. `looks` is a deck of 1..32 bodies (`{ player?: item ids,
-  look? }`, as an actor's) dealt round the crowd in turn; `emotes` 1..6 seq ids.
+  look? }`, as an actor's) dealt round the crowd in turn; `emotes` 1..6 seq ids. `dense: [x, y]` gathers them
+  round that scene tile instead of spreading them evenly: packed there and thinning out to nobody on the oval
+  through the area's edge on each side, so the crowd is a mass with a ragged rim, not a filled rectangle.
 - Every player keeps its own time: a start offset (random over a few rounds, or the `wave`), a speed 0.8..1.25x of
   the scene clock, and a round of `period` ticks (default 8, 2..60) in which it plays one emote drawn for that player
   and round (a seeded hash, never Math.random), or just stands when the draw falls in the `rest` share (0..0.9,

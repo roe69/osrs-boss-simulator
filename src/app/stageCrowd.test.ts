@@ -92,6 +92,19 @@ describe('scene crowd: layout', () => {
     expect(some).toHaveLength(21 * 6 - 9);
   });
 
+  it('dense gathers the crowd round a tile: packed there, thinner outward, nobody past the oval', () => {
+    const c: SceneCrowd = { ...crowd, count: 150, area: [-10, -8, 10, 6], dense: [0, 6] };
+    const a = crowdLayout(c);
+    expect(a).toHaveLength(150);
+    expect(crowdLayout(c)).toEqual(a);
+    expect(new Set(a.map((p) => p.at.join(','))).size).toBe(150);
+    const far = (p: { at: readonly [number, number] }) => Math.hypot(p.at[0] / 10, (p.at[1] - 6) / 14);
+    expect(Math.max(...a.map(far))).toBeLessThan(1);
+    // Half the reach is a quarter of the tiles: an even spread would put under 40 of the 150 there.
+    expect(a.filter((p) => far(p) < 0.5).length).toBeGreaterThan(50);
+    expect(error(scene({ crowd: { ...crowd, dense: [0, 99] } }))).toMatch(/dense/);
+  });
+
   it('deals the looks round the deck and spreads the first emotes over all of them', () => {
     const l = crowdLayout(crowd);
     for (const [i, p] of l.entries()) expect(p.look).toBe(i % 3);
