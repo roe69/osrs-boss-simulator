@@ -44,7 +44,7 @@ describe('stage scene parsing', () => {
     expect(error({ loop: 4, actors: [{ id: 'a', at: [0, 0] }] })).toMatch(/exactly one of player or npc/);
     expect(error({ loop: 4, actors: [{ id: 'a', npc: 1, player: [], at: [0, 0] }] })).toMatch(/exactly one/);
     expect(error({ loop: 4, actors: [{ id: 'a', npc: -1, at: [0, 0] }] })).toMatch(/npc id/);
-    expect(error({ loop: 4, actors: [{ id: 'a', npc: 1, at: [0, 13] }] })).toMatch(/whole tiles/);
+    expect(error({ loop: 4, actors: [{ id: 'a', npc: 1, at: [0, SCENE_LIMITS.reach + 1] }] })).toMatch(/whole tiles/);
     expect(error({ loop: 4, actors: [{ id: 'a', npc: 1, at: [0.5, 0] }] })).toMatch(/whole tiles/);
     expect(error({ loop: 4, actors: [{ id: 'boss', npc: 1, at: [0, 0] }] })).toMatch(/not boss/);
     expect(error({ loop: 4, actors: [{ id: 'a', npc: 1, at: [0, 0] }], items: [{ id: 'a', item: 1, at: [0, 0] }] })).toMatch(/repeated/);

@@ -280,7 +280,7 @@ export interface SceneDecor {
 }
 
 export const SCENE_LIMITS = {
-  loop: 300, once: 1500, reach: 12, actors: 32, items: 32, locs: 24, sprites: 48, steps: 240, path: 64, marks: 16, scale: 6, id: 1 << 20,
+  loop: 300, once: 1500, reach: 16, actors: 32, items: 32, locs: 24, sprites: 48, steps: 240, path: 64, marks: 16, scale: 6, id: 1 << 20,
   decor: 24, ground: 96, crowd: 1500, crowdLooks: 32, crowdEmotes: 6, exact: 60,
 } as const;
 /** An exact move covers its whole line on its own tick. */
@@ -457,8 +457,8 @@ export function parseScene(data: unknown): { scene: StageScene } | { error: stri
     if (!isId(l.loc) || !isAt(l.at)) return err(`${w}: loc id and at are required`);
     if (l.rotation !== undefined && !(Number.isInteger(l.rotation) && (l.rotation as number) >= 0 && (l.rotation as number) <= 3)) return err(`${w}: rotation is 0..3`);
     if (l.anims !== undefined && !(Array.isArray(l.anims) && l.anims.length >= 1 && l.anims.length <= 16
-      && l.anims.every((a) => isObj(a) && isId(a.seq) && Number.isInteger(a.ticks) && (a.ticks as number) >= 1 && (a.ticks as number) <= SCENE_LIMITS.loop))) {
-      return err(`${w}: anims is 1..16 of { seq, ticks 1..${SCENE_LIMITS.loop} }`);
+      && l.anims.every((a) => isObj(a) && (isId(a.seq) || a.seq === -1) && Number.isInteger(a.ticks) && (a.ticks as number) >= 1 && (a.ticks as number) <= SCENE_LIMITS.loop))) {
+      return err(`${w}: anims is 1..16 of { seq (-1 = at rest), ticks 1..${SCENE_LIMITS.loop} }`);
     }
     if (l.animStart !== undefined && !(Number.isInteger(l.animStart) && (l.animStart as number) >= 0 && (l.animStart as number) <= SCENE_LIMITS.loop && l.anims !== undefined)) return err(`${w}: animStart is a tick, with anims`);
   }
@@ -605,7 +605,7 @@ export function sceneManifest(s: StageScene, kits: readonly number[], bas?: (wea
     objs.add(i.item);
     if (i.npc !== undefined) npcs.add(i.npc);
   }
-  for (const l of s.locs ?? []) for (const a of l.anims ?? []) seqs.add(a.seq);
+  for (const l of s.locs ?? []) for (const a of l.anims ?? []) if (a.seq >= 0) seqs.add(a.seq);
   const sprites = new Set((s.sprites ?? []).map((p) => p.sprite));
   if ((s.actors ?? []).some((a) => a.overhead)) sprites.add(HEADICONS_PRAYER);
   for (const st of s.steps ?? []) {
@@ -1393,7 +1393,7 @@ export function createScenePlayer(scene: StageScene, anchor: SceneAnchor, defs: 
         const total = l.anims.reduce((sum, a) => sum + a.ticks, 0);
         let k = (((r - (l.animStart ?? 0)) % total) + total) % total;
         for (const a of l.anims) {
-          if (k < a.ticks) return { seqId: a.seq, startCycle: now * C };
+          if (k < a.ticks) return a.seq < 0 ? null : { seqId: a.seq, startCycle: now * C };
           k -= a.ticks;
         }
         return null;

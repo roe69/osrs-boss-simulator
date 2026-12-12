@@ -389,7 +389,7 @@ Floating items can appear one after another, circle a point, bob, be thrown out 
   `Placement.unfogged`), and an item with a beam takes a slight pull toward the beam's hue and a lightness lift
   (`beamTint`, `LOOT.tintAmount`). The glow dims what is behind it by at most 0.2.
 - `orbit`: moves the item in a circle at its `height` (`at` then only places it in the camera fit). `around` is an
-  actor id, `'boss'` (the front boss's footprint centre) or a scene tile; `radius` in scene tiles (0.25..12, scaled by
+  actor id, `'boss'` (the front boss's footprint centre) or a scene tile; `radius` in scene tiles (0.25..16, scaled by
   the scene scale), `periodTicks` a whole turn (2..300, negative = the other way), `phase` (0..1 turns, default the
   item's index over the item count, so a ring of items spreads evenly). The item keeps turning at its `spin`.
 - `tumble: { axis, speed }`: the item rolls in place about its own bounding-box centre (not its base) on a fixed
@@ -437,7 +437,8 @@ A scene can stand on real ground instead of the bare stage, with a few locs roun
   anim, as the game draws it; walls and wall decoration stay still.
 - A scene loc's `anims` is its own cycle of seqs, each for `ticks` ticks (up to 16 entries), over and over on the
   scene's clock from tick `animStart` (default 0). A loc seq plays once, so the game sends it again every tick,
-  and so does the scene (each tick starts the seq of that tick afresh); a held `once` scene keeps cycling.
+  and so does the scene (each tick starts the seq of that tick afresh); a held `once` scene keeps cycling. An entry
+  with `seq: -1` is the loc at rest for its ticks (a cannon between shots).
   Without `anims` a scene loc loops its def's own anim. Take the cycle from a recording's `loc_anim` lines.
 - `ground.view` 0..3: the place's side the viewer looks from (0 south, the default: the map's north away; 1 west,
   2 north, 3 east). `ground.open: true`: an indoor place as a cutaway, walls and wall decoration (shapes 0..9) on
@@ -494,7 +495,7 @@ a bank or floats over a dip; an orbiting item keeps its ring level at the height
 fields and layout in `src/app/stageCrowd.ts`). Not for a `fixed` scene; scene actors stay the way to stand a few
 named players.
 - `crowd: { count, seed, area: [x0, y0, x1, y1], avoid?, looks, emotes, period?, rest?, grow?, wave?, face? }`. Players
-  take distinct tiles of `area`, one player a tile standing in its middle (inclusive scene tiles, each within 48 of the origin, wider than an actor's 12),
+  take distinct tiles of `area`, one player a tile standing in its middle (inclusive scene tiles, each within 48 of the origin, wider than an actor's 16),
   chosen by `seed` (the same scene draws the same crowd) off `avoid` rectangles and the tiles next to a scene actor
   or loc; with fewer free tiles than `count` it draws fewer. `looks` is a deck of 1..32 bodies (`{ player?: item ids,
   look? }`, as an actor's) dealt round the crowd in turn; `emotes` 1..6 seq ids.

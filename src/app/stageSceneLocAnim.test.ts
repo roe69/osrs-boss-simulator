@@ -42,4 +42,12 @@ describe('scene loc anims', () => {
     expect(at(5)[2]).toBeNull();
     for (const t of [1, 2, 3]) expect(p.frame(40 + t).locs[0]!.seq!.startCycle).toBe((40 + t) * CYCLES_PER_TICK);
   });
+
+  it('a -1 entry is the loc at rest: no seq those ticks, none asked of the cache', () => {
+    const cannon: StageScene = { loop: 8, locs: [{ id: 'c', loc: 41238, at: [0, 0], anims: [{ seq: 8871, ticks: 1 }, { seq: -1, ticks: 1 }] }] };
+    expect('scene' in parseScene(cannon)).toBe(true);
+    expect(sceneManifest(cannon, DEFS.kits).seqs).not.toContain(-1);
+    const p = createScenePlayer(cannon, SOUTH, DEFS, 0);
+    expect([0, 1, 2, 3].map((t) => p.frame(t).locs[0]!.seq?.seqId ?? null)).toEqual([8871, null, 8871, null]);
+  });
 });

@@ -34,7 +34,7 @@ describe('once scenes', () => {
     expect('error' in parseScene({ loop: 4, start: 4 })).toBe(true);
     expect('error' in parseScene({ loop: 4, once: 1 })).toBe(true);
     expect('error' in parseScene({ loop: 4, frame: [] })).toBe(true);
-    expect('error' in parseScene({ loop: 4, frame: [[13, 0]] })).toBe(true);
+    expect('error' in parseScene({ loop: 4, frame: [[SCENE_LIMITS.reach + 1, 0]] })).toBe(true);
   });
 
   it('plays through, then holds the last tick instead of restarting', () => {
