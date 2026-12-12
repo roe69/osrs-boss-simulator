@@ -147,7 +147,7 @@ void main() {
     float pulse = 0.86 + 0.14 * sin(uTime * 2.3 + vSeed * 1.9) + 0.05 * sin(vWorld.y * 0.018 - uTime * 3.1 + vSeed);
     float cov = clamp((core * 0.9 + glow * 0.5) * vColor.a * fade * pulse, 0.0, 1.0);
     vec3 col = mix(vColor.rgb, vec3(1.0), core * 0.25);
-    outColor = vec4(col * cov * 0.7, cov * 0.7);
+    outColor = vec4(col * cov * 0.95, cov * 0.75);
   } else if (uMode == 5) {
     // A soft round speck of dust in the light, nothing past the quad's inscribed circle.
     float r2 = dot(vClip, vClip);
