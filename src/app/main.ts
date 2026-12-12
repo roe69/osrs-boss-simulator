@@ -36,6 +36,7 @@ import {
   type SceneAnchor, type SceneDefs, type SceneFrame, type StageScene,
 } from './stageScene';
 import { arenaOf, arenaOffset, type StageArena } from './stageArena';
+import { npcArenaOf } from './stageNpcArenas';
 import { ORBIT_DISTANCE } from '../render/camera';
 import { createBossSelect, type SelectEntry } from '../ui/screens/bossSelect';
 import { createOverlayLayer, drawOverlayText, type GroundMark } from './overlayLayer';
@@ -485,8 +486,10 @@ async function boot(): Promise<void> {
   const arenaAt = (i: number): StageArena | null => {
     if (!embed?.arena) return null;
     if (stageArenas[i] === undefined) {
-      const enc = ENCOUNTERS.find((e) => e.info.id === lobbyModels[i]!.info.id);
-      stageArenas[i] = enc ? arenaOf(enc) : null;
+      const m = lobbyModels[i]!, npc = npcSlotId(m.info.id);
+      const enc = ENCOUNTERS.find((e) => e.info.id === m.info.id);
+      // An npc:<id> slot stands in its lair from the table (stageNpcArenas.ts), at its own def size.
+      stageArenas[i] = npc !== null ? npcArenaOf(npc, m.spawn.size) : enc ? arenaOf(enc) : null;
     }
     return stageArenas[i]!;
   };

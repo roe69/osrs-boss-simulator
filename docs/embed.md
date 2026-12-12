@@ -345,7 +345,15 @@ glass would hide them); the light is the real slopes' either way.
   `sim:preload` covers it; it grows and shrinks with the boss (spawn and despawn).
 - It shows under the front slot while the stage is not empty and the scene brings no `ground` of its own (a
   scene with only actors stands in it); it eases in and out over `ARENA_FADE_MS` when a scene with ground comes or
-  goes. `npc:<id>` slots have none.
+  goes.
+- An `npc:<id>` slot stands in its own lair when `src/app/stageNpcArenas.ts` (`NPC_ARENAS`) has its id: the boss's
+  SW tile, the planes to draw and the viewer's side, each with its source (an encounter whose arena it is, a
+  recording, a wiki page by oldid). It is built exactly like an encounter arena (`arenaAround`: same reach, rim,
+  cutaway and relief) at the npc def's size, kept inside the entry's `regions` when it has them. Instanced lairs
+  are the map copy the instance is built from; the Dagannoth Kings share their lair, each on its own tile. An id
+  not in the table has no arena. `SIM_NET=1 npx vitest run src/app/stageNpcArenas.net.test.ts --silent=false`
+  checks every entry against the cache (map squares exist, the footprint is on drawn floor inside the patch, a
+  bridge plane over it is drawn) and prints each patch as an ASCII grid with its named locs.
 - Ids are not checked against the cache; one with no def draws nothing. `SIM_NET=1 npx vitest run
   src/app/stageScene.net.test.ts` loads every id of the sample scene.
 

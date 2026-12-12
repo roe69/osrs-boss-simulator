@@ -75,21 +75,28 @@ export function arenaOf(enc: Encounter): StageArena | null {
     return null;
   }
   if (!found) return null;
-  const planes = enc.planes?.(options) ?? [0];
-  const side = Math.min(ARENA_MAX, found.size + 2 * ARENA_REACH);
-  const reach = Math.floor((side - found.size) / 2);
+  return arenaAround(found.tile, found.size, enc.planes?.(options) ?? [0], sideOf(found.tile, found.size, start), regions);
+}
+
+/**
+ * The arena round a footprint (SW `tile`, `size`) seen from `view`: ARENA_REACH tiles past it each side, every plane
+ * in `planes` and every plane under them, kept inside the box of `regions` when given.
+ */
+export function arenaAround(tile: Tile, size: number, planes: readonly number[], view: number, regions?: readonly number[]): StageArena {
+  const side = Math.min(ARENA_MAX, size + 2 * ARENA_REACH);
+  const reach = Math.floor((side - size) / 2);
   // Every plane the fight draws and every plane under them: the game draws each one under the player's, so a floor
   // can be locs of a lower plane (the Wardens' room, Phosani's), and a bridge column's plane above the boss's is
   // the players' floor (Zebak's platform is plane 1 over his plane-0 pool).
-  const plane = Math.max(found.tile.plane, ...planes);
+  const plane = Math.max(tile.plane, ...planes);
   const under = Array.from({ length: plane + 1 }, (_, p) => p);
   // Kept inside the fight's own regions (the map past them may not exist): then the boss is off the patch's centre.
-  const x1 = Math.max(...xs) + REGION_SIZE, y1 = Math.max(...ys) + REGION_SIZE;
-  const fx = Math.max(x0, found.tile.x - reach), fy = Math.max(y0, found.tile.y - reach);
-  const w = Math.min(x1, found.tile.x - reach + side) - fx, h = Math.min(y1, found.tile.y - reach + side) - fy;
-  return {
-    place: { from: { x: fx, y: fy, plane }, w, h, planes: under },
-    tile: found.tile, size: found.size,
-    view: sideOf(found.tile, found.size, start),
-  };
+  let x0 = -Infinity, y0 = -Infinity, x1 = Infinity, y1 = Infinity;
+  if (regions?.length) {
+    const xs = regions.map((r) => (r >> 8) * REGION_SIZE), ys = regions.map((r) => (r & 255) * REGION_SIZE);
+    x0 = Math.min(...xs); y0 = Math.min(...ys); x1 = Math.max(...xs) + REGION_SIZE; y1 = Math.max(...ys) + REGION_SIZE;
+  }
+  const fx = Math.max(x0, tile.x - reach), fy = Math.max(y0, tile.y - reach);
+  const w = Math.min(x1, tile.x - reach + side) - fx, h = Math.min(y1, tile.y - reach + side) - fy;
+  return { place: { from: { x: fx, y: fy, plane }, w, h, planes: under }, tile, size, view };
 }
