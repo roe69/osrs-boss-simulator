@@ -260,7 +260,7 @@ The front boss is never scaled. Orientations are JAU11 (0 south, 512 west, 1024 
   sprites keep their own tiles.
 - `seq: 'death'` on the boss is its despawn seq (`showcase.despawn`, mostly the boss's death animation; nothing when
   the boss has none). Like `'attack'` it is its own skeleton's, played once; the boss stands again after it.
-- `seq: 'attack'` on the boss is the front boss's first showcase seq; a boss drawn as a loc (the Olm) plays it on
+- `seq: 'attack'` on the boss is the front boss's first showcase seq; a boss drawn as a loc (the Olm) plays it on The Olm stands its two claws beside the head (`lobbyLocsBeside`, each on its own def anim, turned about the head); showcase seqs and scene seqs play on the head only.
   the loc. The boss cannot fade.
 - A step's seq, spotanim, face and fade belong to the actor named; projectiles fly from it (`to` the same
   actor = a shot that falls onto it, as Ice Barrage's 368). A seq keeps playing until another starts; the last seq

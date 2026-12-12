@@ -230,6 +230,33 @@ export function lobbyLoc(spawn: NpcSpawn, id: number, def: Pick<LocDef, 'sizeX' 
   };
 }
 
+/**
+ * The locs beside a lobby loc (EncounterInfo.lobbyLocsBeside): `dx`, `dy` tiles from its SW tile, turned with it about
+ * its centre (`pivot`). `def` is a loc def by id; a part with no def is left out.
+ */
+export function lobbyBesideLocs(spawn: NpcSpawn, info: EncounterInfo, def: (id: number) => Pick<LocDef, 'sizeX' | 'sizeY'> | undefined): DynamicLoc[] {
+  const head = info.lobbyLocId === undefined ? undefined : def(info.lobbyLocId);
+  if (info.lobbyLocId === undefined || !head) return [];
+  const base = lobbyLoc(spawn, info.lobbyLocId, head);
+  const pivot = { x: base.tile.x + head.sizeX / 2, y: base.tile.y + head.sizeY / 2 };
+  return (info.lobbyLocsBeside ?? []).flatMap((b) => (def(b.id) ? [{ ...base, id: b.id, tile: { ...base.tile, x: base.tile.x + b.dx, y: base.tile.y + b.dy }, pivot }] : []));
+}
+
+/**
+ * Where each beside loc's centre sits from the npc's (units, x east, z north) facing south, with its loc id: what
+ * standingExtent joins to the lobby loc.
+ */
+export function lobbyBesideOffsets(spawn: NpcSpawn, info: EncounterInfo, def: (id: number) => Pick<LocDef, 'sizeX' | 'sizeY'> | undefined): { id: number; x: number; z: number }[] {
+  return lobbyBesideLocs(spawn, info, def).map((l) => {
+    const d = def(l.id)!;
+    return {
+      id: l.id,
+      x: (l.tile.x + d.sizeX / 2 - (spawn.tile.x + spawn.size / 2)) * TILE_UNITS,
+      z: (l.tile.y + d.sizeY / 2 - (spawn.tile.y + spawn.size / 2)) * TILE_UNITS,
+    };
+  });
+}
+
 /** How far the lobby loc's centre sits from its npc's (units, x east, z north) facing south: rounding to whole tiles. */
 export function lobbyLocOffset(spawn: NpcSpawn, def: Pick<LocDef, 'sizeX' | 'sizeY'>): { x: number; z: number } {
   const l = lobbyLoc(spawn, 0, def);
@@ -271,6 +298,7 @@ export function showcaseEncounter(models: readonly ShowcaseModel[], driver?: Sho
         // The loc plays its def's anim (the renderer loops a runtime loc's def anim when no locAnim is set).
         const loc = lobbyLoc(m.spawn, id, def);
         ctx.addLoc(loc);
+        for (const b of lobbyBesideLocs(m.spawn, m.info, (i) => ctx.assets.loc(i))) ctx.addLoc(b);
         return { loc, idle: def.anim };
       });
       if (!driver) return { controller: () => undefined, status: () => 'running' };

@@ -36,8 +36,8 @@ describe('bootManifest', () => {
   it('loads the lobby npc of every encounter and the player seqs', () => {
     const m = boot();
     for (const e of ENCOUNTERS) expect(m.npcs).toContain(e.info.lobbyNpcId);
-    // Lobby locs (the Great Olm's head) load with their models and anim at boot.
-    expect(m.locs).toEqual(ENCOUNTERS.flatMap((e) => (e.info.lobbyLocId === undefined ? [] : [e.info.lobbyLocId])));
+    // Lobby locs (the Great Olm's head and claws) load with their models and anim at boot.
+    expect(m.locs).toEqual(ENCOUNTERS.flatMap((e) => (e.info.lobbyLocId === undefined ? [] : [e.info.lobbyLocId, ...(e.info.lobbyLocsBeside ?? []).map((b) => b.id)])));
     expect(m.locs).toContain(29881);
     expect(m.seqs).toEqual(expect.arrayContaining([808, 819, 824, ...playerAssets().seqs]));
     expect(m.kits).toEqual([1, 2]);

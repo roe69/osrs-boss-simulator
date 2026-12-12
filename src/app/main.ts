@@ -23,7 +23,7 @@ import { createLoadingScreen } from './loading';
 import { bootMusicEmbed, parseMusicEmbed } from './musicEmbed';
 import { NO_INSET, createLoadSum, embedCommand, insetStage, npcSlotId, npcSlotInfo, parseEmbed, type EmbedCommand, type Inset } from './embed';
 import {
-  LOBBY_BASE, LOBBY_LOADOUT, LOBBY_SIZE, lobbyLocOffset, showcaseEncounter, showcaseModels, showcaseScene,
+  LOBBY_BASE, LOBBY_LOADOUT, LOBBY_SIZE, lobbyBesideOffsets, lobbyLocOffset, showcaseEncounter, showcaseModels, showcaseScene,
   type LobbyExtent, type Rect, type ShowcaseDriver, type ShowcaseModel,
 } from './lobby';
 import {
@@ -199,7 +199,7 @@ async function boot(): Promise<void> {
   const stageInfos = [...onStage.map((e) => e.info), ...npcInfos];
   const showcase = showcaseModels(stageInfos, (id) => assets.npc(id), (info, spawn) => {
     const loc = info.lobbyLocId === undefined ? undefined : assets.loc(info.lobbyLocId);
-    return standingExtent(assets, info.lobbyNpcId, info.lobbyLocId, loc && lobbyLocOffset(spawn, loc), [], info.lobbyStand?.standSeq);
+    return standingExtent(assets, info.lobbyNpcId, info.lobbyLocId, loc && lobbyLocOffset(spawn, loc), [], info.lobbyStand?.standSeq, lobbyBesideOffsets(spawn, info, (i) => assets.loc(i)));
   }, embed?.bosses?.filter((k) => stageInfos.some((i) => i.id === k)) ?? undefined);
   const lobbyModels = showcase.models, ring = showcase.ring;
   const lobbyMap = createCollisionMap(LOBBY_BASE.x, LOBBY_BASE.y, LOBBY_SIZE, LOBBY_SIZE);
@@ -218,7 +218,7 @@ async function boot(): Promise<void> {
     p = (load.length ? assets.require({ seqs: load }, onProgress) : Promise.resolve()).then(() => {
       for (const s of seqs) readySeqs.add(s);
       const loc = m.info.lobbyLocId === undefined ? undefined : assets.loc(m.info.lobbyLocId);
-      const e = standingExtent(assets, m.info.lobbyNpcId, m.info.lobbyLocId, loc && lobbyLocOffset(m.spawn, loc), seqs, m.info.lobbyStand?.standSeq);
+      const e = standingExtent(assets, m.info.lobbyNpcId, m.info.lobbyLocId, loc && lobbyLocOffset(m.spawn, loc), seqs, m.info.lobbyStand?.standSeq, lobbyBesideOffsets(m.spawn, m.info, (i) => assets.loc(i)));
       if (e) swingExtent.set(m.info.id, e);
       viewsKey = '';
     }, (e: unknown) => console.warn('[sim] showcase seqs', m.info.id, e));
@@ -649,7 +649,7 @@ async function boot(): Promise<void> {
   const ringSnapshot = (s: WorldSnapshot): WorldSnapshot => {
     if (locOwner.size === 0) {
       for (const l of s.locs ?? []) {
-        const i = lobbyModels.findIndex((m) => m.info.lobbyLocId === l.id);
+        const i = lobbyModels.findIndex((m) => m.info.lobbyLocId === l.id || m.info.lobbyLocsBeside?.some((b) => b.id === l.id));
         if (i >= 0) locOwner.set(`${l.tile.x},${l.tile.y}`, i);
       }
     }
@@ -682,7 +682,7 @@ async function boot(): Promise<void> {
       const t = fadeOf(i);
       let v = t > 0 ? { ...l, transparency: t } : l;
       // A boss drawn as a loc (the Olm) plays the scene's seqs on it.
-      if (i === boss && sf?.boss.actionSeq) v = { ...v, seq: sf.boss.actionSeq };
+      if (i === boss && sf?.boss.actionSeq && l.id === lobbyModels[i]!.info.lobbyLocId) v = { ...v, seq: sf.boss.actionSeq };
       const lk = looks[i];
       if (lk && lk !== PRESENCE_SHOWN) v = { ...v, scale: lk.scale * 128, tint: popTint(lk) };
       locs.push(v);

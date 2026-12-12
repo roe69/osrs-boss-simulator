@@ -40,6 +40,7 @@ export const olmEncounter: Encounter = {
     tags: ['Boss', 'Raid'],
     lobbyNpcId: LOBBY.npc,
     lobbyLocId: LOBBY.loc,
+    lobbyLocsBeside: LOBBY.claws,
     showcase: { seqs: [HEAD_SEQ.normal.attack.F, HEAD_SEQ.enraged.attack.F], pitch: 1300, ...STAGE_SEQ },
     options: [
       ...SETUP_OPTIONS,

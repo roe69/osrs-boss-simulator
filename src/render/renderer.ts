@@ -684,7 +684,15 @@ const createSimRenderer = (canvas: HTMLCanvasElement, assets: Assets, initial: R
         const m = def && models.loc(l.id, l.shape, l.rotation);
         if (!def || !m) continue;
         const bx = scene ? scene.grid.baseX : snap.baseX, by = scene ? scene.grid.baseY : snap.baseY;
-        const [x, z] = carried(l, ...locCentre(l.tile.x, l.tile.y, l.shape, l.rotation, def.sizeX, def.sizeY, bx, by));
+        let [cx, cz] = locCentre(l.tile.x, l.tile.y, l.shape, l.rotation, def.sizeX, def.sizeY, bx, by);
+        if (l.pivot && l.orientation) {
+          // A part of a boss (the Olm's claw): its centre swings about the boss's with the turn, clockwise like the model.
+          const px = (l.pivot.x - bx) * TILE_UNITS, pz = (l.pivot.y - by) * TILE_UNITS;
+          const a = (l.orientation * Math.PI) / 1024, sn = Math.sin(a), cs = Math.cos(a), ox = cx - px, oz = cz - pz;
+          cx = px + ox * cs + oz * sn;
+          cz = pz - ox * sn + oz * cs;
+        }
+        const [x, z] = carried(l, cx, cz);
         const pose = posed(m, l.seq, l.seq ? -1 : def.anim, frame.cycle, false, false, l.rotation);
         const lo = carry?.views.has(l) ? ((l.orientation ?? 0) + turnBy) & 2047 : l.orientation ?? 0;
         const at: Placement = { x, y: groundAt(x, z, l.tile.plane), z, orientation: lo, pitch: 0, scaleXZ: l.scale ?? 128, scaleY: l.scale ?? 128, tint: l.tint ?? null, textureColor, textureLayer, transparency: l.transparency ?? 0 };

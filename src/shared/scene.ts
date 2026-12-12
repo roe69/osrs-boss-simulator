@@ -201,6 +201,8 @@ export interface LocView {
   readonly rotation: number;
   /** DynamicLoc.orientation. */
   readonly orientation?: number;
+  /** DynamicLoc.pivot. */
+  readonly pivot?: { readonly x: number; readonly y: number };
   /** Loc anim (locAnim), null = the def's own anim if any. */
   readonly seq: SeqPlay | null;
   /** Whole-model transparency 0 opaque .. 255 invisible (the boss select ring's fade), absent = opaque. */

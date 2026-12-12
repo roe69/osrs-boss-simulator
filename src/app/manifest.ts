@@ -30,11 +30,14 @@ export interface BootInputs {
   readonly itemIds: readonly number[];
 }
 
+/** A boss's lobby loc and the locs drawn beside it. */
+const lobbyLocIds = (i: Encounter['info']): number[] => (i.lobbyLocId === undefined ? [] : [i.lobbyLocId, ...(i.lobbyLocsBeside ?? []).map((b) => b.id)]);
+
 /** The boss select screen alone: each boss's npc and lobby loc. */
 export function selectManifest(encounters: readonly Encounter[]): AssetManifest {
   return {
     npcs: uniq(encounters.map((e) => e.info.lobbyNpcId)),
-    locs: uniq(encounters.flatMap((e) => (e.info.lobbyLocId === undefined ? [] : [e.info.lobbyLocId]))),
+    locs: uniq(encounters.flatMap((e) => lobbyLocIds(e.info))),
   };
 }
 
@@ -49,7 +52,7 @@ export function bootManifest(b: BootInputs): AssetManifest {
   };
   return {
     npcs: uniq([...b.encounters.map((e) => e.info.lobbyNpcId), ...pa.npcs]),
-    locs: uniq(b.encounters.flatMap((e) => (e.info.lobbyLocId === undefined ? [] : [e.info.lobbyLocId]))),
+    locs: uniq(b.encounters.flatMap((e) => lobbyLocIds(e.info))),
     seqs: uniq([p.standSeq, p.walkSeq, p.runSeq, ...pa.seqs]),
     spotAnims: uniq([...pa.spotAnims]),
     regions: [],

@@ -45,7 +45,12 @@ export const NPC = {
   rightSpawning: 7550, right: 7553, rightDying: 7556, fire: 7558,
 } as const;
 /** Boss select: the head npc (an invisible 5x5 pick box) with the alive head loc (sizeX 5, sizeY 8) drawn over it. */
-export const LOBBY = { npc: NPC.head, loc: LOC.head.alive } as const;
+export const LOBBY = {
+  npc: NPC.head, loc: LOC.head.alive,
+  // The claws stand beside the head as in the room (PARTS: the head's width, 5 tiles, apart at the same depth); facing
+  // south the Olm's left is east.
+  claws: [{ id: LOC.left.alive, dx: 5, dy: 0 }, { id: LOC.right.alive, dx: -5, dy: 0 }],
+} as const;
 
 /** Head loc seqs, normal and enraged (last rise + final stand, 7/7 vs 20/20). */
 export const HEAD_SEQ = {

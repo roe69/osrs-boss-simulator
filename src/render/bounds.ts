@@ -66,6 +66,7 @@ const join = (a: PosedExtent, b: PosedExtent): PosedExtent => ({ radius: Math.ma
  */
 export function standingExtent(
   assets: Assets, npcId: number, locId?: number, locOffset = { x: 0, z: 0 }, seqs: readonly number[] = [], standSeq?: number,
+  beside: readonly { id: number; x: number; z: number }[] = [],
 ): PosedExtent | undefined {
   const store = new ModelStore(assets);
   const def = assets.npc(npcId);
@@ -79,6 +80,11 @@ export function standingExtent(
     return e;
   }
   for (const s of [loc.anim, ...seqs]) e = join(e, posedExtent(assets, lm, s, 128, 128, locOffset.x, locOffset.z));
+  // Locs beside it (the Olm's claws, lobbyBesideOffsets) on their own def anims.
+  for (const b of beside) {
+    const bl = assets.loc(b.id), bm = bl && store.loc(b.id, 10, 0);
+    if (bl && bm) e = join(e, posedExtent(assets, bm, bl.anim, 128, 128, b.x, b.z));
+  }
   return e;
 }
 

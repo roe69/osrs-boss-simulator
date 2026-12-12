@@ -15,6 +15,8 @@ export interface DynamicLoc {
   readonly rotation: number;
   /** A further turn about the loc's centre, JAU11 like an npc's (the boss select ring; game locs have none). */
   readonly orientation?: number;
+  /** The orientation also turns the loc's centre about this world point (tiles): one part of a boss (the Olm's claws). */
+  readonly pivot?: { readonly x: number; readonly y: number };
 }
 
 /** Projectile flight fields shared by actor and tile projectiles; cycles are from now. */
@@ -139,6 +141,11 @@ export interface EncounterInfo {
    * drawn as locs (Great Olm), whose npc is an invisible pick box.
    */
   readonly lobbyLocId?: number;
+  /**
+   * Further locs drawn beside the lobby loc, turning with it about its centre (the Olm's two claws): each stands
+   * `dx`, `dy` tiles from the lobby loc's SW tile with the boss facing south, and plays only its own def anim.
+   */
+  readonly lobbyLocsBeside?: readonly { readonly id: number; readonly dx: number; readonly dy: number }[];
   /**
    * Size and stand seq to stand the lobby npc on in place of its def's: for a drawn form whose def has neither (a
    * multinpc target, Moons of Peril 13011), taken from its wire npc's def.
