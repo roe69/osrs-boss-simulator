@@ -8,6 +8,7 @@ import { Archive } from '../shared';
 import { decompress } from './container';
 import { crc32 } from './crc32';
 import { decodeMasterIndex, decodeReferenceTable, nameHash, splitGroup } from './reftable';
+import { type KeyLock, webLock } from './lock';
 import { isSweepable } from './store';
 
 const SWEEP_MARKER = 'meta/cacheId';
@@ -36,6 +37,7 @@ export class CacheArchiveReader implements ArchiveReader {
     private readonly source: CacheSource,
     private readonly store: GroupStore,
     private readonly tableArchives: readonly number[] = DEFAULT_TABLES,
+    private readonly lock: KeyLock = webLock,
   ) {}
 
   init(): Promise<void> {
@@ -107,13 +109,16 @@ export class CacheArchiveReader implements ArchiveReader {
     if (cached && ok(cached)) return cached;
     const pending = this.inflight.get(key);
     if (pending) return pending;
-    const p = (async () => {
+    const p = this.lock(key, async () => {
+      // Another frame may have stored it while this one waited for the lock.
+      const stored = await this.store.get(key);
+      if (stored && ok(stored)) return stored;
       const b = await fetchIt();
       if (!b) return null;
       if (!ok(b)) throw new Error(`${key}: CRC/size mismatch (got crc ${crc32(b)}, ${b.length} B)`);
       await this.store.put(key, b);
       return b;
-    })();
+    });
     this.inflight.set(key, p);
     try {
       return await p;

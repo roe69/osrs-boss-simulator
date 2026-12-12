@@ -108,7 +108,37 @@ export class IndexedDbStore implements SweepableStore {
   }
 }
 
+const PERSIST_FLAG = 'sim.persistAsked';
+
+const localFlags = (): Pick<Storage, 'getItem' | 'setItem'> | undefined => {
+  try {
+    return typeof localStorage === 'undefined' ? undefined : localStorage;
+  } catch {
+    return undefined;
+  }
+};
+
+/**
+ * Asks the browser once per profile to keep the cache (no eviction under storage pressure). The ask is
+ * remembered either way, so a refusal is not repeated on every load (Firefox shows a prompt for it).
+ */
+export async function requestPersistence(
+  storage: Pick<StorageManager, 'persist' | 'persisted'> | undefined = typeof navigator === 'undefined' ? undefined : navigator.storage,
+  flags: Pick<Storage, 'getItem' | 'setItem'> | undefined = localFlags(),
+): Promise<boolean> {
+  try {
+    if (!storage?.persist || flags?.getItem(PERSIST_FLAG)) return false;
+    flags?.setItem(PERSIST_FLAG, '1');
+    if (storage.persisted && (await storage.persisted())) return true;
+    return await storage.persist();
+  } catch {
+    return false;
+  }
+}
+
 /** IndexedDB when available and wanted, else memory. */
 export function createStore(useIndexedDb: boolean): GroupStore {
-  return useIndexedDb && typeof indexedDB !== 'undefined' ? new IndexedDbStore(indexedDB) : new MemoryStore();
+  if (!useIndexedDb || typeof indexedDB === 'undefined') return new MemoryStore();
+  void requestPersistence();
+  return new IndexedDbStore(indexedDB);
 }
