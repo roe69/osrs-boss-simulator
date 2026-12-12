@@ -87,6 +87,7 @@ It posts to the parent with target origin `'*'` (the messages carry no private d
 | `{ type: 'sim:ready', bosses: [ids] }` | once: the first time the ring rests, or with `preload=1` as below (the ring's slot keys in order, dropped npc ids left out) |
 | `{ type: 'sim:selected', id }` | a turn settles on a new front boss |
 | `{ type: 'sim:loading', on }` | after `sim:ready`: `on` while a solo / empty boss swap or a `sim:scene` is still loading its assets, `false` once both are in; a host can show a small busy mark meanwhile |
+| `{ type: 'sim:camera', done: true }` | a scene's camera move (see Camera move) has reached its last framing, once per time the scene is played; a growing crowd is all in at the same moment, so a host can bring in what it held back for the full view |
 | `{ type: 'sim:actors', w, h, list: [{ id, x, y }] }` | where each visible scene actor stands: `id` the scene's actor id, `x` / `y` the point on the ground under it (its feet) and `w` / `h` the stage's size, all in the frame's CSS px (a host scales by its own frame size), so it can hang a label there. Sent when the positions change (`list: []` when none is on screen), at most every 100 ms, so it follows a walk, a camera move or a resize; never for `boss`, hidden or despawned actors |
 | `{ type: 'sim:menu', open }` | the right-click menu opened or closed (below) |
 

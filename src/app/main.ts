@@ -586,6 +586,8 @@ async function boot(): Promise<void> {
     actors: [], locs: [], objs: [], projectiles: [], mapAnims: [], sprites: [], marks: [], splats: [], bars: [], ground: null, crowd: null,
   };
   let sceneLooked: { sf: SceneFrame; lk: PresenceLook; out: SceneFrame } | null = null;
+  /** The scene play whose camera move's end the host has been told of. */
+  let cameraTold: object | null = null;
   /** The scene's views sized about their own feet (the floor patch about its centre) and glowing as sceneLook says. */
   const lookedScene = (sf: SceneFrame): SceneFrame => {
     const lk = sceneLook;
@@ -974,6 +976,11 @@ async function boot(): Promise<void> {
       blendView(viewsFrom, turn.u, camFrom);
       blendView(viewsTo, turn.u, camTo);
       const p = cameraProgress(move, cycle / CYCLES_PER_TICK - scenePlay.t0 + (stageScene!.start ?? 0));
+      // Once per scene: the pull has reached its last framing (a growing crowd is all in by then too).
+      if (p >= 1 && cameraTold !== scenePlay) {
+        cameraTold = scenePlay;
+        toHost({ type: 'sim:camera', done: true });
+      }
       want.pitch = camFrom.pitch + (camTo.pitch - camFrom.pitch) * p;
       want.distance = camFrom.distance * Math.pow(camTo.distance / camFrom.distance, p);
       want.shiftX = camFrom.shiftX + (camTo.shiftX - camFrom.shiftX) * p;
