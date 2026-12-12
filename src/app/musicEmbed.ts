@@ -11,9 +11,13 @@ import { createLoadSum } from './embed';
 /** Parallel fetches: a cold load is ~100 small groups, so a few at a time keep OpenRS2's load low. Own value. */
 const MUSIC_FETCH_CONCURRENCY = 8;
 
+const unit = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : null);
+
 export interface MusicEmbedQuery {
   /** `tracks=<name,name>`: loaded at boot, in order, before any is asked. */
   readonly tracks: readonly string[];
+  /** `volume=<0..1>`: master volume from boot, before any message (0 = muted from the first moment). */
+  readonly volume: number | null;
 }
 
 /** `embed=music` (and optional `tracks=`); null for any other page. */
@@ -21,15 +25,14 @@ export function parseMusicEmbed(search: string): MusicEmbedQuery | null {
   const q = new URLSearchParams(search);
   if (q.get('embed') !== 'music') return null;
   const tracks = (q.get('tracks') ?? '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);
-  return { tracks: [...new Set(tracks)] };
+  const v = q.get('volume');
+  return { tracks: [...new Set(tracks)], volume: v === null || v.trim() === '' ? null : unit(Number(v)) };
 }
 
 export type MusicCommand =
   | { readonly type: 'sim:music'; readonly track: string | null; readonly fadeMs: number; readonly volume: number | null }
   | { readonly type: 'sim:volume'; readonly volume: number }
   | { readonly type: 'sim:resume' };
-
-const unit = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : null);
 
 /** A host message for the music embed, checked; null for anything else. */
 export function musicCommand(data: unknown): MusicCommand | null {
@@ -105,6 +108,7 @@ export function bootMusicEmbed(query: MusicEmbedQuery): void {
   }
   const player = new MusicPlayer({ load, changed });
   player.init();
+  if (query.volume !== null) player.setVolume(query.volume);
 
   window.addEventListener('message', (e) => {
     if (e.source !== window.parent || window.parent === window) return;

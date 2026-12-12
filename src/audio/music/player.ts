@@ -12,6 +12,8 @@ import { MUSIC_RATE, MusicSynth } from './synth';
  * units); the louder of the two tracks peaks at 1.42 of full scale unscaled. UNVERIFIED, by measurement only.
  */
 export const MUSIC_GAIN = 0.5;
+/** Fade before a mute suspends the context (no click). Own value. */
+export const HOLD_FADE_MS = 80;
 const CHUNK = 6 * MUSIC_RATE;
 const AHEAD = 1.5;
 
@@ -172,6 +174,9 @@ export class MusicPlayer {
   private current: Playback | null = null;
   /** Bumped per play() so a slow load for an older ask is dropped. */
   private ask = 0;
+  /** Volume 0: the context is suspended by us (no output stream at all), not by the browser. */
+  private held = false;
+  private holdTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(private readonly deps: MusicPlayerDeps) {}
 
@@ -187,8 +192,8 @@ export class MusicPlayer {
   }
 
   state(): MusicState {
-    const blocked = !this.ctx || this.ctx.state === 'suspended';
-    return { playing: !!this.current && !blocked && this.ctx!.state === 'running', blocked, track: this.wanted };
+    const blocked = !this.ctx || (this.ctx.state === 'suspended' && !this.held);
+    return { playing: !!this.current && !!this.ctx && this.ctx.state === 'running' && !this.held, blocked, track: this.wanted };
   }
 
   /** Creates the context early so state() can tell the host whether the browser blocks it. */
@@ -199,13 +204,40 @@ export class MusicPlayer {
   /** Called on (or for) a user gesture. */
   resume(): void {
     const ctx = this.context();
+    if (this.held) return; // muted: stays suspended until the volume comes back
     if (ctx.state === 'suspended') void ctx.resume().then(() => this.deps.changed(), () => this.deps.changed());
   }
 
+  /** Volume 0 fades out briefly, then suspends the context; any other volume resumes it where it stopped. */
   setVolume(v: number): void {
     this.volume = Math.min(1, Math.max(0, v));
     const ctx = this.context();
-    this.master!.gain.setTargetAtTime(this.volume * MUSIC_GAIN, ctx.currentTime, 0.05);
+    const g = this.master!.gain;
+    const now = ctx.currentTime;
+    g.cancelScheduledValues(now);
+    if (this.volume === 0) {
+      if (this.held) return;
+      this.held = true;
+      g.setValueAtTime(g.value, now);
+      g.linearRampToValueAtTime(0, now + HOLD_FADE_MS / 1000);
+      // Nothing scheduled or the context not running: nothing to fade, suspend now.
+      const wait = this.current && ctx.state === 'running' ? HOLD_FADE_MS + 20 : 0;
+      this.holdTimer = setTimeout(() => {
+        this.holdTimer = null;
+        if (this.held) void ctx.suspend().then(() => this.deps.changed(), () => this.deps.changed());
+      }, wait);
+      this.deps.changed();
+      return;
+    }
+    if (this.held) {
+      this.held = false;
+      if (this.holdTimer) clearTimeout(this.holdTimer);
+      this.holdTimer = null;
+      g.setValueAtTime(0, now);
+      this.deps.changed();
+      this.resume();
+    }
+    g.setTargetAtTime(this.volume * MUSIC_GAIN, now, 0.05);
   }
 
   /** Crossfades to `name` (null = fade to silence) at `level` (0..1) over `fadeMs`. */

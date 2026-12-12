@@ -5,8 +5,16 @@ describe('music embed', () => {
   it('turns on only with embed=music and reads tracks= lowercased, deduplicated', () => {
     expect(parseMusicEmbed('?embed=stage')).toBeNull();
     expect(parseMusicEmbed('')).toBeNull();
-    expect(parseMusicEmbed('?embed=music')).toEqual({ tracks: [] });
-    expect(parseMusicEmbed('?embed=music&tracks=Scape%20Main,sea%20shanty%202,,scape%20main')).toEqual({ tracks: ['scape main', 'sea shanty 2'] });
+    expect(parseMusicEmbed('?embed=music')).toEqual({ tracks: [], volume: null });
+    expect(parseMusicEmbed('?embed=music&tracks=Scape%20Main,sea%20shanty%202,,scape%20main')).toEqual({ tracks: ['scape main', 'sea shanty 2'], volume: null });
+  });
+
+  it('reads volume= as the boot master volume, clamped', () => {
+    expect(parseMusicEmbed('?embed=music&volume=0')?.volume).toBe(0);
+    expect(parseMusicEmbed('?embed=music&volume=0.35')?.volume).toBe(0.35);
+    expect(parseMusicEmbed('?embed=music&volume=7')?.volume).toBe(1);
+    expect(parseMusicEmbed('?embed=music&volume=')?.volume).toBeNull();
+    expect(parseMusicEmbed('?embed=music&volume=x')?.volume).toBeNull();
   });
 
   it('reads sim:music with defaults and clamps', () => {

@@ -502,6 +502,8 @@ wants music before (or without) the stage. Code: `src/app/musicEmbed.ts` (query,
 
 - No renderer, canvas drawing, ring, UI or loading screen; the page stays black. It loads only the master index,
   the index 6 table (track names), each asked track and the patches and samples of the keys that track plays.
+- `volume=<0..1>` (optional): the master volume from boot, as `sim:volume` before any message; a host with a
+  saved mute passes `volume=0` so nothing sounds before its first message arrives.
 - `tracks=<name,name>` (optional): load these at boot, in order, before any is asked, so a later switch has no
   wait. Names are the game's track names in any case; the cache spells some without the space before a final
   number ("sea shanty2"), and both spellings find it.
@@ -515,13 +517,13 @@ wants music before (or without) the stage. Code: `src/app/musicEmbed.ts` (query,
 | From host | Does |
 |---|---|
 | `{ type: 'sim:music', track, fadeMs?, volume? }` | crossfade to `track` (a track name, or `null` = fade to silence) over `fadeMs` (default 3000, 0..60000), equal power: the old track falls on cos, the new one rises on sin. `volume` (0..1, default 1) is the new track's own level under the master volume; the same track again only moves to the new level over `fadeMs`. The old track keeps playing until the new one has loaded |
-| `{ type: 'sim:volume', volume }` | master volume 0..1 (the host's volume control), eased over about 0.15 s |
-| `{ type: 'sim:resume' }` | resume the audio context: send it from the host's first click or key press. A click or key press inside the frame does the same |
+| `{ type: 'sim:volume', volume }` | master volume 0..1 (the host's volume control), eased over about 0.15 s. Volume 0 fades out over 80 ms and then suspends the audio context (no output stream at all); any other volume resumes it, the track going on where it stopped |
+| `{ type: 'sim:resume' }` | resume the audio context: send it from the host's first click or key press. A click or key press inside the frame does the same. Ignored while the volume is 0 |
 
 | To host | When |
 |---|---|
 | `{ type: 'sim:hello' }` | once at boot, when the frame listens |
-| `{ type: 'sim:music-state', playing, blocked, track, loaded, total }` | on any change, at most every 100 ms: `playing` = a track is scheduled and the context runs; `blocked` = the browser keeps the context suspended until a user gesture (show "click for sound"); `track` = the asked track or null; `loaded` / `total` = files loaded and known so far, as `sim:progress` (neither goes down, `total` grows as a track's patch list is read) |
+| `{ type: 'sim:music-state', playing, blocked, track, loaded, total }` | on any change, at most every 100 ms: `playing` = a track is scheduled and the context runs; `blocked` = the browser keeps the context suspended until a user gesture (show "click for sound"; never set for the suspend at volume 0); `track` = the asked track or null; `loaded` / `total` = files loaded and known so far, as `sim:progress` (neither goes down, `total` grows as a track's patch list is read) |
 
 - Messages are taken only from `window.parent`; posts go to it with target `'*'` (no private data).
 - Browsers keep an AudioContext suspended until the page has had a user gesture. A gesture in the host page does
