@@ -46,4 +46,17 @@ describe('a held scene', () => {
     expect(f.actors[0]).toMatchObject({ tile: sceneTile(SOUTH, [1, 2]), moveMode: 'walk' });
     expect(f.projectiles).toHaveLength(1);
   });
+
+  it('an actor a new loop puts back on its tile brings no seq from the loop before; one that never left keeps it', () => {
+    const s: StageScene = {
+      loop: 6,
+      actors: [{ id: 'me', player: [], at: [0, 2] }, { id: 'still', player: [], at: [4, 2] }],
+      steps: [{ at: 1, actor: 'me', move: { to: [2, 2] } }, { at: 5, actor: 'me', seq: 390 }, { at: 5, actor: 'still', seq: 390 }],
+    };
+    const p = createScenePlayer(s, SOUTH, DEFS, 0);
+    expect(p.frame(5).actors.map((a) => a.actionSeq?.seqId)).toEqual([390, 390]);
+    const f = p.frame(6);
+    expect(f.actors[0]).toMatchObject({ tile: sceneTile(SOUTH, [0, 2]), actionSeq: null });
+    expect(f.actors[1]!.actionSeq).toEqual({ seqId: 390, startCycle: 5 * C });
+  });
 });

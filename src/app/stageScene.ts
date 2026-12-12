@@ -1259,6 +1259,12 @@ export function createScenePlayer(scene: StageScene, anchor: SceneAnchor, defs: 
     list.push({ at: s.at, to: tileOf(s.move.to), stride: s.move.exact ? EXACT_STRIDE : s.move.run || K > 1 ? 2 : 1, ...(s.move.exact ? { exact: s.move.exact } : {}) });
     moves.set(s.actor, list);
   }
+  // Actors a new loop puts back on their own tile from somewhere else: nothing they were playing comes with them.
+  const jumps = new Set<string>();
+  for (const [id, mv] of moves) {
+    const end = moveAt(tiles.get(id)!, mv, L - 1).tile, from = tiles.get(id)!;
+    if (end.x !== from.x || end.y !== from.y) jumps.add(id);
+  }
   let attackSeq = anchor.attackSeq, attackSeqs = anchor.attackSeqs, deathSeq = anchor.deathSeq ?? -1;
   // A boss with several attack seqs swings a seeded pick of them per attack (step, loop number), never one every time.
   const seqOf = (s: SceneStep, loop: number, idx: number): number => {
@@ -1457,7 +1463,7 @@ export function createScenePlayer(scene: StageScene, anchor: SceneAnchor, defs: 
           if (s.actor) {
             const st = stateOf(s.actor);
             // Showing an actor again starts it afresh: no seq, spotanim or fade from before.
-            const fresh = t >= (shownAt.get(s.actor) ?? -Infinity);
+            const fresh = t >= (shownAt.get(s.actor) ?? -Infinity) && (thisLoop || !jumps.has(s.actor));
             if (fresh && !quiet && s.seq !== undefined && seqOf(s, m, i) >= 0) st.seq = { seqId: seqOf(s, m, i), startCycle: t * C };
             if (fresh && !quiet && s.spot) st.spots.push({ spotAnimId: s.spot.id, height: up(s.actor, s.spot.height), startCycle: t * C });
             if (thisLoop && s.face !== undefined) st.face = mapFace(s.face);
