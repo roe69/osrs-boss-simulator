@@ -31,6 +31,14 @@ export class MemoryStore implements SweepableStore {
 const DB_NAME = 'sim-cache';
 const STORE = 'groups';
 
+// One console note per reason, so a store that never keeps anything is visible (every call still fails soft).
+const said = new Set<string>();
+const note = (why: string, e?: unknown): void => {
+  if (said.has(why)) return;
+  said.add(why);
+  console.warn(`[sim] cache store ${why}: groups are downloaded again on every load`, e ?? '');
+};
+
 function request<T>(req: IDBRequest<T>): Promise<T> {
   return new Promise((resolve, reject) => {
     req.onsuccess = () => resolve(req.result);
@@ -49,9 +57,10 @@ export class IndexedDbStore implements SweepableStore {
           if (!open.result.objectStoreNames.contains(STORE)) open.result.createObjectStore(STORE);
         };
         open.onsuccess = () => resolve(open.result);
-        open.onerror = () => resolve(null);
-        open.onblocked = () => resolve(null);
-      } catch {
+        open.onerror = () => (note('unavailable (IndexedDB open failed)', open.error), resolve(null));
+        open.onblocked = () => (note('unavailable (IndexedDB open blocked by another tab)'), resolve(null));
+      } catch (e) {
+        note('unavailable (IndexedDB refused)', e);
         resolve(null);
       }
     });
@@ -74,8 +83,9 @@ export class IndexedDbStore implements SweepableStore {
       if (!db) return;
       const copy = data.slice().buffer; // store a plain ArrayBuffer of exactly these bytes
       await request(db.transaction(STORE, 'readwrite').objectStore(STORE).put(copy, key));
-    } catch {
+    } catch (e) {
       // quota or private mode: network-only from here
+      note(`write failed (${e instanceof Error ? e.name : 'error'})`, e);
     }
   }
 
@@ -138,7 +148,17 @@ export async function requestPersistence(
 
 /** IndexedDB when available and wanted, else memory. */
 export function createStore(useIndexedDb: boolean): GroupStore {
-  if (!useIndexedDb || typeof indexedDB === 'undefined') return new MemoryStore();
+  if (!useIndexedDb) return new MemoryStore();
+  let factory: IDBFactory | null = null;
+  try {
+    factory = typeof indexedDB === 'undefined' ? null : indexedDB;
+  } catch (e) {
+    note('unavailable (IndexedDB blocked by the browser)', e);
+  }
+  if (!factory) {
+    if (typeof window !== 'undefined') note('unavailable (no IndexedDB)');
+    return new MemoryStore();
+  }
   void requestPersistence();
-  return new IndexedDbStore(indexedDB);
+  return new IndexedDbStore(factory);
 }
