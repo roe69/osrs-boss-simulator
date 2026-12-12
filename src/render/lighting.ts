@@ -18,6 +18,16 @@ export function itemLight(ambient: number, contrast: number): LightParams {
 }
 
 /**
+ * Loot items floating on a stage (embed scenes): the icon light with the def's own ambient / contrast kept, but lifted
+ * and flattened. An item turns in the world while its light is baked in model space, so the icon's hard
+ * light left the side turned away near black on a dark arena.
+ */
+export const LOOT_LIGHT = { ambient: 44, contrast: 1100 } as const;
+export function lootLight(ambient: number, contrast: number): LightParams {
+  return { ambient: ambient + 64 + LOOT_LIGHT.ambient, contrast: contrast + 768 + LOOT_LIGHT.contrast, lx: -50, ly: -10, lz: -50 };
+}
+
+/**
  * NPCs and spotanims in the 3D world (docs/skeletal.md 10, read from the rev-241 client): ambient + 64,
  * contrast + 850, L = (-30, -50, -30). `contrast` is the def's raw byte; npcs scale it by 5, spotanims raw.
  */

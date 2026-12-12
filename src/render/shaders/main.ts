@@ -94,7 +94,7 @@ void main() {
   gl_Position = p;
   vColor = vec4(palette(hsl), 1.0 - a);
   vHsl = float(hsl);
-  // aTex.w = 1: corners carry different hues (terrain), so the packed value must not be interpolated.
+  // aTex.w = 1: corners carry different hues (terrain), so the packed value must not be interpolated; 2 = no stage fog.
   vSmooth = aTex.w;
   // aTex.x = texture array layer + 1 (0 = untextured); aTex.yz = uv * 256. Textured faces carry a light level.
   vTex = aTex.x;
@@ -107,7 +107,7 @@ void main() {
   if (layer >= 0) vUv += uTexCycle * uTexAnim[layer] / 128.0;
   vLit = 1.0 + spotLift(uSpotA, aPos.xz) + spotLift(uSpotB, aPos.xz);
   float d = length(aPos.xz - uEye.xz);
-  vFog = uFogDepth > 0.0 ? clamp((d - uFogStart) / uFogDepth, 0.0, 1.0) : 0.0;
+  vFog = uFogDepth > 0.0 && float(aTex.w) < 1.5 ? clamp((d - uFogStart) / uFogDepth, 0.0, 1.0) : 0.0;
 }
 `;
 
@@ -174,7 +174,7 @@ void main() {
     vec4 t = layerTexel(tc);
     rgb = pow(t.rgb, vec3(uBrightness)) * (vHsl / 127.0);
   } else {
-    rgb = uBanded == 1 && vSmooth == 0 ? palette(int(vHsl)) : vColor.rgb;
+    rgb = uBanded == 1 && vSmooth != 1 ? palette(int(vHsl)) : vColor.rgb;
   }
   float grey = dot(rgb, vec3(0.299, 0.587, 0.114));
   rgb = mix(vec3(grey), rgb, uSaturation);

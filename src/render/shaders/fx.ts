@@ -138,7 +138,7 @@ void main() {
     outColor = vec4(vColor.rgb * (vColor.a * a * mist), 1.0);
   } else if (uMode == 6) {
     // A loot beam: a bright thin core in a soft glow across, fading up and in off the floor, gently pulsing. Drawn
-    // premultiplied over the frame (blend ONE, 1 - a) so it adds light but keeps its colour on a pale floor.
+    // premultiplied over the frame (blend ONE, 1 - a) so it adds light but keeps its colour on a pale floor, dimming what is behind it by at most 0.4 (it also covers the item inside it).
     float x2 = vClip.x * vClip.x;
     float core = exp(-x2 * 16.0);
     float glow = exp(-x2 * 2.6);
@@ -147,7 +147,7 @@ void main() {
     float pulse = 0.86 + 0.14 * sin(uTime * 2.3 + vSeed * 1.9) + 0.05 * sin(vWorld.y * 0.018 - uTime * 3.1 + vSeed);
     float cov = clamp((core * 0.9 + glow * 0.5) * vColor.a * fade * pulse, 0.0, 1.0);
     vec3 col = mix(vColor.rgb, vec3(1.0), core * 0.25);
-    outColor = vec4(col * cov * 0.95, cov * 0.75);
+    outColor = vec4(col * cov * 0.95, cov * 0.4);
   } else if (uMode == 5) {
     // A soft round speck of dust in the light, nothing past the quad's inscribed circle.
     float r2 = dot(vClip, vClip);

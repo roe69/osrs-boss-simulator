@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildGroups, computeNormals, faceTransparency, flattenBoneWeights, itemLight, lightModel, locLight, npcLight, shade, spotLight } from './lighting';
+import { buildGroups, computeNormals, faceTransparency, flattenBoneWeights, itemLight, lightModel, locLight, lootLight, npcLight, shade, spotLight } from './lighting';
 import { testModel } from './testModel';
 
 // One triangle in the ground plane: normal (0,-256,0) after the >>1 loop (cross = -10000 -> -5000).
@@ -25,6 +25,14 @@ describe('lightModel (ItemSpriteFactory.light)', () => {
   it('lights a smooth face per vertex: 2560/213 + 64 = 76 -> lum 100*76>>7 = 59', () => {
     const lit = lightModel(testModel(tri), itemLight(0, 0));
     expect([lit.color1[0], lit.color2[0], lit.color3[0]]).toEqual([59, 59, 59]);
+  });
+
+  it('loot light: the def ambient / contrast kept, lifted and flatter than the icon light', () => {
+    const icon = lightModel(testModel(tri), itemLight(0, 0)).color1[0]!;
+    const loot = lightModel(testModel(tri), lootLight(0, 0)).color1[0]!;
+    expect(loot).toBeGreaterThan(icon);
+    expect(lootLight(10, 20).ambient - lootLight(0, 0).ambient).toBe(10);
+    expect(lootLight(10, 20).contrast - lootLight(0, 0).contrast).toBe(20);
   });
 
   it('lights a flat face once: 2560/(106+213) + 64 = 72 -> 56, colour3 -1', () => {

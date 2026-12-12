@@ -16,7 +16,7 @@ import {
   FX_FLOATS, FxWriter, REFLECTION, SPARKLE, SPARKLE_FLOATS, SPOTLIGHT, STAGE_CLIP_Y, STAGE_FOG, emitBackdrop, emitFloor, emitFogSheets, emitShaft,
   BEAM_FLOATS, emitBeams, emitSparkles, sparkleField, spotColor, stageFogColor, type LobbyStage,
 } from './fx';
-import { LOOT, bobAt, dropAt, orbitAt, smooth } from './loot';
+import { LOOT, bobAt, beamTint, dropAt, orbitAt, smooth, type LootTint } from './loot';
 import { cos14, sin14 } from './trig';
 import { ICON_BRIGHTNESS, ICON_H, ICON_W, iconRgba, rasterIcon, stackDef } from './icon';
 import type { LitModel } from './lighting';
@@ -326,6 +326,14 @@ const createSimRenderer = (canvas: HTMLCanvasElement, assets: Assets, initial: R
   const beams = new Float32Array(MAX_BEAMS * BEAM_FLOATS);
   let beamCount = 0;
   const lootPt: number[] = [0, 0, 0];
+  // One tint per beam colour (never built per frame).
+  const beamTints = new Map<number, LootTint>();
+  const beamTintOf = (c: readonly [number, number, number]): LootTint => {
+    const key = (c[0] << 16) | (c[1] << 8) | c[2];
+    let t = beamTints.get(key);
+    if (!t) beamTints.set(key, (t = beamTint(c[0], c[1], c[2])));
+    return t;
+  };
   let lobby: { readonly stage: LobbyStage; readonly ranges: FxRanges } | null = null;
   /** Backdrop uniforms as drawn (eased toward `backWant`; backdropTarget layout) and the last frame's time. */
   const backNow = new Float32Array(7), backWant = new Float32Array(7);
@@ -719,7 +727,7 @@ const createSimRenderer = (canvas: HTMLCanvasElement, assets: Assets, initial: R
         if (sc < 1) continue;
         const at: Placement = {
           x, y: gy - up, z, orientation: (o.spin * frame.cycle) % 2048, pitch: o.flat ? 0 : def.xan2d & 2047,
-          scaleXZ: sc, scaleY: sc, tint: null, textureColor, textureLayer,
+          scaleXZ: sc, scaleY: sc, tint: o.beam ? beamTintOf(o.beam.rgb) : null, textureColor, textureLayer, unfogged: true,
         };
         emitter.emit(m, posed(m, null, -1, frame.cycle, false), at, view, opaque, alpha, null, -1);
       }

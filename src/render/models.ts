@@ -1,7 +1,7 @@
 // Turning cache defs into lit models: merge parts, recolour, bake loc rotation/scale, light once, cache.
 
 import type { Assets, LocDef, ModelData, PlayerAppearance } from '../shared';
-import { itemLight, lightModel, locLight, npcLight, recolorModel, spotLight, type LitModel } from './lighting';
+import { lightModel, locLight, lootLight, npcLight, recolorModel, spotLight, type LitModel } from './lighting';
 import { applyBodyColors } from './bodyColors';
 import { COSINE, SINE } from './trig';
 
@@ -208,14 +208,14 @@ export class ModelStore {
     });
   }
 
-  /** An item's inventory model, resized and recoloured as its icon, lit as an item (stage embed scenes). */
+  /** An item's inventory model, resized and recoloured as its icon, lit for the stage (lootLight; embed scenes). */
   obj(id: number): LitModel | null {
     return this.memo(`o${id}`, () => {
       const def = this.assets.obj(id);
       const raw = def && this.assets.model(def.inventoryModel);
       if (!def || !raw) return null;
       const sized = def.resizeX !== 128 || def.resizeY !== 128 || def.resizeZ !== 128 ? transformModel(raw, 0, def.resizeX, def.resizeY, def.resizeZ) : raw;
-      return lightModel(sized, itemLight(def.ambient, def.contrast), def);
+      return lightModel(sized, lootLight(def.ambient, def.contrast), def);
     });
   }
 

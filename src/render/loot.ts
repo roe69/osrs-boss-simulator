@@ -18,6 +18,9 @@ export const LOOT = {
   beamHalf: 28,
   /** Brightness at the base (alpha of the beam's vertices). */
   beamGain: 0.9,
+  /** Share (of 128) the item under a beam is pulled toward the beam's hue and lifted toward `tintLight` lightness. */
+  tintAmount: 20,
+  tintLight: 100,
 } as const;
 
 /** 0..1 eased: slow at both ends. */
@@ -86,6 +89,21 @@ export function dropAt(d: Drop, tx: number, ty: number, rest: number, arc: numbe
   }
   out[2] = h;
   return true;
+}
+
+/** A model tint (the dynamic emitter's shape). */
+export interface LootTint { readonly h: number; readonly s: number; readonly l: number; readonly amount: number }
+
+/** The tint a beam colour (r, g, b 0..255) gives the item under it: its hue (0..63) a little, and a lift. */
+export function beamTint(r: number, g: number, b: number): LootTint {
+  const mx = Math.max(r, g, b), d = mx - Math.min(r, g, b);
+  let hue = 0;
+  if (d > 0) {
+    if (mx === r) hue = ((g - b) / d + 6) % 6;
+    else if (mx === g) hue = (b - r) / d + 2;
+    else hue = (r - g) / d + 4;
+  }
+  return { h: Math.min(63, Math.round((hue / 6) * 64)), s: -1, l: LOOT.tintLight, amount: LOOT.tintAmount };
 }
 
 /** The cycle a dropped item has landed and its beam may rise. */

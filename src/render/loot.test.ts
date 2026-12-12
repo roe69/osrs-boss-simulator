@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { LOOT, bobAt, dropAt, landedAt, orbitAt, smooth } from './loot';
+import { LOOT, beamTint, bobAt, dropAt, landedAt, orbitAt, smooth } from './loot';
 
 describe('loot motion', () => {
   const o = { x: 10, y: 20, radius: 3, period: 400, phase: 0 };
@@ -60,5 +60,14 @@ describe('loot motion', () => {
 
   it('eases 0..1', () => {
     expect([smooth(-1), smooth(0), smooth(0.5), smooth(1), smooth(3)]).toEqual([0, 0, 0.5, 1, 1]);
+  });
+
+  it('tints an item with its beam hue (0..63), a lift and the saturation left alone', () => {
+    expect(beamTint(255, 0, 0)).toEqual({ h: 0, s: -1, l: LOOT.tintLight, amount: LOOT.tintAmount });
+    expect(beamTint(0, 255, 0).h).toBe(21);
+    expect(beamTint(0, 0, 255).h).toBe(43);
+    expect(beamTint(176, 96, 255).h).toBeGreaterThan(43);
+    expect(beamTint(176, 96, 255).h).toBeLessThanOrEqual(63);
+    expect(beamTint(90, 90, 90).h).toBe(0);
   });
 });

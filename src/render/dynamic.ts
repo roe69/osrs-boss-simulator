@@ -35,6 +35,8 @@ export interface Placement {
   readonly textureLayer?: (id: number) => number;
   /** Picked by its box alone (as the client: size-1 npcs, players), else box and faces (pick.ts). */
   readonly boundsOnly?: boolean;
+  /** Flag 2 on every vertex: the main shader leaves the stage fog off it (loot items stay readable far from the front stand). */
+  readonly unfogged?: boolean;
 }
 
 /** Result of emitting one instance: its top in world y and its view-space centre depth. */
@@ -219,7 +221,7 @@ export class DynamicEmitter {
         H[h] = texLayer;
         H[h + 1] = texLayer > 0 ? texUv[k * 2]! : 0;
         H[h + 2] = texLayer > 0 ? texUv[k * 2 + 1]! : 0;
-        H[h + 3] = 0;
+        H[h + 3] = at.unfogged ? 2 : 0;
       }
     }
     return { topY: topY, faces: n };

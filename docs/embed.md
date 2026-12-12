@@ -313,6 +313,10 @@ column, as a drop shown on the ground (own look; motion maths in `src/render/loo
   in `src/render/fx.ts`, no per-frame allocation). It rises over 36 cycles from the item's appearance (+ 6 cycles), or
   from its landing for a `drop`; 700 units tall and 28 units half-wide per world tile of scene scale. A scene holds up
   to 32 beams drawn at once.
+- Look: items are lit with `lootLight` (the icon light with the def's ambient and contrast, lifted and flatter, since
+  the light is baked in model space and the item turns), are left out of the stage fog (vertex flag 2 in `aTex.w`,
+  `Placement.unfogged`), and an item with a beam takes a slight pull toward the beam's hue and a lightness lift
+  (`beamTint`, `LOOT.tintAmount`). The beam dims what is behind it by at most 0.4.
 - `orbit`: moves the item in a circle at its `height` (`at` then only places it in the camera fit). `around` is an
   actor id, `'boss'` (the front boss's footprint centre) or a scene tile; `radius` in scene tiles (0.25..12, scaled by
   the scene scale), `periodTicks` a whole turn (2..300, negative = the other way), `phase` (0..1 turns, default the
