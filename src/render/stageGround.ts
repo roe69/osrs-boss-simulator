@@ -13,9 +13,10 @@ import { packAbhsl, VertexWriter, WORDS } from './vertices';
  * Own values, by eye: the patch's lift over the stage glass (units), how dark its rim gets (0..1), and the depth bias
  * of its ground decoration over its own floor (small: a ground spotanim's own bias still wins over it), and how far each
  * lower plane's floor of a real place sits under the one above, and how tall an object may be and still count as floor
- * for a cutaway (units).
+ * for a cutaway (units), and how far under the reference ground a loc's own plane may lie and still be drawn (`deep`:
+ * the Nightmare's dream room is 1240 units over the swamp plane it is built above, which the game shows far down).
  */
-export const GROUND = { lift: 3, dim: 0.6, decorBias: 24, planeDrop: 2, flatTop: 32 } as const;
+export const GROUND = { lift: 3, dim: 0.6, decorBias: 24, planeDrop: 2, flatTop: 32, deep: 384 } as const;
 /** Loc shape of ground decoration (the map's floor planes, cracks, flowers). */
 const GROUND_DECOR = 22;
 
@@ -95,8 +96,14 @@ export function buildGroundPatch(
     }
     return -(model(l.id, l.shape, l.rotation)?.minY ?? 0) > GROUND.flatTop;
   };
+  // With relief a loc whose plane lies far under the reference ground is out of sight in the game (the room is
+  // built over it) and the clamp below would stand it flush at the boss's feet: it is left out.
+  const rf = g.relief;
+  const ref = rf ? grid.heightAt((rf.x - g.from.x) * TILE_UNITS, (rf.y - g.from.y) * TILE_UNITS, rf.plane) : 0;
+  const sunk = (l: { x: number; y: number; plane: number }): boolean =>
+    !!rf && l.plane < rf.plane && grid.heightAt((l.x + 0.5 - g.from.x) * TILE_UNITS, (l.y + 0.5 - g.from.y) * TILE_UNITS, l.plane) - ref > GROUND.deep;
   const taken = squares.flatMap((sq) => sq.locs.filter((l) => (g.locs ? inPlace(place, l) : l.shape === GROUND_DECOR && l.plane === g.from.plane
-    && l.x >= g.from.x && l.y >= g.from.y && l.x < g.from.x + g.w && l.y < g.from.y + g.h) && !omitted(l, locDef(l.id)) && !cutAway(l)));
+    && l.x >= g.from.x && l.y >= g.from.y && l.x < g.from.x + g.w && l.y < g.from.y + g.h) && !omitted(l, locDef(l.id)) && !cutAway(l) && !sunk(l)));
   // Loc shadows darken the floor's light (as the static scene does), so they go in before the terrain.
   if (g.locs) {
     for (const l of taken) {
@@ -123,8 +130,6 @@ export function buildGroundPatch(
   // With relief the map's heights stay about the reference point's ground, none lower (the stage glass would hide
   // it: a pool's far floor and lower planes lie flat at the boss's feet); otherwise locs stand on the flat floor
   // (their own alpha faces join the stream: the rim decides the pass). The light was taken from the real slopes.
-  const rf = g.relief;
-  const ref = rf ? grid.heightAt((rf.x - g.from.x) * TILE_UNITS, (rf.y - g.from.y) * TILE_UNITS, rf.plane) : 0;
   if (rf) for (let i = 0; i < grid.heights.length; i++) grid.heights[i] = Math.min(grid.heights[i]!, ref);
   else grid.heights.fill(0);
   const see = new VertexWriter(1 << 8);

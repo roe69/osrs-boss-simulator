@@ -76,6 +76,31 @@ describe('stage scene ground', () => {
     expect(Math.max(...r)).toBe(0);
   });
 
+  it('leaves out locs of a plane far under the reference ground, keeps a floor one storey down', () => {
+    // The Nightmare's dream room: plane 1 up at -1240, plane 0 a swamp at 0 (its grass poked through the floor once the
+    // relief clamp stood it flush at the boss's feet); in the Wardens' room the lower plane's floor is a storey down.
+    const tri = {
+      vertexCount: 3, faceCount: 1, vx: new Int32Array([0, 10, 0]), vy: new Int32Array([-2, -2, -2]), vz: new Int32Array([0, 0, 10]),
+      fa: new Int32Array([0]), fb: new Int32Array([1]), fc: new Int32Array([2]), color1: new Int32Array([100]), color2: new Int32Array([100]),
+      color3: new Int32Array([-1]), alphas: null, priorities: null, bias: null, textures: null, uvs: null,
+    } as unknown as LitModel;
+    const heights = new Int32Array(N);
+    const at = (plane: number, x: number, y: number): number => (plane << 12) | (x << 6) | y;
+    for (let x = 0; x < 64; x++) for (let y = 0; y < 64; y++) {
+      heights[at(1, x, y)] = -1240;
+      heights[at(0, x, y)] = x < 14 ? 0 : -1100;
+    }
+    const loc = (x: number, plane: number) => ({ id: 1, x, y: 3213, plane, shape: 10, rotation: 0 });
+    const sq: MapSquare = { ...SQUARE, heights, locs: [loc(3211, 0), loc(3215, 0), loc(3213, 1)] };
+    const faces = (g: Parameters<typeof buildGroundPatch>[0]): number =>
+      buildGroundPatch(g, () => sq, DEFS, () => tri, () => ({ sizeX: 1, sizeY: 1, anim: -1, mergeNormals: false }))!.count / 3;
+    const view = { ...VIEW, from: { x: 3210, y: 3210, plane: 1 }, locs: true, planes: [0, 1] };
+    const open = faces(view);
+    const relief = faces({ ...view, relief: { x: 3213, y: 3213, plane: 1 } });
+    // x 3211 is plane 0 at 0 (1240 under): out; x 3215 is 140 under: stays; the plane 1 loc stays.
+    expect(open - relief).toBe(1);
+  });
+
   it('draws flat over the stage glass, turned and scaled, faces with a see-through corner in the alpha stream', () => {
     const p = buildGroundPatch(VIEW, () => SQUARE, DEFS)!;
     const op = new VertexWriter(), al = new VertexWriter();
