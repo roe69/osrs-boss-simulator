@@ -220,6 +220,20 @@ describe('player look', () => {
     expect(m.kits).toEqual([4, -1, 18, 26, 33, 36, 42]);
     expect(sceneAppearance([], DEFS, 808).colors).toEqual([0, 0, 0, 0, 0]);
   });
+  it('accepts everyday clothes within each part and palette, per sex', () => {
+    expect(parseScene(scene({ torso: 7, arms: 6, hands: 1, legs: 5, feet: 1, torsoColor: 28, legsColor: 28, feetColor: 5 }))).toHaveProperty('scene');
+    expect(parseScene(scene({ female: true, torso: 4, arms: 5, hands: 1, legs: 8, feet: 0 }))).toHaveProperty('scene');
+    for (const bad of [{ torso: 8 }, { arms: 7 }, { hands: 2 }, { legs: 6 }, { feet: 2 }, { torsoColor: 29 }, { legsColor: 29 }, { feetColor: 6 }, { female: true, torso: 5 }, { female: true, feet: 1 }, { legs: -1 }]) {
+      expect(parseScene(scene(bad)), JSON.stringify(bad)).toHaveProperty('error');
+    }
+  });
+  it('wears the chosen body kits and their colours, covered kits dropped', () => {
+    const m = sceneAppearance([], DEFS, 808, { torso: 3, arms: 6, hands: 1, legs: 5, feet: 1, torsoColor: 9, legsColor: 4, feetColor: 2 });
+    expect(m.kits).toEqual([0, 10, 21, 32, 34, 41, 43]);
+    expect(m.colors).toEqual([0, 9, 4, 2, 0]);
+    const f = sceneAppearance([], DEFS, 808, { female: true, torso: 2, legs: 8 });
+    expect(f.kits).toEqual([45, -1, 58, 61, 67, 78, 79]);
+  });
 });
 
 describe('stage scene timeline', () => {

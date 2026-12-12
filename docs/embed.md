@@ -81,6 +81,7 @@ It posts to the parent with target origin `'*'` (the messages carry no private d
 | `{ type: 'sim:error', message }` | the boot load failed or the renderer could not start; no `sim:ready` will come |
 | `{ type: 'sim:ready', bosses: [ids] }` | once: the first time the ring rests, or with `preload=1` as below (the ring's slot keys in order, dropped npc ids left out) |
 | `{ type: 'sim:selected', id }` | a turn settles on a new front boss |
+| `{ type: 'sim:actors', w, h, list: [{ id, x, y }] }` | where each visible scene actor stands: `id` the scene's actor id, `x` / `y` the point on the ground under it (its feet) and `w` / `h` the stage's size, all in the frame's CSS px (a host scales by its own frame size), so it can hang a label there. Sent when the positions change (`list: []` when none is on screen), at most every 100 ms, so it follows a walk, a camera move or a resize; never for `boss`, hidden or despawned actors |
 
 ## Preload
 With `preload=1` a host can keep its whole page behind one loading screen and show the stage exactly as it will
@@ -198,7 +199,8 @@ The front boss is never scaled. Orientations are JAU11 (0 south, 512 west, 1024 
       path?: [[0, 0], [1, 0], [1, 1], [0, 1]], // walks the loop (neighbouring tiles; runs when scale > 1)
       beside?: '<loc or actor>' | 'boss', // stands next to that prop and faces it (below); not with path
       overhead?: 'melee' | 'missiles' | 'magic' | ..., // overhead prayer icon (below)
-      look?: { female?: boolean, skin?: 0..13, hair?: 0..29, style?: 0..9 | 0..10, beard?: -1..7 }, // a player's body (below)
+      look?: { female?: boolean, skin?: 0..13, hair?: 0..29, style?: 0..9 | 0..10, beard?: -1..7,
+             torso?, arms?, hands?, legs?, feet?, torsoColor?: 0..28, legsColor?: 0..28, feetColor?: 0..5 }, // a player's body (below)
       hidden?: true },
     { id: 'pet', npc: 12159, at: [2, 0] },
   ],
@@ -253,8 +255,11 @@ The front boss is never scaled. Orientations are JAU11 (0 south, 512 west, 1024 
   feet 79, no beard; the worn items use their female models), `skin` 0..13 and `hair` 0..29 index the game's body colour
   palettes (0 = the colour the kits carry; the repaint covers the whole body, worn items included, as the client's
   does: `src/render/bodyColors.ts`), `style` a hair style (male kits 0-9, female 0-10 of the list above), `beard` a male
-  beard (kits 10-17 as 0..7, -1 = clean shaven, absent = the default one). Torso, legs and feet colours are not
-  offered. Without `look` the player is the default man. A `wear` step keeps its actor's look.
+  beard (kits 10-17 as 0..7, -1 = clean shaven, absent = the default one). Everyday clothes are the game's body kits,
+  worn where no item covers them: `torso` (male kits 18-25 as 0..7, female 56-60 as 0..4), `arms` (male 26-32 as 0..6,
+  female 61-66 as 0..5), `hands` (33-34 / 67-68 as 0..1), `legs` (male 36-41 as 0..5, female 70-78 as 0..8), `feet`
+  (42-43 as 0..1, female 79 only 0); `torsoColor` (also the arms) and `legsColor` 0..28 and `feetColor` 0..5 index the
+  character creator's palettes (`bodyColors.ts`; 0 = the kit's own colour). Without `look` the player is the default man. A `wear` step keeps its actor's look.
 - Arena floor: when the scene stands in a boss's arena (`arena=1`, no `ground` of its own, not `fixed`) every
   non-melee actor's tile, every `move` target and every `path` tile is moved to the nearest tile the arena's map
   collision lets a player stand on (walls, rocks and pools are not; `standable`, `SceneAnchor.floor`, searched up to

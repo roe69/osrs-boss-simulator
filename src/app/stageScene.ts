@@ -50,7 +50,10 @@ export interface SceneActor {
 /**
  * A player's body: `female` the female body kits; `skin` 0..13, `hair` 0..29 the game's colour palette indices (0 =
  * the default); `style` a hair style (male 0..9, female 0..10); `beard` a male beard 0..7 (omit = the default one,
- * -1 = clean shaven).
+ * -1 = clean shaven). Everyday clothes are the game's body kits, worn where no item covers them: `torso` (male
+ * 0..7, female 0..4), `arms` (male 0..6, female 0..5), `hands` (0..1), `legs` (male 0..5, female 0..8), `feet`
+ * (male 0..1, female 0); their colours `torsoColor` / `legsColor` 0..28 and `feetColor` 0..5 are the character
+ * creator's palettes (0 = the default).
  */
 export interface SceneLook {
   readonly female?: boolean;
@@ -58,6 +61,14 @@ export interface SceneLook {
   readonly hair?: number;
   readonly style?: number;
   readonly beard?: number;
+  readonly torso?: number;
+  readonly arms?: number;
+  readonly hands?: number;
+  readonly legs?: number;
+  readonly feet?: number;
+  readonly torsoColor?: number;
+  readonly legsColor?: number;
+  readonly feetColor?: number;
 }
 
 /** An overhead prayer icon: the game's headicon names, 'missiles' for Protect from Missiles (= 'ranged'). */
@@ -248,9 +259,13 @@ const DROP_REST = 24, BEAM_LAG = 6;
 const MALE_HAIR = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9], MALE_BEARD = [10, 11, 12, 13, 14, 15, 16, 17];
 const FEMALE_HAIR = [45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55];
 const FEMALE_BODY = [-1, 56, 61, 67, 70, 79];
-const LOOK_LIMITS = { skin: 13, hair: 29 } as const;
+/** Body kits by part (torso, arms, hands, legs, feet): the selectable identity kits, male then female. */
+const MALE_PARTS = [[18, 19, 20, 21, 22, 23, 24, 25], [26, 27, 28, 29, 30, 31, 32], [33, 34], [36, 37, 38, 39, 40, 41], [42, 43]] as const;
+const FEMALE_PARTS = [[56, 57, 58, 59, 60], [61, 62, 63, 64, 65, 66], [67, 68], [70, 71, 72, 73, 74, 75, 76, 77, 78], [79]] as const;
+const PART_FIELDS = ['torso', 'arms', 'hands', 'legs', 'feet'] as const;
+const LOOK_LIMITS = { skin: 13, hair: 29, torsoColor: 28, legsColor: 28, feetColor: 5 } as const;
 /** Every kit a look can name (for the manifest). */
-const LOOK_KITS = [...MALE_HAIR, ...MALE_BEARD, ...FEMALE_HAIR, ...FEMALE_BODY.filter((k) => k >= 0)];
+const LOOK_KITS = [...MALE_HAIR, ...MALE_BEARD, ...FEMALE_HAIR, ...FEMALE_BODY.filter((k) => k >= 0), ...MALE_PARTS.flat(), ...FEMALE_PARTS.flat()];
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const isId = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 0 && (v as number) < SCENE_LIMITS.id;
 const isAt = (v: unknown): v is SceneAt =>
@@ -319,13 +334,16 @@ export function parseScene(data: unknown): { scene: StageScene } | { error: stri
     if (a.overhead !== undefined && !isOverhead(a.overhead)) return err(`${w}: overhead is a headicon name`);
     if (a.look !== undefined) {
       const l = a.look;
-      const bad = isObj(l) ? Object.keys(l).find((k) => !['female', 'skin', 'hair', 'style', 'beard'].includes(k)) : 'look';
-      if (!isPlayer || !isObj(l) || bad) return err(`${w}: look is { female?, skin?, hair?, style?, beard? } on a player`);
+      const bad = isObj(l) ? Object.keys(l).find((k) => !['female', 'skin', 'hair', 'style', 'beard', ...PART_FIELDS, 'torsoColor', 'legsColor', 'feetColor'].includes(k)) : 'look';
+      if (!isPlayer || !isObj(l) || bad) return err(`${w}: look is { female?, skin?, hair?, style?, beard?, torso?, arms?, hands?, legs?, feet?, torsoColor?, legsColor?, feetColor? } on a player`);
       const whole = (v: unknown, lo: number, hi: number): boolean => v === undefined || (Number.isInteger(v) && (v as number) >= lo && (v as number) <= hi);
       if (l.female !== undefined && typeof l.female !== 'boolean') return err(`${w}: look.female is a boolean`);
       if (!whole(l.skin, 0, LOOK_LIMITS.skin) || !whole(l.hair, 0, LOOK_LIMITS.hair)) return err(`${w}: look.skin is 0..${LOOK_LIMITS.skin}, look.hair 0..${LOOK_LIMITS.hair}`);
       if (!whole(l.style, 0, l.female ? FEMALE_HAIR.length - 1 : MALE_HAIR.length - 1)) return err(`${w}: look.style is a hair style, 0..${(l.female ? FEMALE_HAIR : MALE_HAIR).length - 1}`);
       if (!whole(l.beard, -1, MALE_BEARD.length - 1) || (l.female && l.beard !== undefined)) return err(`${w}: look.beard is -1..${MALE_BEARD.length - 1}, male only`);
+      const parts = l.female ? FEMALE_PARTS : MALE_PARTS;
+      for (const [n, f] of PART_FIELDS.entries()) if (!whole(l[f], 0, parts[n]!.length - 1)) return err(`${w}: look.${f} is 0..${parts[n]!.length - 1}`);
+      for (const f of ['torsoColor', 'legsColor', 'feetColor'] as const) if (!whole(l[f], 0, LOOK_LIMITS[f])) return err(`${w}: look.${f} is 0..${LOOK_LIMITS[f]}`);
     }
     if (a.path !== undefined) {
       const p = a.path;
@@ -862,12 +880,15 @@ export function sceneAppearance(items: readonly number[], defs: SceneDefs, stand
     kits = female
       ? [hair, ...FEMALE_BODY]
       : defs.kits.map((k, i) => (i === 0 ? hair : i === 1 && look.beard !== undefined ? (look.beard < 0 ? -1 : MALE_BEARD[look.beard]!) : k));
+    // Torso, arms, hands, legs, feet are kit slots 2..6.
+    const parts = female ? FEMALE_PARTS : MALE_PARTS;
+    kits = kits.map((k, i) => (i >= 2 && i < 7 && look[PART_FIELDS[i - 2]!] !== undefined ? parts[i - 2]![look[PART_FIELDS[i - 2]!]!]! : k));
   }
   return {
     female: look?.female === true,
     kits: kits.map((k, i) => (covered.has(defs.kitWearPos[i]!) ? -1 : k)),
     worn: worn as PlayerAppearance['worn'],
-    colors: [look?.hair ?? 0, 0, 0, 0, look?.skin ?? 0],
+    colors: [look?.hair ?? 0, look?.torsoColor ?? 0, look?.legsColor ?? 0, look?.feetColor ?? 0, look?.skin ?? 0],
     standSeq: stand, walkSeq: b?.walk ?? PLAYER_SEQS.walk, runSeq: b?.run ?? PLAYER_SEQS.run, turnSeq: b?.turn ?? PLAYER_SEQS.turn,
     walkBackSeq: b?.walkBack ?? PLAYER_SEQS.back, walkLeftSeq: b?.walkLeft ?? PLAYER_SEQS.left, walkRightSeq: b?.walkRight ?? PLAYER_SEQS.right,
   };
@@ -961,6 +982,8 @@ export function createScenePlayer(scene: StageScene, anchor: SceneAnchor, defs: 
    * re-placed for its size walk to their new tiles from the next tick; without it they are there at once.
    */
   bind(boss: Pick<SceneAnchor, 'key' | 'attackSeq' | 'deathSeq'> & { readonly size?: number }, tick?: number): void;
+  /** The actor key each scene actor id draws under ('boss' = the bound boss). */
+  readonly keys: ReadonlyMap<string, ActorKey>;
 } {
   const L = scene.loop;
   const start = scene.start ?? 0;
@@ -1157,6 +1180,7 @@ export function createScenePlayer(scene: StageScene, anchor: SceneAnchor, defs: 
     return t ? [t.x + sz / 2, t.y + sz / 2, 0] : undefined;
   };
   return {
+    keys: keyOf,
     bind(boss, tick) {
       keyOf.set('boss', boss.key);
       attackSeq = boss.attackSeq;

@@ -1494,6 +1494,22 @@ async function boot(): Promise<void> {
     g.imageSmoothingEnabled = true;
     g.globalAlpha = 1;
   };
+  // Embed: sim:actors, each scene actor's feet on screen (CSS px of the frame), when they moved and at most every 100 ms.
+  let actorsAt = 0, actorsSent = '';
+  const sendActors = (now: number, keys: ReadonlyMap<string, string> | null, anchors: ReadonlyMap<string, ActorAnchor>): void => {
+    if (!embed || now - actorsAt < 100) return;
+    const list: { id: string; x: number; y: number }[] = [];
+    for (const [id, key] of keys ?? []) {
+      const a = id === 'boss' ? undefined : anchors.get(key);
+      if (a?.visible) list.push({ id, x: Math.round(a.ground.x), y: Math.round(a.ground.y) });
+    }
+    const w = Math.round(sized.w / sized.dpr), h = Math.round(sized.h / sized.dpr);
+    const sig = JSON.stringify([w, h, list]);
+    if (sig === actorsSent) return;
+    actorsAt = now;
+    actorsSent = sig;
+    toHost({ type: 'sim:actors', w, h, list });
+  };
   const frame = (now: number): void => {
     runDueTicks(now);
     // Embed: nothing is drawn while the page is hidden (ticks still run).
@@ -1517,6 +1533,7 @@ async function boot(): Promise<void> {
       spriteCtx.cycle = cycle;
       spriteCtx.carry = carry;
       spriteCtx.ref = sf?.actors[0]?.tile ?? null;
+      if (embed) sendActors(now, sf && scenePlay ? scenePlay.player.keys : null, res.anchors);
       overlayLayer.draw(snapshot, res.anchors, select ? [] : groundMarks(snapshot), !select, sprites?.length || sf?.marks.length || sf?.splats.length ? drawSceneSprites : null);
       ui.update({ snapshot, frame: res, now, cycle, fps: limiter.fps });
     }
