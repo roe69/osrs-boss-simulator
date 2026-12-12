@@ -18,7 +18,9 @@ export function mergeModels(parts: readonly ModelData[]): ModelData {
   const fa = new Int32Array(fc), fb = new Int32Array(fc), fcc = new Int32Array(fc);
   const colors = new Uint16Array(fc);
   const rt = any('faceRenderTypes') ? new Int8Array(fc) : null;
-  const pri = any('facePriorities') ? new Int8Array(fc) : null;
+  // Parts with one model priority each (no per-face table) still differ: a flat array keeps every part's own.
+  const mixed = parts.some((p) => p.modelPriority !== parts[0]!.modelPriority);
+  const pri = any('facePriorities') || mixed ? new Int8Array(fc) : null;
   const alpha = any('faceAlphas') ? new Uint8Array(fc) : null;
   const tex = any('faceTextures') ? new Int16Array(fc).fill(-1) : null;
   const bias = any('faceBias') ? new Int8Array(fc) : null;

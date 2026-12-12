@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { Assets, LocDef, SpotAnimDef } from '../shared';
-import { DIAGONAL_YAW, ModelStore, locModelIds, transformModel } from './models';
+import type { Assets, LocDef, ModelData, SpotAnimDef } from '../shared';
+import { DIAGONAL_YAW, ModelStore, locModelIds, mergeModels, transformModel } from './models';
 import { testModel } from './testModel';
 
 const tri = testModel({ verts: [[100, 0, 0], [0, -50, 0], [0, 0, 100]], faces: [[0, 1, 2]] });
@@ -48,5 +48,24 @@ describe('loc models', () => {
     expect(m.vertexX[0]).toBe(70);
     expect(m.vertexZ[0]).toBe(-71);
     expect(m.vertexY[1]).toBe(-50);
+  });
+});
+
+describe('mergeModels priorities', () => {
+  const part = (modelPriority: number, priorities?: number[]): ModelData =>
+    ({ ...testModel({ verts: [[0, 0, 0], [1, 0, 0], [0, 1, 0]], faces: [[0, 1, 2]], priorities }), modelPriority });
+
+  it('keeps each part\'s own model priority when no part has a per-face table (armadyl body + chest)', () => {
+    const m = mergeModels([part(3), part(10)]);
+    expect(Array.from(m.facePriorities!)).toEqual([3, 10]);
+  });
+
+  it('fills a flat part with its model priority beside a per-face part (bandos body + fire cape)', () => {
+    const m = mergeModels([part(10), part(0, [5])]);
+    expect(Array.from(m.facePriorities!)).toEqual([10, 5]);
+  });
+
+  it('stays table-free when every part shares one priority', () => {
+    expect(mergeModels([part(4), part(4)]).facePriorities).toBeNull();
   });
 });
