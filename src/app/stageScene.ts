@@ -163,10 +163,17 @@ export interface SceneStep {
 }
 
 export interface StageScene {
-  /** Loop length in ticks. */
+  /** Loop length in ticks (with `once`: the length of the one play, up to SCENE_LIMITS.once). */
   readonly loop: number;
-  /** Tick of the loop it opens on; default 0. */
+  /** Tick of the loop it opens on; default 0. With `once`: ticks already elapsed, 0 or more (past the end = the held end). */
   readonly start?: number;
+  /**
+   * Plays through once, then holds the state of its last tick: no restart; what its steps hid stays hidden, what they
+   * showed stays. The host resumes it mid-way with `start`.
+   */
+  readonly once?: boolean;
+  /** Scene tiles the camera frames instead of the extents of the props (a line that walks out of view must not zoom the stage out). */
+  readonly frame?: readonly SceneAt[];
   /** World tiles per scene tile, 1..6: positions, models, spotanims and heights grow with it; default the stage's own (sceneScale). */
   readonly scale?: number;
   /**
@@ -228,7 +235,7 @@ export interface SceneDecor {
 }
 
 export const SCENE_LIMITS = {
-  loop: 300, reach: 12, actors: 32, items: 16, locs: 8, sprites: 48, steps: 240, path: 64, marks: 16, scale: 6, id: 1 << 20,
+  loop: 300, once: 1500, reach: 12, actors: 32, items: 32, locs: 24, sprites: 48, steps: 240, path: 64, marks: 16, scale: 6, id: 1 << 20,
   decor: 24, ground: 48,
 } as const;
 
@@ -270,9 +277,12 @@ export function parseScene(data: unknown): { scene: StageScene } | { error: stri
   const err = (e: string): { error: string } => ({ error: e });
   if (!isObj(data)) return err('scene: not an object');
   const loop = data.loop;
-  if (!Number.isInteger(loop) || (loop as number) < 1 || (loop as number) > SCENE_LIMITS.loop) return err(`loop: 1..${SCENE_LIMITS.loop} ticks`);
+  if (data.once !== undefined && typeof data.once !== 'boolean') return err('once: a boolean');
+  const once = data.once === true, maxLoop = once ? SCENE_LIMITS.once : SCENE_LIMITS.loop;
+  if (!Number.isInteger(loop) || (loop as number) < 1 || (loop as number) > maxLoop) return err(`loop: 1..${maxLoop} ticks`);
   const L = loop as number;
-  if (data.start !== undefined && !(Number.isInteger(data.start) && (data.start as number) >= 0 && (data.start as number) < L)) return err('start: 0..loop-1');
+  if (data.start !== undefined && !(Number.isInteger(data.start) && (data.start as number) >= 0 && (once || (data.start as number) < L))) return err(once ? 'start: 0 or more ticks' : 'start: 0..loop-1');
+  if (data.frame !== undefined && !(Array.isArray(data.frame) && data.frame.length >= 1 && data.frame.length <= 8 && data.frame.every(isAt))) return err('frame: 1..8 [x, y] tiles');
   if (data.scale !== undefined && !(Number.isInteger(data.scale) && (data.scale as number) >= 1 && (data.scale as number) <= SCENE_LIMITS.scale)) return err(`scale: 1..${SCENE_LIMITS.scale}`);
   if (data.fixed !== undefined && typeof data.fixed !== 'boolean') return err('fixed: a boolean');
   const list = (key: string, max: number): unknown[] | string => {
@@ -591,6 +601,10 @@ export function sceneProps(
   const at = (a: SceneAt, radius: number, top: number): void => {
     out.push({ x: a[0] * k * T, z: (size / 2 + k / 2 + a[1] * k) * T, radius, top });
   };
+  if (s.frame) {
+    for (const a of s.frame) at(a, 64 * k, PLAYER_TOP * k);
+    return out;
+  }
   for (const a of s.actors ?? []) {
     const n = a.npc === undefined ? 1 : Math.max(1, npcSize(a.npc));
     for (const p of a.path?.length ? a.path : [a.at]) at(p, n * 64 * k, Math.max(PLAYER_TOP, n * T) * k);
@@ -1167,8 +1181,9 @@ export function createScenePlayer(scene: StageScene, anchor: SceneAnchor, defs: 
     },
     frame(tick: number): SceneFrame {
       if (last && last.tick === tick) return last;
+      // A once scene holds its last tick; the clock stays on the real tick, so a held loc keeps animating.
       const rel = Math.max(0, tick - t0) + start;
-      const n = Math.floor(rel / L), k = rel - n * L;
+      const n = scene.once ? 0 : Math.floor(rel / L), k = scene.once ? Math.min(rel, L - 1) : rel - n * L;
       // Absolute tick of a step in loop m (negative m = not played).
       const abs = (at: number, m: number): number => t0 - start + m * L + at;
       const visible = new Map<string, boolean>();

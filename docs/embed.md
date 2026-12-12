@@ -185,8 +185,10 @@ The front boss is never scaled. Orientations are JAU11 (0 south, 512 west, 1024 
 
 ```ts
 {
-  loop: 16,                 // ticks, 1..300
-  start?: 0,                // the loop tick it opens on
+  loop: 16,                 // ticks, 1..300 (once: 1..1500)
+  start?: 0,                // the loop tick it opens on (once: ticks already elapsed, 0 or more)
+  once?: false,             // true = plays once and holds its last tick (below)
+  frame?: [[-3, 0], [3, 0]],// scene tiles the camera frames instead of the props' extents (up to 8)
   scale?: 2,                // world tiles per scene tile, 1..6
   fixed?: false,            // true = stays in front of the stage while the ring turns (above)
   actors?: [                // up to 32
@@ -200,11 +202,11 @@ The front boss is never scaled. Orientations are JAU11 (0 south, 512 west, 1024 
       hidden?: true },
     { id: 'pet', npc: 12159, at: [2, 0] },
   ],
-  items?: [{ id, item, at, height?: 96, spin?: 32 /* JAU11 a tick */, scale?: 128, flat?: false, hidden?,   // up to 16
+  items?: [{ id, item, at, height?: 96, spin?: 32 /* JAU11 a tick */, scale?: 128, flat?: false, hidden?,   // up to 32
     appear?: 0..loop-1, beam?: [r, g, b], hover?: true | { amp?: 10, periodTicks?: 5 },                      // Loot, below
     orbit?: { around: '<actor>' | 'boss' | [x, y], radius, periodTicks, phase?: 0 },
     drop?: { from: '<actor>' | 'boss', tick } }],
-  locs?: [{ id, loc, at, rotation?: 0..3, hidden? }],                                          // up to 8
+  locs?: [{ id, loc, at, rotation?: 0..3, hidden? }],                                          // up to 24
   sprites?: [{ id, sprite, frames?: [0], frameMs?: 100, once?: false, at | on: '<actor>', hidden? }], // up to 48
   steps?: [                 // up to 240
     { at: 0, actor: 'me' | 'boss', seq?: 10092 | 'attack', spot?: { id, height }, face?,
@@ -294,6 +296,11 @@ The front boss is never scaled. Orientations are JAU11 (0 south, 512 west, 1024 
 - `marks`: tile markers with a countdown, from the step's tick for `ticks` ticks: each scene tile's footprint
   (`scale` world tiles a side) outlined and filled translucent in `colour` on the overlay layer, under the sprites,
   with the ticks left in its middle (`ticks` on the first, 1 on the last; gone after it). Moved with a fixed scene.
+- `once: true` plays the timeline once (`loop` = its length, up to 1500 ticks) and then holds the state of its last
+  tick: no restart, props its steps hid stay hidden, shown locs and items stay (they keep animating on the real
+  clock). The host resumes it mid-way with `start` = ticks already elapsed (past the end = the held end), so a page
+  can keep its own start time and re-send the scene after a slide change. `frame` lists scene tiles the camera frames
+  instead of the props' extents, for a line that walks out of view.
 - `show` / `hide` hold from their tick to the end of the loop; every loop starts from each prop's own `hidden`.
   A `once` sprite plays its frames from each show, then draws nothing.
 - Sprites are drawn on the overlay layer, on the floor centred on the tile or over an actor's head, sized to the
