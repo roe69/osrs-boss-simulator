@@ -260,7 +260,7 @@ async function boot(): Promise<void> {
     return locSizes.get(id);
   };
   const sceneBas = (id: number) => weaponExtra(id).bas;
-  const sceneDefs: SceneDefs = { obj: (id) => assets.obj(id), npc: (id) => assets.npc(id), loc: (id) => assets.loc(id), kits: me.kits, kitWearPos: KIT_WEARPOS, bas: sceneBas };
+  const sceneDefs: SceneDefs = { obj: (id) => assets.obj(id), npc: (id) => assets.npc(id), loc: (id) => assets.loc(id), kits: me.kits, kitWearPos: KIT_WEARPOS, bas: sceneBas, seq: (id) => assets.seq(id) };
   // Embed fit=front: each slot's own camera, so its scene is scaled against that slot alone; otherwise one camera
   // framed on the tallest boss, and the scene with it.
   const fit = embed?.fit ?? 'ring';

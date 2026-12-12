@@ -250,7 +250,7 @@ The front boss is never scaled. Orientations are JAU11 (0 south, 512 west, 1024 
     { at: 0, actor: 'me' | 'boss', seq?: 10092 | 'attack', spot?: { id, height }, face?,
       projectile?: { id, to: '<actor>' | 'boss' | [x, y], ticks: 1..20, startHeight?: 172, endHeight?: 124, slope?: 16, delay?: 0 },
       fade?: { from?: 0, to: 0..255, ticks },
-      move?: { to: [x, y], run?: false, click?: true },  // a scene actor (not 'boss', not one with a path)
+      move?: { to: [x, y], run?: false, click?: true, exact?: cycles },  // a scene actor (not 'boss', not one with a path)
       overhead?: 'magic' | null,  // a scene actor's overhead icon from here on
       wear?: [21018, 21021, 21024],  // a player actor's worn items from here on (a gear switch)
       hit?: { amount: 0, kind?: 'block' | 'damage' | ... },  // a hitsplat on the actor
@@ -340,7 +340,13 @@ The front boss is never scaled. Orientations are JAU11 (0 south, 512 west, 1024 
   game's projectile delay; it still lands on `ticks`.
 - `move` walks the actor from where it stands (one tile a tick; two with `run`, or always two in a scaled scene)
   along the client's straight-then-diagonal line to the tile (`lineTiles` / `moveAt`); while it moves it faces its
-  steps, then its `face` again. Every loop starts it back on its own `at`, so a scene moves it back itself.
+  steps, then its `face` again. Every loop starts it back on its own `at`, so a scene moves it back itself. A seq
+  the actor is playing goes on over a step only where the game's client lets both run (`playsOverStep`: the seq
+  def's op 9 for a seq started on a step tick, op 10 for one started standing, both defaulting to "plays over
+  movement" when the seq has an interleave order or bone mask) - an npc's jab thrown as it steps in; any other seq
+  is dropped for that tick. `exact` (1..60 client cycles) makes it the game's exact move instead: the actor slides
+  to the tile in a straight line within the step's tick, still facing what it faced and playing its seq, with no
+  click cross (a dodge hop).
 - `marks`: tile markers with a countdown, from the step's tick for `ticks` ticks: each scene tile's footprint
   (`scale` world tiles a side) outlined and filled translucent in `colour` on the overlay layer, under the sprites,
   with the ticks left in its middle (`ticks` on the first, 1 on the last; gone after it). Moved with a fixed scene.

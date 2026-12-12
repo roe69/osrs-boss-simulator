@@ -5,7 +5,7 @@
 
 import {
   CYCLES_PER_TICK, regionsUnder, stepDirection,
-  type ActorKey, type ActorSpotAnim, type ActorView, type AssetManifest, type CrowdView, type GroundView, type HitsplatKind, type LocView, type MapAnimView,
+  type ActorKey, type ActorSpotAnim, type ActorView, type AssetManifest, type CrowdView, type ForceMove, type GroundView, type HitsplatKind, type LocView, type MapAnimView,
   type ObjDef, type ObjView, type OverheadIcon, type PlayerAppearance, type ProjectileView, type SeqPlay, type Tile, type TransparencyFade,
 } from '../shared';
 import { landedAt } from '../render/loot';
@@ -182,9 +182,11 @@ export interface SceneStep {
   readonly hit?: { readonly amount: number; readonly kind?: HitsplatKind };
   /**
    * The actor walks (runs with `run`, or when the scene is scaled) from where it stands to this scene tile, the
-   * game's yellow walk click cross playing on that tile as it sets off (`click: false` = no cross).
+   * game's yellow walk click cross playing on that tile as it sets off (`click: false` = no cross). `exact` = the
+   * game's exact move instead: it slides there in a straight line over that many client cycles, still facing what
+   * it faced and playing its seq (a dodge hop), with no cross.
    */
-  readonly move?: { readonly to: SceneAt; readonly run?: boolean; readonly click?: boolean };
+  readonly move?: { readonly to: SceneAt; readonly run?: boolean; readonly click?: boolean; readonly exact?: number };
   /** The actor's overhead prayer icon from this tick to the end of the loop; null = none. */
   readonly overhead?: SceneOverhead | null;
   /**
@@ -279,8 +281,10 @@ export interface SceneDecor {
 
 export const SCENE_LIMITS = {
   loop: 300, once: 1500, reach: 12, actors: 32, items: 32, locs: 24, sprites: 48, steps: 240, path: 64, marks: 16, scale: 6, id: 1 << 20,
-  decor: 24, ground: 96, crowd: 1500, crowdLooks: 32, crowdEmotes: 6,
+  decor: 24, ground: 96, crowd: 1500, crowdLooks: 32, crowdEmotes: 6, exact: 60,
 } as const;
+/** An exact move covers its whole line on its own tick. */
+const EXACT_STRIDE = 64;
 
 /** A dropped item's resting height (units per scene scale) when it sets none; its beam starts this many cycles after it appears. */
 const DROP_REST = 24, BEAM_LAG = 6;
@@ -557,7 +561,8 @@ export function parseScene(data: unknown): { scene: StageScene } | { error: stri
     }
     if (s.move !== undefined) {
       const m = s.move;
-      if (!isObj(m) || !isAt(m.to) || (m.run !== undefined && typeof m.run !== 'boolean') || (m.click !== undefined && typeof m.click !== 'boolean')) return err(`${w}: move is { to: [x, y], run?, click? }`);
+      if (!isObj(m) || !isAt(m.to) || (m.run !== undefined && typeof m.run !== 'boolean') || (m.click !== undefined && typeof m.click !== 'boolean')
+        || (m.exact !== undefined && (!Number.isInteger(m.exact) || (m.exact as number) < 1 || (m.exact as number) > SCENE_LIMITS.exact))) return err(`${w}: move is { to: [x, y], run?, click?, exact? }`);
       if (s.actor === 'boss' || pathed.has(s.actor as string)) return err(`${w}: move is for a scene actor with no path`);
     }
     if (s.marks !== undefined) {
@@ -608,7 +613,7 @@ export function sceneManifest(s: StageScene, kits: readonly number[], bas?: (wea
     if (st.spot) spots.add(st.spot.id);
     if (st.projectile) spots.add(st.projectile.id);
     if (st.mapAnim) spots.add(st.mapAnim.id);
-    if (st.move && st.move.click !== false) sprites.add(CROSS);
+    if (st.move && st.move.click !== false && !st.move.exact) sprites.add(CROSS);
     if (st.overhead) sprites.add(HEADICONS_PRAYER);
     for (const o of st.wear ?? []) objs.add(o);
     if (st.hit) sprites.add(HITMARK[hitKind(st.hit)]);
@@ -934,6 +939,28 @@ export interface SceneDefs {
   readonly kitWearPos: readonly number[];
   /** A weapon's movement seqs (the sim's weapon data); absent = the default human ones. */
   bas?(weapon: number): SceneBas | undefined;
+  /** A seq's movement rules (seq def ops 9 / 10 and its interleave / bone mask); absent or unknown = it stops for a step. */
+  seq?(id: number): SeqMoveRule | undefined;
+}
+
+/** What decides whether a seq plays while its actor steps (the seq def's fields, -1 = unset). */
+export interface SeqMoveRule {
+  readonly precedenceAnimating: number;
+  readonly priority: number;
+  readonly interleave?: unknown;
+  readonly boneMask?: unknown;
+}
+
+/**
+ * Whether an action seq keeps playing over a step, as the game client decides it: a seq started on a tick its actor
+ * steps goes by op 9, one started standing by op 10; 2 = it plays over the movement (the default with an interleave
+ * order or bone mask), 0 = the client holds the mover still under it, 1 = the step wins. Only 2 plays here: the
+ * scene's tiles are fixed per tick, so a held mover would fall behind its own steps.
+ */
+export function playsOverStep(d: SeqMoveRule | undefined, startedOnStep: boolean): boolean {
+  if (!d) return false;
+  const v = startedOnStep ? d.precedenceAnimating : d.priority;
+  return (v === -1 ? (d.interleave || d.boneMask ? 2 : 0) : v) === 2;
 }
 
 /** A weapon's movement seqs, as the engine's weapon data names them. */
@@ -1003,11 +1030,12 @@ export function walkTiles(loop: readonly Tile[]): Tile[] {
   return out;
 }
 
-/** A scene actor's move: from loop tick `at` toward world tile `to`, `stride` tiles a tick (2 = running). */
+/** A scene actor's move: from loop tick `at` toward world tile `to`, `stride` tiles a tick (2 = running); `exact` = an exact move of that many cycles, all of it on its tick. */
 export interface SceneMove {
   readonly at: number;
   readonly to: Tile;
   readonly stride: number;
+  readonly exact?: number;
 }
 
 /** The tiles from a to b one step at a time (diagonal first, then straight), a left out. */
@@ -1027,7 +1055,7 @@ export function lineTiles(a: Tile, b: Tile): Tile[] {
  * the tile it stood on the tick before, the tiles it stepped this tick (empty = standing) and whether it runs. A
  * later move starts from wherever the one before had got to.
  */
-export function moveAt(start: Tile, moves: readonly SceneMove[], k: number): { tile: Tile; prev: Tile; steps: Tile[]; run: boolean } {
+export function moveAt(start: Tile, moves: readonly SceneMove[], k: number): { tile: Tile; prev: Tile; steps: Tile[]; run: boolean; exact?: number } {
   let cur = start;
   for (let j = 0; j < moves.length; j++) {
     const mv = moves[j]!;
@@ -1040,7 +1068,7 @@ export function moveAt(start: Tile, moves: readonly SceneMove[], k: number): { t
       continue;
     }
     const done = Math.min(line.length, (k - mv.at + 1) * mv.stride), before = Math.min(line.length, (k - mv.at) * mv.stride);
-    return { tile: done ? line[done - 1]! : cur, prev: before ? line[before - 1]! : cur, steps: line.slice(before, done), run: mv.stride > 1 };
+    return { tile: done ? line[done - 1]! : cur, prev: before ? line[before - 1]! : cur, steps: line.slice(before, done), run: mv.stride > 1, ...(mv.exact && k === mv.at ? { exact: mv.exact } : {}) };
   }
   return { tile: cur, prev: cur, steps: [], run: false };
 }
@@ -1223,7 +1251,7 @@ export function createScenePlayer(scene: StageScene, anchor: SceneAnchor, defs: 
   for (const { s } of ordered) {
     if (!s.move || !s.actor) continue;
     const list = moves.get(s.actor) ?? [];
-    list.push({ at: s.at, to: tileOf(s.move.to), stride: s.move.run || K > 1 ? 2 : 1 });
+    list.push({ at: s.at, to: tileOf(s.move.to), stride: s.move.exact ? EXACT_STRIDE : s.move.run || K > 1 ? 2 : 1, ...(s.move.exact ? { exact: s.move.exact } : {}) });
     moves.set(s.actor, list);
   }
   let attackSeq = anchor.attackSeq, attackSeqs = anchor.attackSeqs, deathSeq = anchor.deathSeq ?? -1;
@@ -1452,7 +1480,7 @@ export function createScenePlayer(scene: StageScene, anchor: SceneAnchor, defs: 
         if (m < 0) continue;
         for (const { s } of ordered) {
           const t = abs(s.at, m);
-          if (!s.move || s.move.click === false || t > tick + 1 || t < tick - 1) continue;
+          if (!s.move || s.move.click === false || s.move.exact || t > tick + 1 || t < tick - 1) continue;
           clicks.push({ sprite: CROSS, frames: CLICK_FRAMES, frameMs: 100, once: true, startCycle: t * C - CLICK_LEAD, tile: tileOf(s.move.to), on: null, scale: K });
         }
       }
@@ -1479,7 +1507,7 @@ export function createScenePlayer(scene: StageScene, anchor: SceneAnchor, defs: 
         const key = keyOf.get(a.id)!;
         const path = paths.get(a.id);
         let tile = tiles.get(a.id)!, prev = tile, steps: Tile[] | undefined, orientation = faceAngle(st.face, tile, a.npc !== undefined ? defs.npc(a.npc)?.size ?? 1 : 1);
-        let mode: ActorView['moveMode'] = 'none';
+        let mode: ActorView['moveMode'] = 'none', force: ForceMove | undefined;
         if (path) {
           const i = (rel * stride) % path.length;
           tile = path[i]!;
@@ -1506,14 +1534,19 @@ export function createScenePlayer(scene: StageScene, anchor: SceneAnchor, defs: 
           const at = moveAt(tile, mv, k);
           tile = at.tile;
           prev = at.prev;
-          if (at.steps.length) {
+          if (at.steps.length && at.exact) {
+            // An exact move: a straight slide within the tick, facing and seq untouched.
+            mode = 'teleport';
+            force = { from: prev, startCycle: tick * C, endCycle: tick * C + at.exact };
+          } else if (at.steps.length) {
             steps = at.steps;
             const from = at.steps.length > 1 ? at.steps[at.steps.length - 2]! : prev;
             orientation = stepDirection(tile.x - from.x, tile.y - from.y, orientation);
             mode = at.run ? 'run' : 'walk';
-            // A step drops the seq it was playing: the client holds a mover still under a seq with priority (a
-            // skilling seq), which left a walking actor stuck behind its own steps.
-            st.seq = null;
+            // A seq plays on over the step only where the game's client would let both run (a jab thrown while
+            // stepping in); any other is dropped: the client holds a mover still under it (a skilling seq), which
+            // left a walking actor stuck behind its own steps.
+            if (st.seq && !playsOverStep(defs.seq?.(st.seq.seqId), st.seq.startCycle === tick * C)) st.seq = null;
           }
         }
         const def = a.npc !== undefined ? defs.npc(a.npc) : undefined;
@@ -1522,7 +1555,7 @@ export function createScenePlayer(scene: StageScene, anchor: SceneAnchor, defs: 
         views.push({
           key, kind: a.player ? 'player' : 'npc', ...(a.npc !== undefined ? { npcId: a.npc } : {}), ...(a.player ? { appearance: st.look ?? looks.get(a.id)! } : {}),
           name: def?.name ?? '', combatLevel: 0, size: def?.size ?? 1, prevTile: prev, tile, moveMode: mode,
-          orientation, facing: mode !== 'none' ? null : faceKey(st.face), ...(steps ? { steps } : {}),
+          orientation, facing: mode === 'walk' || mode === 'run' ? null : faceKey(st.face), ...(steps ? { steps } : {}), ...(force ? { forceMove: force } : {}),
           baseSeq: a.player ? looks.get(a.id)!.standSeq : a.seq ?? def?.standSeq ?? -1,
           actionSeq: st.seq, spotAnims: st.spots, health: null, healthUntil: 0, overhead: st.overhead === 'missiles' ? 'ranged' : st.overhead,
           dead: false, tint: null, scale: S,
