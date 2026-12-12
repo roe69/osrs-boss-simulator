@@ -250,7 +250,10 @@ async function boot(): Promise<void> {
   // A fixed scene (scene.fixed) is placed once in front of slot `origin` and carried with the camera from there.
   // `empty`: placed for an empty stage (its scale differs), so it is placed again when that changes.
   // `placed`: the slot its beside-the-boss actors were last placed for (a solo swap places them as it starts).
-  let scenePlay: { front: number; origin: number; empty: boolean; player: ReturnType<typeof createScenePlayer>; placed?: number; t0: number } | null = null;
+  // held: its clock has not started (it is still growing in); stop: the tick its clock froze on (it is leaving).
+  let scenePlay: { front: number; origin: number; empty: boolean; player: ReturnType<typeof createScenePlayer>; placed?: number; t0: number; held?: boolean; stop?: number } | null = null;
+  /** The scene's frame for an engine tick: a leaving scene plays nothing new. */
+  const sceneFrame = (tick: number): SceneFrame => scenePlay!.player.frame(scenePlay!.stop !== undefined ? Math.min(tick, scenePlay!.stop) : tick);
   let sceneCarried: { sf: SceneFrame; views: Set<object> } | null = null;
   let sceneAsks = 0;
   // A scene loc's posed size for the fit=front camera, measured once (a yew stands far taller than a player).
@@ -670,7 +673,7 @@ async function boot(): Promise<void> {
       }
     }
     // The scene's views for this tick, and the front slot's seq, spotanims and facing from it.
-    const sf = scenePlay ? lookedScene(scenePlay.player.frame(s.tick)) : null;
+    const sf = scenePlay ? lookedScene(sceneFrame(s.tick)) : null;
     if (ringMemo && ringMemo.s === s && ringMemo.v === drawnVersion && ringMemo.sf === sf) return ringMemo.out;
     const boss = sf && scenePlay ? scenePlay.front : -1;
     const actors: WorldSnapshot['actors'][number][] = [];
@@ -878,7 +881,9 @@ async function boot(): Promise<void> {
     } else if (stageScene && turn.settled) {
       if (scenePlay?.front !== front || scenePlay.empty !== fitEmpty) {
         void warm(lobbyModels[front]!);
-        scenePlay = { front, origin: front, empty: fitEmpty, player: createScenePlayer(stageScene, anchorOf(front), sceneDefs, engine.world.tick), t0: engine.world.tick };
+        // It grows in standing still: its clock starts once it is full size (below).
+        const held = !!scenePresence;
+        scenePlay = { front, origin: front, empty: fitEmpty, player: createScenePlayer(stageScene, anchorOf(front), sceneDefs, engine.world.tick, held), t0: held ? Infinity : engine.world.tick, held };
       }
     } else scenePlay = null;
     let sceneAnimating = false;
@@ -890,6 +895,18 @@ async function boot(): Promise<void> {
       scenePresence.sync(0, wanted, true, cycle);
       sceneLook = scenePresence.look(0, cycle);
       sceneAnimating = sceneLook !== PRESENCE_SHOWN && sceneLook.visible;
+      if (scenePlay) {
+        // A scene plays from the tick after it has grown to full size, and nothing new once it starts to leave: no
+        // seq, step or loop restart shows on a half-sized actor, and none carries from one scene into the next.
+        const st = scenePresence.state(0);
+        if (scenePlay.held && sceneLook.visible && sceneLook.scale >= 1 && st !== 'despawning') {
+          scenePlay.t0 = engine.world.tick + 1;
+          scenePlay.held = false;
+          scenePlay.player.begin(scenePlay.t0);
+        }
+        if (st === 'despawning') scenePlay.stop ??= engine.world.tick;
+        else if (scenePlay.stop !== undefined) delete scenePlay.stop;
+      }
     }
     // arena=1: the front boss's arena shows unless the scene brings a ground of its own (eased, ARENA_FADE_MS).
     if (embed?.arena) {
@@ -1450,7 +1467,7 @@ async function boot(): Promise<void> {
     const m = lobbyModels[scenePlay.front]!;
     const o = m.spawn.orientation, d = (((o - placeOrientation(o) + 1024) & 2047) - 1024);
     if (!stageScene.fixed && d === 0) return undefined;
-    const sf = lookedScene(scenePlay.player.frame(tick));
+    const sf = lookedScene(sceneFrame(tick));
     if (sceneCarried?.sf !== sf) sceneCarried = { sf, views: new Set<object>([...sf.actors, ...sf.locs, ...sf.objs, ...sf.projectiles, ...sf.mapAnims, ...(sf.ground ? [sf.ground] : []), ...(sf.crowd ? [sf.crowd] : [])]) };
     if (stageScene.fixed) return { ...sceneCarry(ring, scenePlay.origin, turn.u), views: sceneCarried.views };
     const c = { x: m.spawn.tile.x + m.spawn.size / 2, y: m.spawn.tile.y + m.spawn.size / 2 };
@@ -1576,7 +1593,7 @@ async function boot(): Promise<void> {
       const carry = select ? fixedCarry(snapshot.tick) : undefined;
       const res = renderer.render({ snapshot: select ? ringSnapshot(snapshot) : snapshot, now, cycle, alpha, focus, carry });
       if (fitBoss && !select) fitBossStep(sized.w / sized.dpr, sized.h / sized.dpr);
-      const sf = select && scenePlay ? lookedScene(scenePlay.player.frame(snapshot.tick)) : null;
+      const sf = select && scenePlay ? lookedScene(sceneFrame(snapshot.tick)) : null;
       const sprites = sf?.sprites ?? null;
       spriteCtx.list = sprites;
       spriteCtx.marks = sf?.marks ?? null;
@@ -1760,7 +1777,7 @@ async function boot(): Promise<void> {
     setScene,
     /** The scene playing: its views this tick, null when none is set or the ring is turning. */
     get scene() {
-      return scenePlay ? scenePlay.player.frame(engine.world.tick) : null;
+      return scenePlay ? sceneFrame(engine.world.tick) : null;
     },
     /**
      * The ring: position u (slots), front and target slot, settled, speed (slots per s), opacity, the

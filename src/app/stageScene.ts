@@ -1095,8 +1095,13 @@ export const SCENE_NPC_KEY = 100000;
  * Plays a scene in front of an anchor from engine tick `t0`: `frame(tick)` builds that tick's views, once per tick
  * (the same object for the same tick, so a frame loop reads it without allocating).
  */
-export function createScenePlayer(scene: StageScene, anchor: SceneAnchor, defs: SceneDefs, t0: number): {
+export function createScenePlayer(scene: StageScene, anchor: SceneAnchor, defs: SceneDefs, t0: number, held = false): {
   frame(tick: number): SceneFrame;
+  /**
+   * Start a held scene's clock at `tick`. Until then (and on any tick before the scene's first) `frame` is the
+   * scene standing still as it opens: everyone on their own tile in their idle pose, no step played.
+   */
+  begin(tick: number): void;
   /**
    * A fixed scene: 'boss' is now this ring boss (the scene keeps its place and loop). With the engine tick, actors
    * re-placed for its size walk to their new tiles from the next tick; without it they are there at once.
@@ -1361,8 +1366,21 @@ export function createScenePlayer(scene: StageScene, anchor: SceneAnchor, defs: 
       }
       last = null;
     },
+    begin(tick) {
+      t0 = tick;
+      held = false;
+      last = null;
+      dropFrom.clear();
+      if (crowdView) {
+        const cv = crowdView as { start: number; grow?: { from: number; cycles: number } };
+        cv.start = (t0 - start) * CYCLES_PER_TICK;
+        if (cv.grow) cv.grow = { from: (t0 - start + (scene.camera?.start ?? 0)) * CYCLES_PER_TICK, cycles: cv.grow.cycles };
+      }
+    },
     frame(tick: number): SceneFrame {
       if (last && last.tick === tick) return last;
+      // Before its clock starts the scene stands still as it opens.
+      const pre = held || tick < t0;
       // A loc's cycle runs on the real clock (a held once scene keeps cycling), its seq started afresh each tick.
       const locSeq = (l: SceneLoc, r: number, now: number): SeqPlay | null => {
         if (!l.anims) return null;
@@ -1375,7 +1393,7 @@ export function createScenePlayer(scene: StageScene, anchor: SceneAnchor, defs: 
         return null;
       };
       // A once scene holds its last tick; the clock stays on the real tick, so a held loc keeps animating.
-      const rel = Math.max(0, tick - t0) + start;
+      const rel = pre ? start : Math.max(0, tick - t0) + start;
       const n = scene.once ? 0 : Math.floor(rel / L), k = scene.once ? Math.min(rel, L - 1) : rel - n * L;
       // Absolute tick of a step in loop m (negative m = not played).
       const abs = (at: number, m: number): number => t0 - start + m * L + at;
@@ -1420,7 +1438,7 @@ export function createScenePlayer(scene: StageScene, anchor: SceneAnchor, defs: 
       const hpOf = new Map(actors.filter((a) => a.hp).map((a) => [a.id, a.hp!]));
       const dmg = new Map<string, { lost: number; last: number }>();
       for (const m of [n - 1, n]) {
-        if (m < 0) continue;
+        if (m < 0 || pre) continue;
         for (const { s, i } of ordered) {
           const t = abs(s.at, m);
           if (t > tick) continue;
@@ -1477,7 +1495,7 @@ export function createScenePlayer(scene: StageScene, anchor: SceneAnchor, defs: 
       // game's walk cross plays (4 frames, 100 ms each; crossFrame in src/ui/hud/world.ts).
       const clicks: SceneSpriteView[] = [];
       for (const m of [n - 1, n, n + 1]) {
-        if (m < 0) continue;
+        if (m < 0 || pre) continue;
         for (const { s } of ordered) {
           const t = abs(s.at, m);
           if (!s.move || s.move.click === false || s.move.exact || t > tick + 1 || t < tick - 1) continue;
@@ -1508,7 +1526,8 @@ export function createScenePlayer(scene: StageScene, anchor: SceneAnchor, defs: 
         const path = paths.get(a.id);
         let tile = tiles.get(a.id)!, prev = tile, steps: Tile[] | undefined, orientation = faceAngle(st.face, tile, a.npc !== undefined ? defs.npc(a.npc)?.size ?? 1 : 1);
         let mode: ActorView['moveMode'] = 'none', force: ForceMove | undefined;
-        if (path) {
+        if (path && pre) tile = prev = path[(rel * stride) % path.length]!;
+        else if (path) {
           const i = (rel * stride) % path.length;
           tile = path[i]!;
           const mid = path[(i + path.length - 1) % path.length]!;
@@ -1530,7 +1549,8 @@ export function createScenePlayer(scene: StageScene, anchor: SceneAnchor, defs: 
           }
         }
         const mv = moves.get(a.id);
-        if (mv) {
+        if (mv && pre) tile = prev = moveAt(tile, mv, k).prev;
+        else if (mv) {
           const at = moveAt(tile, mv, k);
           tile = at.tile;
           prev = at.prev;

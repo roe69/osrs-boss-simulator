@@ -151,7 +151,12 @@ its distance).
   the ground patch grows about its centre, its sprites, tile markers and hitsplats fade with its size. A new or
   cleared `sim:scene` makes the shown one despawn at once; the new one takes the stage once it has gone. A scene
   that is not `fixed` stands in front of its boss, so a solo swap despawns and spawns it with the boss; a `fixed`
-  scene stays through a swap that changes only the boss.
+  scene stays through a swap that changes only the boss. A scene that is not `fixed` grows in standing still as
+  it opens (everyone on their own tile in their idle pose: `createScenePlayer(..., held)`), its clock starts on the
+  tick after it reached full size (`begin`), and from the moment it starts to leave its clock is frozen (the seqs
+  under way play out, no new step or loop restart): no animation shows on a half-sized actor, on a tile the actor
+  has left, or carries from one scene into the next. A host that swaps scenes on a timer allows about 2 s for the
+  swap (despawn 0.64 s, grow 0.6 s, up to one tick to start).
 - Solo: the spotlight (shaft and lit floor) fades out over a swap and back in with the new slot, and stays off while the
   stage is empty (`sim:empty`: a scene alone has nothing to spotlight; time constant
   120 ms), so the cut never moves a lit spot; the clear ring the stage fog leaves round the front stand eases to a
