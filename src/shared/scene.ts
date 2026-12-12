@@ -213,6 +213,34 @@ export interface LocView {
   readonly tint?: ActorView['tint'];
 }
 
+/**
+ * A crowd of players (stage embed scene `crowd`, docs/embed.md "Crowd"): drawn instanced from a few shared posed
+ * models, one entry per player in the typed arrays. Render only, never picked; the same object every tick.
+ */
+export interface CrowdView {
+  readonly count: number;
+  /** Each player's centre, world tiles (fractional); the plane is shared. */
+  readonly x: Float32Array;
+  readonly y: Float32Array;
+  readonly plane: number;
+  /** Each player's facing, JAU11. */
+  readonly orientation: Int16Array;
+  /** Each player's index into `looks`. */
+  readonly look: Uint8Array;
+  /** Each player's first emote (an index into `emotes`; the next rounds follow in order). */
+  readonly emote: Uint8Array;
+  /** Client cycles after `start` each player's first round begins (a cheer sweeping through the crowd). */
+  readonly phase: Float32Array;
+  readonly looks: readonly PlayerAppearance[];
+  readonly emotes: readonly number[];
+  /** Client cycles of one round: an emote, then standing. */
+  readonly period: number;
+  /** Absolute client cycle the rounds count from. */
+  readonly start: number;
+  /** Drawn size, 128 = 1x. */
+  readonly scale: number;
+}
+
 /** An item's model floating over a tile and turning (stage embed scenes, docs/embed.md); render only. */
 export interface ObjView {
   /** Obj id: its inventory model, recolours and resize. */
@@ -234,6 +262,8 @@ export interface ObjView {
   readonly bob?: { readonly amp: number; readonly period: number; readonly phase: number };
   /** Thrown from a point (world tiles, height units) at a client cycle onto `tile`; absent before it. */
   readonly drop?: { readonly x: number; readonly y: number; readonly height: number; readonly start: number };
+  /** Rolls in place about its own centre on a fixed unit axis, JAU11 per client cycle; replaces `spin`. */
+  readonly tumble?: { readonly x: number; readonly y: number; readonly z: number; readonly speed: number };
   /** A light column on the item: colour 0..255, the scene's scale in world tiles, client cycle its rise starts. */
   readonly beam?: { readonly rgb: readonly [number, number, number]; readonly k: number; readonly from: number };
   /** 0..1 size of the scene about its feet while it spawns / despawns (scales the beam); absent = 1. */
@@ -382,6 +412,8 @@ export interface WorldSnapshot {
   readonly objs?: readonly ObjView[];
   /** Ground patches copied from the map (stage embed scenes only); absent = none. */
   readonly grounds?: readonly GroundView[];
+  /** A crowd of instanced players (stage embed scenes only); absent = none. */
+  readonly crowd?: CrowdView;
   /** Static map locs removed at runtime, as locKey(tile, shape); absent = none. */
   readonly removedLocs?: readonly string[];
   /** Locs the encounter made clickable (EncounterContext.setLocClickable): their def ops go in the world menu. */

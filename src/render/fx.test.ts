@@ -212,7 +212,7 @@ describe('boss select stage fx', () => {
   });
 
   it('lifts only the lit stands\' models in the vertex stage, off (gain 0) everywhere else', () => {
-    expect(VERT).toContain('vLit = 1.0 + spotLift(uSpotA, aPos.xz) + spotLift(uSpotB, aPos.xz);');
+    expect(VERT).toContain('vLit = 1.0 + spotLift(uSpotA, pos.xz) + spotLift(uSpotB, pos.xz);');
     expect(FRAG).toContain('rgb *= vLit;');
     expect(FRAG).not.toMatch(/uniform\s+\w+\s+uSpot/);
     expect(SPOTLIGHT.lift).toBeLessThan(0.5);

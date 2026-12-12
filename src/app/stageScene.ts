@@ -5,11 +5,14 @@
 
 import {
   CYCLES_PER_TICK, regionsUnder, stepDirection,
-  type ActorKey, type ActorSpotAnim, type ActorView, type AssetManifest, type GroundView, type HitsplatKind, type LocView, type MapAnimView,
+  type ActorKey, type ActorSpotAnim, type ActorView, type AssetManifest, type CrowdView, type GroundView, type HitsplatKind, type LocView, type MapAnimView,
   type ObjDef, type ObjView, type OverheadIcon, type PlayerAppearance, type ProjectileView, type SeqPlay, type Tile, type TransparencyFade,
 } from '../shared';
 import { landedAt } from '../render/loot';
+import { cameraError, crowdCorners, crowdError, crowdLayout, type SceneCamera, type SceneCrowd } from './stageCrowd';
 import { CROSS, FONT, HEADICONS_PRAYER, HITMARK, OVERHEAD_FRAME } from '../ui/draw/ids';
+
+export type { SceneCamera, SceneCrowd } from './stageCrowd';
 
 /** A tile offset from the scene origin: x tiles to the viewer's right, y tiles toward the viewer. */
 export type SceneAt = readonly [number, number];
@@ -202,6 +205,10 @@ export interface StageScene {
   readonly ground?: SceneGround;
   /** Locs round the scene that set it (trees, pillars): drawn like `locs`, never named, left out of the camera fit. */
   readonly decor?: readonly SceneDecor[];
+  /** A crowd of up to SCENE_LIMITS.crowd players drawn instanced (docs/embed.md "Crowd"); not for a fixed scene. */
+  readonly crowd?: SceneCrowd;
+  /** The camera pulls from one framing to another over the scene's first ticks (docs/embed.md "Camera move"). */
+  readonly camera?: SceneCamera;
 }
 
 export interface SceneGround {
@@ -247,7 +254,7 @@ export interface SceneDecor {
 
 export const SCENE_LIMITS = {
   loop: 300, once: 1500, reach: 12, actors: 32, items: 32, locs: 24, sprites: 48, steps: 240, path: 64, marks: 16, scale: 6, id: 1 << 20,
-  decor: 24, ground: 48,
+  decor: 24, ground: 48, crowd: 1500, crowdLooks: 24, crowdEmotes: 6,
 } as const;
 
 /** A dropped item's resting height (units per scene scale) when it sets none; its beam starts this many cycles after it appears. */
@@ -430,6 +437,19 @@ export function parseScene(data: unknown): { scene: StageScene } | { error: stri
     if (g.view !== undefined && !(whole(g.view, 0, 3) && g.place !== undefined)) return err('ground: view is 0..3, with place');
     if (g.open !== undefined && !(typeof g.open === 'boolean' && g.place !== undefined)) return err('ground: open is a boolean, with place');
   }
+  if (data.crowd !== undefined) {
+    // A deck entry is checked as an actor's player + look.
+    const lookCheck = (player: unknown, look: unknown): string | null => {
+      const r = parseScene({ loop: 1, actors: [{ id: 'c', player, at: [0, 0], ...(look !== undefined ? { look } : {}) }] });
+      return 'error' in r ? r.error : null;
+    };
+    const e = crowdError(data.crowd, data.fixed === true, lookCheck);
+    if (e) return err(e);
+  }
+  if (data.camera !== undefined) {
+    const e = cameraError(data.camera);
+    if (e) return err(e);
+  }
   for (const [i, s] of (sprites as unknown[]).entries()) {
     const w = `sprites[${i}]`;
     if (!isObj(s)) return err(`${w}: not an object`);
@@ -530,6 +550,8 @@ export function sceneManifest(s: StageScene, kits: readonly number[], bas?: (wea
     if (a.seq !== undefined) seqs.add(a.seq);
     if (a.spot) spots.add(a.spot.id);
   }
+  for (const l of s.crowd?.looks ?? []) for (const o of l.player ?? []) objs.add(o);
+  for (const q of s.crowd?.emotes ?? []) seqs.add(q);
   for (const i of s.items ?? []) objs.add(i.item);
   const sprites = new Set((s.sprites ?? []).map((p) => p.sprite));
   if ((s.actors ?? []).some((a) => a.overhead)) sprites.add(HEADICONS_PRAYER);
@@ -554,7 +576,7 @@ export function sceneManifest(s: StageScene, kits: readonly number[], bas?: (wea
   const hits = (s.steps ?? []).some((st) => st.hit);
   return {
     npcs: [...npcs], objs: [...objs], seqs: [...seqs], spotAnims: [...spots],
-    kits: [...new Set([...kits, ...((s.actors ?? []).some((a) => a.look) ? LOOK_KITS : [])])], ...(hits ? { fonts: [SPLAT_FONT] } : {}),
+    kits: [...new Set([...kits, ...((s.actors ?? []).some((a) => a.look) || (s.crowd?.looks ?? []).some((l) => l.look) ? LOOK_KITS : [])])], ...(hits ? { fonts: [SPLAT_FONT] } : {}),
     locs: [...new Set([...(s.locs ?? []), ...(s.decor ?? [])].map((l) => l.loc))], sprites: [...sprites],
     ...(g && !g.place ? { floors: regionsUnder({ x: g.from[0], y: g.from[1] }, g.size[0], g.size[1]) } : {}),
     ...(g?.place ? { places: [{ from: { x: g.from[0], y: g.from[1], plane: g.from[2] }, w: g.size[0], h: g.size[1] }] } : {}),
@@ -645,6 +667,7 @@ export function sceneProps(
     const e = locExtent(l.loc);
     at(l.at, Math.max(64, e?.radius ?? 0) * k, Math.max(PLAYER_TOP, e?.top ?? 0) * k);
   }
+  if (s.crowd) for (const a of crowdCorners(s.crowd)) at(a, 64 * k, PLAYER_TOP * k);
   return out;
 }
 /** A player's model height, units (human_ready pose, about 1.6 tiles). */
@@ -828,6 +851,8 @@ export interface SceneFrame {
   readonly splats: readonly SceneSplatView[];
   /** The scene's ground patch (the same object every tick), null = none. */
   readonly ground: GroundView | null;
+  /** The scene's crowd (the same object every tick), null = none. */
+  readonly crowd: CrowdView | null;
   readonly boss: { readonly actionSeq: SeqPlay | null; readonly spotAnims: readonly ActorSpotAnim[]; readonly facing: ActorKey | null };
 }
 
@@ -1171,6 +1196,31 @@ export function createScenePlayer(scene: StageScene, anchor: SceneAnchor, defs: 
     return !!tr && t > tr.start && t < tr.resume;
   };
 
+  // The crowd is placed once: its view is the same object every tick (a carry keys on it).
+  const crowdView: CrowdView | null = scene.crowd ? (() => {
+    const cr = scene.crowd!;
+    const spots = crowdLayout(cr, [...actors.map((a) => a.at), ...(scene.locs ?? []).map((l) => l.at)]);
+    const n = spots.length;
+    const x = new Float32Array(n), y = new Float32Array(n), phase = new Float32Array(n);
+    const orientation = new Int16Array(n), look = new Uint8Array(n), emote = new Uint8Array(n);
+    const mark = cr.face !== undefined && cr.face !== 'viewer' ? rawTileOf(cr.face) : null;
+    for (const [i, p] of spots.entries()) {
+      const t = rawTileOf(p.at);
+      x[i] = t.x + 0.5 + p.dx * K;
+      y[i] = t.y + 0.5 + p.dy * K;
+      const face = mark ? Math.round((Math.atan2(-(mark.x + 0.5 - x[i]!), -(mark.y + 0.5 - y[i]!)) * 1024) / Math.PI) : anchor.orientation;
+      orientation[i] = (face + p.turn) & 2047;
+      look[i] = p.look;
+      emote[i] = p.emote;
+      phase[i] = p.delay * CYCLES_PER_TICK;
+    }
+    return {
+      count: n, x, y, plane: anchor.tile.plane, orientation, look, emote, phase,
+      looks: cr.looks.map((l) => sceneAppearance(l.player ?? [], defs, PLAYER_SEQS.stand, l.look)), emotes: cr.emotes,
+      period: (cr.period ?? 8) * CYCLES_PER_TICK, start: (t0 - start) * CYCLES_PER_TICK, scale: S,
+    };
+  })() : null;
+
   let last: SceneFrame | null = null;
   const dropFrom = new Map<string, readonly [number, number, number]>();
   // An orbit's centre when its actor is hidden this tick: where it stands on its own tile.
@@ -1425,7 +1475,7 @@ export function createScenePlayer(scene: StageScene, anchor: SceneAnchor, defs: 
       sprites.push(...clicks);
       const b = act.get('boss');
       last = {
-        tick, actors: views, projectiles, mapAnims, locs, objs, sprites, marks, splats, ground: groundView,
+        tick, actors: views, projectiles, mapAnims, locs, objs, sprites, marks, splats, ground: groundView, crowd: crowdView,
         boss: { actionSeq: b?.seq ?? null, spotAnims: b?.spots ?? [], facing: fixed ? null : faceKey(b?.face) },
       };
       return last;

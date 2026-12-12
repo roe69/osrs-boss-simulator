@@ -20,6 +20,10 @@ layout(location = 2) in ivec4 aTex;
 uniform highp usampler2D uPalette;
 #endif
 
+// A crowd instance (crowdDraw.ts): ground point x, y, z and facing (radians) per player; the model is drawn turned,
+// scaled by uInstScale and moved there. uInstScale 0 = an ordinary draw (aInst unused).
+layout(location = 3) in vec4 aInst;
+uniform float uInstScale;
 uniform mat4 uViewProj;
 // Fog distance is measured on the ground from uEye (the eye; on the boss select stage the front boss's axis).
 uniform vec3 uEye;
@@ -84,11 +88,16 @@ void main() {
   float a = float((aAbhsl >> 24) & 0xff) / 255.0;
   int bias = (aAbhsl >> 16) & 0xff;
 #endif
-  vec3 wp = aPos;
+  vec3 pos = aPos;
+  if (uInstScale > 0.0) {
+    float sn = sin(aInst.w), cs = cos(aInst.w);
+    pos = vec3(aPos.x * cs + aPos.z * sn, aPos.y, aPos.z * cs - aPos.x * sn) * uInstScale + aInst.xyz;
+  }
+  vec3 wp = pos;
   if (uReflect.a > 0.0) wp.y = -wp.y;
   vReflect = uReflect;
   vBelow = uReflect.a > 0.0 ? wp.y / uReflectFalloff : 0.0;
-  vClip = aPos.y - uClipY;
+  vClip = pos.y - uClipY;
   vec4 p = uViewProj * vec4(wp, 1.0);
   p.z += float(bias) / 128.0;
   gl_Position = p;
@@ -105,8 +114,8 @@ void main() {
   int layer = aTex.x - 1;
 #endif
   if (layer >= 0) vUv += uTexCycle * uTexAnim[layer] / 128.0;
-  vLit = 1.0 + spotLift(uSpotA, aPos.xz) + spotLift(uSpotB, aPos.xz);
-  float d = length(aPos.xz - uEye.xz);
+  vLit = 1.0 + spotLift(uSpotA, pos.xz) + spotLift(uSpotB, pos.xz);
+  float d = length(pos.xz - uEye.xz);
   vFog = uFogDepth > 0.0 && float(aTex.w) < 1.5 ? clamp((d - uFogStart) / uFogDepth, 0.0, 1.0) : 0.0;
 }
 `;

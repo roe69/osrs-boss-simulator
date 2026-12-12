@@ -414,6 +414,37 @@ glass would hide them); the light is the real slopes' either way.
 - Ids are not checked against the cache; one with no def draws nothing. `SIM_NET=1 npx vitest run
   src/app/stageScene.net.test.ts` loads every id of the sample scene.
 
+### Crowd
+`crowd` draws up to 1500 players beside the 32 scene actors, cheaply (`src/render/crowd.ts`, `crowdDraw.ts`, the
+fields and layout in `src/app/stageCrowd.ts`). Not for a `fixed` scene; scene actors stay the way to stand a few
+named players.
+- `crowd: { count, seed, area: [x0, y0, x1, y1], avoid?, looks, emotes, period?, wave?, face? }`. Players take
+  distinct tiles of `area` (inclusive scene tiles, each within 48 of the origin, wider than an actor's 12), chosen by
+  `seed` (the same scene draws the same crowd) off `avoid` rectangles and the tiles next to a scene actor or loc; with
+  fewer free tiles than `count` it draws fewer. `looks` is a deck of 1..24 bodies (`{ player?: item ids, look? }`, as an
+  actor's) dealt round the crowd in turn; `emotes` 1..6 seq ids, one a round in order from a random first. A round is
+  `period` ticks (default 8, 2..60): the emote, then standing. `wave: { from, ticksPerTile? }` starts each player's
+  round later the farther it stands from that scene tile (default 0.15 ticks a tile), so the cheer sweeps through;
+  without it the first rounds start at random. `face` is 'viewer' (default) or a scene tile; each player turns a few
+  degrees off it. A player is picked by nothing and has no spotanims, hits or overheads.
+- Drawing: each (body, animation, sampled frame, detail) is posed once into a shared 64 MB vertex buffer (all faces, no
+  per-view sorting: the GPU culls and the depth buffer orders, so a cape no longer paints over a plate as the game's
+  painter order would), and a frame draws each run as one instanced call; position, facing and size come from the
+  main shader's `aInst` / `uInstScale`. Detail steps down with on-screen height (over 90 px full; over 45 px vertices
+  merged on a 14-unit grid; below that 30 units), and farther players share fewer sampled frames. Emote frames are
+  sampled every 3 cycles; runs build lazily, at most 24 or 6 ms a frame, and a player whose run is not built yet draws
+  another frame of its animation. WebGL2 only: the WebGL1 fallback draws no crowd. `__sim.renderer.crowdStats` reads
+  the last frame (players by detail, instanced calls, vertices, runs built, bytes).
+- Measured with 1000 players in the Grand Exchange hall at 1280x720: 3.6 ms a frame on an RTX 5070 Ti against 3.4 with
+  one player; SwiftShader 110 ms against 111 (the map patch costs the rest).
+
+### Camera move
+`camera: { from, to, ticks, start? }` (`frame`-style lists of 1..8 scene tiles within 48): with `fit=front` the stage
+frames `from` at scene tick 0, holds it until tick `start` (default 0), then pulls to the framing of `to` over `ticks`
+ticks (eased; the distance in log steps) and holds that. Counted from the scene's first tick, never restarted by its
+loop. Each end is the fit `frame` would give (the `fit=front` rules), so a `once` scene is not needed. A crowd with no
+`frame` or `camera` is framed on its area's corners.
+
 ## Music embed
 
 `embed=music` plays the game's music tracks from the cache on the cache's own instruments, for a host page that

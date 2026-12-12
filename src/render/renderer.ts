@@ -22,7 +22,8 @@ import { ICON_BRIGHTNESS, ICON_H, ICON_W, iconRgba, rasterIcon, stackDef } from 
 import type { LitModel } from './lighting';
 import { ModelStore } from './models';
 import { createPalette } from './palette';
-import { actionFrame, applyFrame, applyInterleaved, lerpPose, newPose, resetPose, seqFrameAt, spotDone, turnPose, type Pose } from './pose';
+import { actionFrame, applyFrame, applyInterleaved, lerpPose, newPose, resetPose, seqCycles, seqFrameAt, spotDone, turnPose, type Pose } from './pose';
+import { createCrowdDraw, type CrowdStats } from './crowdDraw';
 import { projectileAt } from './projectile';
 import { buildStaticScene, locCentre, type StaticScene } from './scene';
 import { buildGroundPatch, emitGroundPatch, type GroundPatch } from './stageGround';
@@ -97,6 +98,8 @@ export type SimRenderer = Renderer & {
   readonly stageSpots: Float64Array;
   /** Boss select: glints on the lit stands (fx.ts SPARKLE), times their spot weight. */
   stageSparkles: boolean;
+  /** The scene crowd's last frame: players on screen by detail, instanced calls, vertices, runs built (measuring). */
+  readonly crowdStats: CrowdStats;
 };
 
 /** Seconds the backdrop's haze and tint take to ease (1 / e) to a new boss's (own value). */
@@ -302,7 +305,7 @@ const createSimRenderer = (canvas: HTMLCanvasElement, assets: Assets, initial: R
   const uFogDepth = u('uFogDepth'), uBanded = u('uBanded'), uFogColor = u('uFogColor');
   const uContrast = u('uContrast'), uSaturation = u('uSaturation');
   const uTextures = u('uTextures'), uBrightness = u('uBrightness'), uTexAnim = u('uTexAnim'), uTexCycle = u('uTexCycle');
-  const uReflect = u('uReflect'), uReflectFalloff = u('uReflectFalloff'), uClipY = u('uClipY');
+  const uReflect = u('uReflect'), uReflectFalloff = u('uReflectFalloff'), uClipY = u('uClipY'), uInstScale = u('uInstScale');
 
   const fxProg = program(gl, gl1, FX_VERT, FX_FRAG, ['aPos', 'aNormal', 'aColor']);
   const fu = (n: string): WebGLUniformLocation | null => gl.getUniformLocation(fxProg, n);
@@ -484,6 +487,18 @@ const createSimRenderer = (canvas: HTMLCanvasElement, assets: Assets, initial: R
 
   const groundAt = (lx: number, lz: number, plane: number): number => (scene ? scene.grid.heightAt(lx, lz, plane) : 0);
 
+  // A scene crowd: posed runs shared by instanced draws (crowdDraw.ts); a frame without one draws nothing of it.
+  const crowdDraw = createCrowdDraw(gl, gl2, (b) => sceneLayout(gl, gl2, b), (setup) => vaos.make(setup), {
+    model: (a) => models.player(a),
+    pose: (m, action, base, cycle) => posed(m, action === null ? null : { seqId: action, startCycle: 0 }, base, cycle, false),
+    seqCycles: (id) => {
+      const s = assets.seq(id);
+      return s ? seqCycles(s) : 0;
+    },
+    textureLayer,
+    textureColor,
+  });
+
   /** Actor centre in local units this frame (lerped by tick progress). */
   const actorPoint = (a: ActorView, snap: WorldSnapshot, alphaT: number): [number, number] => {
     const bx = scene ? scene.grid.baseX : snap.baseX, by = scene ? scene.grid.baseY : snap.baseY;
@@ -521,6 +536,7 @@ const createSimRenderer = (canvas: HTMLCanvasElement, assets: Assets, initial: R
     stageFocus: 0,
     stageSpots: Float64Array.of(-1, 0, -1, 0),
     stageSparkles: true,
+    crowdStats: crowdDraw.stats,
 
     setOptions(o) {
       const rescale = o.renderScale !== opts.renderScale;
@@ -780,6 +796,7 @@ const createSimRenderer = (canvas: HTMLCanvasElement, assets: Assets, initial: R
         fogZ = d.z;
         stageFogColor(backNow[4]!, backNow[5]!, backNow[6]!, fogColor);
       }
+      crowdDraw.prepare(snap.crowd ? { crowd: snap.crowd, carry, view, cycle: frame.cycle, bx: bx0, by: by0, groundAt } : null);
       buildSpots();
       lastNow = frame.now;
       drawCycle = frame.cycle;
@@ -1017,6 +1034,8 @@ const createSimRenderer = (canvas: HTMLCanvasElement, assets: Assets, initial: R
         gl.colorMask(true, true, true, true);
       }
     }
+    // The scene's crowd: instanced runs, depth tested and written like the opaque models.
+    crowdDraw.draw((s) => gl.uniform1f(uInstScale, s));
     // The ground fog before the alpha pass: a boss's translucent faces (a ground shadow, the Great Olm's layered
     // back) cover it as they cover anything behind.
     if (lobby) drawStageFx(vp, 3);

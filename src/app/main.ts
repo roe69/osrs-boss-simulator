@@ -4,7 +4,7 @@
 // The boss select screen is the phase still named 'lobby' in code.
 
 import {
-  Collision, DEFAULT_CACHE_ID, carryPoint, clockSpeed, DEFAULT_FETCH_CONCURRENCY, DEFAULT_OPENRS2_BASE, REGION_SIZE, regionsUnder, TICK_MS, TILE_UNITS, fightOptions, startOptions, trackDevicePixels,
+  Collision, CYCLES_PER_TICK, DEFAULT_CACHE_ID, carryPoint, clockSpeed, DEFAULT_FETCH_CONCURRENCY, DEFAULT_OPENRS2_BASE, REGION_SIZE, regionsUnder, TICK_MS, TILE_UNITS, fightOptions, startOptions, trackDevicePixels,
   type ActorView, type CollisionMap, type GroundView, type CombatEvent, type ScreenPoint, type Encounter, type EncounterInfo, type EncounterOptions, type InputPacket, type LoadProgress, type Loadout,
   type ActorAnchor, type ActorKey, type AddonFight, type RenderOptions, type RunSummary, type Settings, type StageCarry, type StartRequest, type TickReport, type Tile, type WorldSnapshot,
 } from '../shared';
@@ -31,6 +31,7 @@ import {
   partsBox, ringFocus, ringPitch, ringView, sceneCarry, ringViews, slotOf, spotlights, type ModelInBox, type RingView,
 } from './ring';
 import { CUE_NONE, createShowcaseSequencer, seqMs } from './showcaseSeq';
+import { cameraProgress } from './stageCrowd';
 import {
   createScenePlayer, parseScene, placeOrientation, FRONT_SCENE_SHARE, SCENE_SPLAT_CYCLES, sceneManifest, sceneProps, sceneScale, spriteFrameAt,
   type SceneAnchor, type SceneDefs, type SceneFrame, type StageScene,
@@ -240,7 +241,7 @@ async function boot(): Promise<void> {
   // A fixed scene (scene.fixed) is placed once in front of slot `origin` and carried with the camera from there.
   // `empty`: placed for an empty stage (its scale differs), so it is placed again when that changes.
   // `placed`: the slot its beside-the-boss actors were last placed for (a solo swap places them as it starts).
-  let scenePlay: { front: number; origin: number; empty: boolean; player: ReturnType<typeof createScenePlayer>; placed?: number } | null = null;
+  let scenePlay: { front: number; origin: number; empty: boolean; player: ReturnType<typeof createScenePlayer>; placed?: number; t0: number } | null = null;
   let sceneCarried: { sf: SceneFrame; views: Set<object> } | null = null;
   let sceneAsks = 0;
   // A scene loc's posed size for the fit=front camera, measured once (a yew stands far taller than a player).
@@ -270,6 +271,9 @@ async function boot(): Promise<void> {
   // The camera per slot at the current window size (the same view for every boss unless embed fit=front), redone
   // when the size, a slot's fit or the scene changes.
   let views: RingView[] = [];
+  // A scene camera move's two ends (fit=front) and scratch for the blend.
+  let viewsFrom: RingView[] | null = null, viewsTo: RingView[] | null = null;
+  const camFrom = { pitch: 0, distance: 1, shiftX: 0, shiftY: 0 }, camTo = { ...camFrom };
   let viewsKey = '', sizeKey = '';
 
   // Arenas by region list and planes: the scene spec (base = SW corner of the regions) and collision, built
@@ -564,8 +568,8 @@ async function boot(): Promise<void> {
     viewsKey = '';
     scenePlay = null;
   };
-  const NO_SCENE: Pick<SceneFrame, 'actors' | 'locs' | 'objs' | 'projectiles' | 'mapAnims' | 'sprites' | 'marks' | 'splats' | 'ground'> = {
-    actors: [], locs: [], objs: [], projectiles: [], mapAnims: [], sprites: [], marks: [], splats: [], ground: null,
+  const NO_SCENE: Pick<SceneFrame, 'actors' | 'locs' | 'objs' | 'projectiles' | 'mapAnims' | 'sprites' | 'marks' | 'splats' | 'ground' | 'crowd'> = {
+    actors: [], locs: [], objs: [], projectiles: [], mapAnims: [], sprites: [], marks: [], splats: [], ground: null, crowd: null,
   };
   let sceneLooked: { sf: SceneFrame; lk: PresenceLook; out: SceneFrame } | null = null;
   /** The scene's views sized about their own feet (the floor patch about its centre) and glowing as sceneLook says. */
@@ -582,6 +586,7 @@ async function boot(): Promise<void> {
       projectiles: sf.projectiles.map((p) => ({ ...p, scale: (p.scale ?? 128) * k })),
       mapAnims: sf.mapAnims.map((m) => ({ ...m, scale: (m.scale ?? 128) * k })),
       ground: sf.ground ? { ...sf.ground, scale: sf.ground.scale * k } : null,
+      crowd: sf.crowd ? { ...sf.crowd, scale: sf.crowd.scale * k } : null,
     };
     sceneLooked = { sf, lk, out };
     return out;
@@ -715,7 +720,7 @@ async function boot(): Promise<void> {
       ? {
         ...s, actors: [...actors, ...sf.actors], locs: [...locs, ...sf.locs], objs: sf.objs,
         projectiles: [...s.projectiles, ...sf.projectiles], mapAnims: [...s.mapAnims, ...sf.mapAnims],
-        ...(grounds.length ? { grounds } : {}),
+        ...(grounds.length ? { grounds } : {}), ...(sf.crowd ? { crowd: sf.crowd } : {}),
       }
       : { ...s, actors, locs, ...(grounds.length ? { grounds } : {}) };
     ringMemo = { s, v: drawnVersion, sf, out };
@@ -763,14 +768,19 @@ async function boot(): Promise<void> {
       // fit=front: each slot's own fit on its measured model, its scene's props included; an empty stage with a
       // scene is fitted to the scene with EMPTY_STAND on its front row, at EMPTY_PITCH.
       const sceneOnly = fitEmpty && fit === 'front' && !!stageScene;
-      views = ringViews(fit, lobbyModels.map((m, i) => {
+      const fitFor = (sc: StageScene | null): RingView[] => ringViews(fit, lobbyModels.map((m, i) => {
         const k = sceneScaleOf(m);
         return {
           extent: sceneOnly ? EMPTY_STAND : m.extent, pitch: sceneOnly ? EMPTY_PITCH : m.pitch, model: sceneOnly ? undefined : modelIn[i],
           z: sceneOnly ? ((sceneClear(m) + k) / 2) * 128 : 0,
-          props: fit === 'front' && stageScene ? sceneProps(stageScene, sceneClear(m), k, (id) => assets.npc(id)?.size ?? 1, locSize) : undefined,
+          props: fit === 'front' && sc ? sceneProps(sc, sceneClear(m), k, (id) => assets.npc(id)?.size ?? 1, locSize) : undefined,
         };
       }), stage, w, h, embed ? RING_ENVELOPE_FILL * EMBED_FILL : RING_ENVELOPE_FILL);
+      views = fitFor(stageScene);
+      // A scene camera move: the fit of each end, blended per frame by the scene's time.
+      const move = fit === 'front' ? stageScene?.camera : undefined;
+      viewsFrom = move ? fitFor({ ...stageScene!, frame: move.from }) : null;
+      viewsTo = move ? fitFor({ ...stageScene!, frame: move.to }) : null;
       crowd = fit === 'front' ? crowdFades(ring.slots, lobbyModels.map((m) => m.extent), modelIn, views, stage, w, h) : [];
       // A new size snaps the camera; new insets or a refit ease to it.
       if (size !== sizeKey) camSnap = true;
@@ -830,7 +840,7 @@ async function boot(): Promise<void> {
     if (stageScene?.fixed) {
       if (!scenePlay) {
         void warm(lobbyModels[front]!);
-        scenePlay = { front, origin: front, empty: fitEmpty, player: createScenePlayer(stageScene, anchorOf(front), sceneDefs, engine.world.tick) };
+        scenePlay = { front, origin: front, empty: fitEmpty, player: createScenePlayer(stageScene, anchorOf(front), sceneDefs, engine.world.tick), t0: engine.world.tick };
       } else if (soloNext >= 0 && soloNext !== scenePlay.front && scenePlay.placed !== soloNext) {
         // A solo swap: the crowd beside the boss sets off for its tiles round the next boss now, while the old one
         // despawns, so nobody stands where the new one grows in.
@@ -847,7 +857,7 @@ async function boot(): Promise<void> {
     } else if (stageScene && turn.settled) {
       if (scenePlay?.front !== front || scenePlay.empty !== fitEmpty) {
         void warm(lobbyModels[front]!);
-        scenePlay = { front, origin: front, empty: fitEmpty, player: createScenePlayer(stageScene, anchorOf(front), sceneDefs, engine.world.tick) };
+        scenePlay = { front, origin: front, empty: fitEmpty, player: createScenePlayer(stageScene, anchorOf(front), sceneDefs, engine.world.tick), t0: engine.world.tick };
       }
     } else scenePlay = null;
     let sceneAnimating = false;
@@ -920,6 +930,17 @@ async function boot(): Promise<void> {
     const k = camSnap || (fit === 'front' && turn.opacity <= 0) ? 1 : 1 - Math.exp(-dt / CAM_TAU);
     camSnap = false;
     blendView(views, turn.u, want);
+    const move = stageScene?.camera;
+    if (move && viewsFrom && viewsTo && scenePlay) {
+      // Scene ticks since it started (its loop does not restart the move), eased between the two fits; the distance in log steps.
+      blendView(viewsFrom, turn.u, camFrom);
+      blendView(viewsTo, turn.u, camTo);
+      const p = cameraProgress(move, cycle / CYCLES_PER_TICK - scenePlay.t0 + (stageScene!.start ?? 0));
+      want.pitch = camFrom.pitch + (camTo.pitch - camFrom.pitch) * p;
+      want.distance = camFrom.distance * Math.pow(camTo.distance / camFrom.distance, p);
+      want.shiftX = camFrom.shiftX + (camTo.shiftX - camFrom.shiftX) * p;
+      want.shiftY = camFrom.shiftY + (camTo.shiftY - camFrom.shiftY) * p;
+    }
     cam.pitch += (want.pitch - cam.pitch) * k;
     cam.distance += (want.distance - cam.distance) * k;
     cam.shiftX += (want.shiftX - cam.shiftX) * k;
@@ -1410,7 +1431,7 @@ async function boot(): Promise<void> {
     const o = m.spawn.orientation, d = (((o - placeOrientation(o) + 1024) & 2047) - 1024);
     if (!stageScene.fixed && d === 0) return undefined;
     const sf = lookedScene(scenePlay.player.frame(tick));
-    if (sceneCarried?.sf !== sf) sceneCarried = { sf, views: new Set<object>([...sf.actors, ...sf.locs, ...sf.objs, ...sf.projectiles, ...sf.mapAnims, ...(sf.ground ? [sf.ground] : [])]) };
+    if (sceneCarried?.sf !== sf) sceneCarried = { sf, views: new Set<object>([...sf.actors, ...sf.locs, ...sf.objs, ...sf.projectiles, ...sf.mapAnims, ...(sf.ground ? [sf.ground] : []), ...(sf.crowd ? [sf.crowd] : [])]) };
     if (stageScene.fixed) return { ...sceneCarry(ring, scenePlay.origin, turn.u), views: sceneCarried.views };
     const c = { x: m.spawn.tile.x + m.spawn.size / 2, y: m.spawn.tile.y + m.spawn.size / 2 };
     return { from: c, to: c, turn: (d * Math.PI) / 1024, views: sceneCarried.views };
