@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { regionsUnder, type MapSquare } from '../shared';
-import { buildGroundPatch, emitGroundPatch, GROUND } from './stageGround';
+import { buildGroundPatch, emitGroundPatch, GROUND, paintLayers } from './stageGround';
 import { VertexWriter, WORDS } from './vertices';
 import type { LitModel } from './lighting';
 
@@ -99,6 +99,32 @@ describe('stage scene ground', () => {
     const relief = faces({ ...view, relief: { x: 3213, y: 3213, plane: 1 } });
     // x 3211 is plane 0 at 0 (1240 under): out; x 3215 is 140 under: stays; the plane 1 loc stays.
     expect(open - relief).toBe(1);
+  });
+
+  it('gives overlapping flat locs their own layer and each floor plane its own bias, so no two coplanar faces tie', () => {
+    expect(paintLayers([[0, 0, 128, 128], [0, 0, 128, 128], [128, 0, 256, 128], null, [64, 64, 192, 192]])).toEqual([0, 1, 0, 0, 2]);
+    // Three decals on one tile (the flat ones sit at the same height once the planes are flattened).
+    const flat = (c: number) => ({
+      vertexCount: 3, faceCount: 1, vx: new Int32Array([-64, 64, -64]), vy: new Int32Array([-1, -1, -1]), vz: new Int32Array([-64, -64, 64]),
+      fa: new Int32Array([0]), fb: new Int32Array([1]), fc: new Int32Array([2]), color1: new Int32Array([c]), color2: new Int32Array([c]),
+      color3: new Int32Array([-1]), alphas: null, priorities: null, bias: null, textures: null, uvs: null,
+    }) as unknown as LitModel;
+    const loc = (id: number, plane: number) => ({ id, x: 3213, y: 3213, plane, shape: 22, rotation: 0 });
+    const sq: MapSquare = { ...SQUARE, locs: [loc(1, 0), loc(2, 0), loc(3, 1)] };
+    const p = buildGroundPatch({ ...VIEW, from: { ...VIEW.from, plane: 1 }, locs: true, planes: [0, 1] }, () => sq, DEFS, (id) => flat(100 + id), () => ({ sizeX: 1, sizeY: 1, anim: -1, mergeNormals: false }))!;
+    const floorEnd = p.count - 9;
+    // The two floors (plane 0 under plane 1) differ in bias; the three decals do too.
+    expect(new Set(Array.from(p.bias.slice(0, floorEnd))).size).toBe(2);
+    const decals = Array.from(p.bias.slice(floorEnd));
+    expect(new Set([decals[0], decals[3], decals[6]]).size).toBe(3);
+    // Every drawn flat face lies at a distinct (x, z, height, bias): none ties another.
+    const seen = new Set<string>();
+    for (let f = 0; f < p.count; f += 3) {
+      if (p.alpha[f]! >= 250) continue;
+      const k = [p.x[f], p.z[f], p.y[f], p.bias[f]].join();
+      if (f >= floorEnd) expect(seen.has(k)).toBe(false);
+      seen.add(k);
+    }
   });
 
   it('draws flat over the stage glass, turned and scaled, faces with a see-through corner in the alpha stream', () => {

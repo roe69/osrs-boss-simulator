@@ -7,16 +7,17 @@ import { shade, type LitModel } from './lighting';
 import { emitStatic, locCentre, xzRadius } from './scene';
 import { addLocShadow, buildGrid, emitTerrain, locShadowAmount, type TerrainDefs } from './terrain';
 import { cos11, sin11 } from './trig';
-import { packAbhsl, VertexWriter, WORDS } from './vertices';
+import { OVER_FLOOR_BIAS, packAbhsl, VertexWriter, WORDS } from './vertices';
 
 /**
  * Own values, by eye: the patch's lift over the stage glass (units), how dark its rim gets (0..1), and the depth bias
- * of its ground decoration over its own floor (small: a ground spotanim's own bias still wins over it), and how far each
+ * of its ground decoration over its own floor (small: a ground spotanim's own bias still wins over it), the extra bias per
+ * floor plane and per paint layer of overlapping flat locs (they are coplanar once flattened), and how far each
  * lower plane's floor of a real place sits under the one above, and how tall an object may be and still count as floor
  * for a cutaway (units), and how far under the reference ground a loc's own plane may lie and still be drawn (`deep`:
  * the Nightmare's dream room is 1240 units over the swamp plane it is built above, which the game shows far down).
  */
-export const GROUND = { lift: 3, dim: 0.6, decorBias: 24, planeDrop: 2, flatTop: 32, deep: 384 } as const;
+export const GROUND = { lift: 3, dim: 0.6, decorBias: 24, planeBias: 2, layerBias: 2, maxLayers: 30, planeDrop: 2, flatTop: 32, deep: 384 } as const;
 /** Loc shape of ground decoration (the map's floor planes, cracks, flowers). */
 const GROUND_DECOR = 22;
 
@@ -44,6 +45,31 @@ const smooth = (a: number, b: number, t: number): number => {
   const k = Math.max(0, Math.min(1, (t - a) / Math.max(1e-6, b - a)));
   return k * k * (3 - 2 * k);
 };
+
+/** Footprint of a loc model in patch units: x0, z0, x1, z1. */
+type Box = readonly [number, number, number, number];
+
+/**
+ * The paint layer of each floor-level loc, given their footprints in paint order (null = not flat, layer 0): one
+ * over the highest earlier layer it overlaps. Every plane is flattened to one height, so floor decorations laid over
+ * each other (a decal over its floor, a shadow over that, a neighbour's fringe) are coplanar and z-fought; each
+ * layer gets its own depth bias instead.
+ */
+export function paintLayers(boxes: readonly (Box | null)[]): number[] {
+  const out: number[] = [];
+  for (let i = 0; i < boxes.length; i++) {
+    const b = boxes[i];
+    let layer = 0;
+    if (b) {
+      for (let j = 0; j < i; j++) {
+        const o = boxes[j];
+        if (o && o[0] < b[2] - 1 && o[2] > b[0] + 1 && o[1] < b[3] - 1 && o[3] > b[1] + 1) layer = Math.max(layer, out[j]! + 1);
+      }
+    }
+    out.push(Math.min(GROUND.maxLayers, layer));
+  }
+  return out;
+}
 
 /** What a patch reads of a loc def: footprint, shadow and model kind. */
 export type PatchLocDef = Pick<LocDef, 'sizeX' | 'sizeY' | 'castsShadow' | 'anim' | 'mergeNormals'>;
@@ -121,10 +147,10 @@ export function buildGroundPatch(
   }
   // A real place shows the planes under its own through its holes (the client draws every plane up to the
   // player's): each lower floor flattened a little under the one above it, so the upper one wins where both are.
-  const drops: [number, number][] = [];
+  const drops: [number, number, number][] = [];
   for (let pl = g.locs ? 0 : g.from.plane; pl <= g.from.plane; pl++) {
     emitTerrain(grid, pl, defs, out, byId);
-    drops.push([out.count, (g.from.plane - pl) * GROUND.planeDrop]);
+    drops.push([out.count, (g.from.plane - pl) * GROUND.planeDrop, pl * GROUND.planeBias]);
   }
   const floorEnd = out.count;
   // With relief the map's heights stay about the reference point's ground, none lower (the stage glass would hide
@@ -133,13 +159,26 @@ export function buildGroundPatch(
   if (rf) for (let i = 0; i < grid.heights.length; i++) grid.heights[i] = Math.min(grid.heights[i]!, ref);
   else grid.heights.fill(0);
   const see = new VertexWriter(1 << 8);
-  for (const l of taken) {
+  // The game's paint order: lower planes first, then the map's own order.
+  const drawn = taken.map((l, i) => [l, i] as const).sort((a, b) => a[0].plane - b[0].plane || a[1] - b[1]).flatMap(([l]) => {
     const m = model(l.id, l.shape, l.rotation);
-    if (!m) continue;
+    if (!m) return [];
     const d = locDef(l.id);
     const [cx, cz] = locCentre(l.x, l.y, l.shape, l.rotation, d?.sizeX ?? 1, d?.sizeY ?? 1, g.from.x, g.from.y);
-    emitStatic(m, grid, l.plane, cx, cz, true, defs, out, see, 0, byId);
-  }
+    let box: Box | null = null;
+    if (l.shape === GROUND_DECOR || l.shape === 10 || l.shape === 11) {
+      let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+      for (let v = 0; v < m.vertexCount; v++) {
+        x0 = Math.min(x0, m.vx[v]!); x1 = Math.max(x1, m.vx[v]!); z0 = Math.min(z0, m.vz[v]!); z1 = Math.max(z1, m.vz[v]!);
+      }
+      if (x0 <= x1) box = [cx + x0, cz + z0, cx + x1, cz + z1];
+    }
+    return [{ l, m, cx, cz, box }];
+  });
+  const layers = paintLayers(drawn.map((e) => e.box));
+  drawn.forEach(({ l, m, cx, cz }, i) => {
+    emitStatic(m, grid, l.plane, cx, cz, true, defs, out, see, GROUND.decorBias + GROUND.layerBias * layers[i]!, byId);
+  });
   out.append(see);
   const n = out.count;
   const p: GroundPatch = {
@@ -158,7 +197,7 @@ export function buildGroundPatch(
     p.x[i] = ex;
     p.y[i] = i < floorEnd ? drops.find(([end]) => i < end)![1] + (rf ? Math.min(0, y - ref) : 0) : y - ref;
     p.z[i] = nz;
-    p.bias[i] = i < floorEnd ? 0 : GROUND.decorBias;
+    p.bias[i] = i < floorEnd ? drops.find(([end]) => i < end)![2] : Math.max(0, ((abhsl >>> 16) & 255) - OVER_FLOOR_BIAS);
     p.flags[i] = out.i16[i * WORDS * 2 + 11]!;
     p.tex[i] = t - 1;
     p.u[i] = u;
