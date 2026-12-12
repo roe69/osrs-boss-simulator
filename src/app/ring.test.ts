@@ -411,7 +411,7 @@ describe('ring camera', () => {
     const big = models.reduce((a, x) => (x.extent.top > a.extent.top ? x : a));
     const views = ringViews('front', [small, big].map((x) => ({ extent: x.extent, pitch: x.pitch })), { x: 0, y: 0, w: 960, h: 480 }, 960, 480);
     expect(views[0]!.distance).toBeLessThan(views[1]!.distance);
-  });
+  }, 30_000); // every slot x frame x aspect: ~5 s on a busy runner
 
   it('fit=front fades a neighbour whose box covers more than FRONT_CROWD of the stage, and none that are small or far', () => {
     const w = 960, h = 480, stage = { x: 0, y: 0, w, h };
