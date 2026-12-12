@@ -227,8 +227,14 @@ export interface CrowdView {
   readonly orientation: Int16Array;
   /** Each player's index into `looks`. */
   readonly look: Uint8Array;
-  /** Each player's first emote (an index into `emotes`; the next rounds follow in order). */
+  /** Each player's own seed for which emote it plays in which round (hashed with the round, an index into `emotes`). */
   readonly emote: Uint8Array;
+  /** Each player's own speed, 0.8..1.25 (1 = the scene clock). */
+  readonly rate: Float32Array;
+  /** Of 256 rounds, how many a player just stands. */
+  readonly rest: number;
+  /** Players show nearest first (the arrays are ordered so) as a camera move pulls out: absolute cycle it starts and cycles it lasts; absent = all shown. */
+  readonly grow?: { readonly from: number; readonly cycles: number };
   /** Client cycles after `start` each player's first round begins (a cheer sweeping through the crowd). */
   readonly phase: Float32Array;
   readonly looks: readonly PlayerAppearance[];

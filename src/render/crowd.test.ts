@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CROWD, KEY, KEYS, cellCycle, cellsOf, crowdAnimAt, emitCell, groupKey, lodOf, type CrowdAnim } from './crowd';
+import { CROWD, KEY, KEYS, cellCycle, cellsOf, crowdAnimAt, crowdShown, emitCell, groupKey, lodOf, type CrowdAnim } from './crowd';
 import { lightModel, npcLight, type LitModel } from './lighting';
 import { newPose } from './pose';
 import { VertexWriter, WORDS } from './vertices';
@@ -30,30 +30,67 @@ function grid(): LitModel {
 }
 
 describe('crowd animation cells', () => {
-  const crowd = { start: 100, period: 300, phase: new Float32Array([0, 60, 400]), emote: new Uint8Array([0, 1, 1]), emotes: [10, 11] };
+  const crowd = {
+    start: 100, period: 300, phase: new Float32Array([0, 60, 400]), emote: new Uint8Array([0, 1, 1]), emotes: [10, 11],
+    rate: new Float32Array([1, 1, 1]), rest: 0,
+  };
   const out: CrowdAnim = { anim: 0, cell: 0 };
-  const lens = [60, 30];
+  const lens = [30, 30];
 
-  it('stands before its first round, then plays the emote of the round, then stands again', () => {
+  it('stands before its first round, then plays an emote of the round, then stands again', () => {
     crowdAnimAt(crowd, 1, 100 + 59, lens, 100, out);
     expect(out.anim).toBe(0);
     crowdAnimAt(crowd, 1, 100 + 60, lens, 100, out);
-    expect(out).toEqual({ anim: 2, cell: 0 });
+    expect(out.anim).toBeGreaterThan(0);
+    expect(out.cell).toBe(0);
     crowdAnimAt(crowd, 1, 100 + 60 + 29, lens, 100, out);
-    expect(out).toEqual({ anim: 2, cell: cellsOf(30) - 1 });
+    expect(out.cell).toBe(cellsOf(30) - 1);
     crowdAnimAt(crowd, 1, 100 + 60 + 30, lens, 100, out);
     expect(out.anim).toBe(0);
   });
 
-  it('plays the next emote in the deck every round', () => {
-    crowdAnimAt(crowd, 0, 100 + 300, lens, 100, out);
-    expect(out.anim).toBe(2);
-    crowdAnimAt(crowd, 0, 100 + 600, lens, 100, out);
-    expect(out.anim).toBe(1);
+  it('draws each round its own emote, a rest share stands, and the draw is the same every time', () => {
+    const seen = new Set<number>();
+    for (let r = 0; r < 200; r++) {
+      crowdAnimAt(crowd, 0, 100 + r * 300, lens, 100, out);
+      seen.add(out.anim);
+    }
+    expect([...seen].sort()).toEqual([1, 2]);
+    const lazy = { ...crowd, rest: 128 };
+    let stood = 0;
+    for (let r = 0; r < 400; r++) {
+      crowdAnimAt(lazy, 0, 100 + r * 300, lens, 100, out);
+      if (out.anim === 0) stood++;
+    }
+    expect(stood).toBeGreaterThan(140);
+    expect(stood).toBeLessThan(260);
+    crowdAnimAt(lazy, 0, 100 + 7 * 300, lens, 100, out);
+    const first = out.anim;
+    crowdAnimAt(lazy, 0, 100 + 7 * 300, lens, 100, out);
+    expect(out.anim).toBe(first);
+  });
+
+  it('a faster player is further through its round than a slower one at the same cycle', () => {
+    const fast = { ...crowd, phase: new Float32Array([0, 0, 0]), rate: new Float32Array([1.25, 0.8, 1]) };
+    const cells = [0, 1].map((i) => {
+      crowdAnimAt(fast, i, 100 + 20, [60, 60], 100, out);
+      return out.cell;
+    });
+    expect(cells[0]!).toBeGreaterThan(cells[1]!);
+  });
+
+  it('a growing crowd shows none, then more, then all of its players as the camera pulls out', () => {
+    const c = { count: 1000, grow: { from: 1000, cycles: 100 } };
+    expect(crowdShown(c, 900)).toBe(0);
+    const mid = crowdShown(c, 1050);
+    expect(mid).toBeGreaterThan(0);
+    expect(mid).toBeLessThan(1000);
+    expect(crowdShown(c, 1100)).toBe(1000);
+    expect(crowdShown({ count: 1000 }, 0)).toBe(1000);
   });
 
   it('an emote that is not loaded (length 0) stands; the stand loop is a few cells', () => {
-    crowdAnimAt(crowd, 0, 100, [0, 0], 100, out);
+    crowdAnimAt(crowd, 0, 100 + 5, [0, 0], 100, out);
     expect(out.anim).toBe(0);
     const cells = new Set<number>();
     for (let c = 0; c < 100; c++) {
@@ -73,20 +110,21 @@ describe('crowd animation cells', () => {
 
   it('group keys are unique and inside the table', () => {
     const seen = new Set<number>();
-    for (const look of [0, 31]) for (const anim of [0, 7]) for (const cell of [0, 23]) for (const lod of [0, 1, 2]) {
+    for (const look of [0, 31]) for (const anim of [0, 7]) for (const cell of [0, 23]) for (const lod of [0, 1, 2, 3]) {
       const k = groupKey(look, anim, cell, lod);
       expect(k).toBeGreaterThanOrEqual(0);
       expect(k).toBeLessThan(KEYS);
       seen.add(k);
     }
-    expect(seen.size).toBe(2 * 2 * 2 * 3);
+    expect(seen.size).toBe(2 * 2 * 2 * 4);
   });
 
   it('detail steps down with the size on screen', () => {
     expect(lodOf(100)).toBe(0);
     expect(lodOf(60)).toBe(1);
-    expect(lodOf(30)).toBe(2);
-    expect(lodOf(5)).toBe(2);
+    expect(lodOf(40)).toBe(2);
+    expect(lodOf(20)).toBe(3);
+    expect(lodOf(5)).toBe(3);
   });
 });
 

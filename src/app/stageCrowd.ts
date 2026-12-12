@@ -7,11 +7,12 @@ import type { SceneAt, SceneLook } from './stageScene';
 /** How far from the scene origin a crowd area or a camera framing may reach, scene tiles. */
 export const CROWD_REACH = 48;
 
-export const CROWD_LIMITS = { count: 1500, looks: 24, emotes: 6, avoid: 64, period: [2, 60], frame: 8, cameraTicks: 1500 } as const;
+export const CROWD_LIMITS = { count: 1500, looks: 32, emotes: 6, avoid: 64, period: [2, 60], frame: 8, cameraTicks: 1500 } as const;
 
 /**
- * A crowd of players on tiles of `area`, each in one of `looks` and playing the `emotes` in turn, a round every
- * `period` ticks: the emote, then standing. The same scene always draws the same crowd (`seed`).
+ * A crowd of players on tiles of `area`, each in one of `looks`. Every player keeps its own time (a start offset and a
+ * speed 0.8..1.25x) and each round of `period` ticks plays one emote chosen for that player and round, or stands (a
+ * `rest` share of rounds), so no two move alike. The same scene always draws the same crowd (`seed`).
  */
 export interface SceneCrowd {
   /** How many players (fewer when the area has fewer free tiles), 1..CROWD_LIMITS.count. */
@@ -23,11 +24,18 @@ export interface SceneCrowd {
   readonly avoid?: readonly (readonly [number, number, number, number])[];
   /** The deck of bodies dealt to the crowd in turn: a player's `player` items and `look`, as an actor's. */
   readonly looks: readonly { readonly player?: readonly number[]; readonly look?: SceneLook }[];
-  /** Seqs played one a round (cheer, clap...). */
+  /** Seqs a round may play (cheer, clap...), one chosen per player per round. */
   readonly emotes: readonly number[];
   /** Ticks in a round, 2..60; default 8. */
   readonly period?: number;
-  /** Each round starts as a wave out of this scene tile, `ticksPerTile` (0..2, default 0.15) a tile; absent = at random through the round. */
+  /** Share of rounds a player just stands, 0..0.9 (default 0.4). */
+  readonly rest?: number;
+  /**
+   * Players appear nearest-first to the camera's `from` framing as the camera pulls out (none at its start, all at its
+   * end), so a close-up opens on a few. Needs a `camera`.
+   */
+  readonly grow?: boolean;
+  /** Each round starts as a wave out of this scene tile, `ticksPerTile` (0..2, default 0.15) a tile; absent = each player's start is random over a few rounds. */
   readonly wave?: { readonly from: SceneAt; readonly ticksPerTile?: number };
   /** Where they face: 'viewer' (default) or a scene tile. */
   readonly face?: 'viewer' | SceneAt;
@@ -54,7 +62,7 @@ const only = (o: Record<string, unknown>, keys: readonly string[]): string | und
 export function crowdError(c: unknown, fixed: boolean, lookCheck: (player: unknown, look: unknown) => string | null): string | null {
   if (fixed) return 'crowd: not for a fixed scene';
   if (!isObj(c)) return 'crowd: not an object';
-  const bad = only(c, ['count', 'seed', 'area', 'avoid', 'looks', 'emotes', 'period', 'wave', 'face']);
+  const bad = only(c, ['count', 'seed', 'area', 'avoid', 'looks', 'emotes', 'period', 'rest', 'grow', 'wave', 'face']);
   if (bad) return `crowd: no ${bad}`;
   if (!whole(c.count, 1, CROWD_LIMITS.count)) return `crowd: count is 1..${CROWD_LIMITS.count}`;
   if (!whole(c.seed, 0, 0x7fffffff)) return 'crowd: seed is a whole number';
@@ -68,6 +76,8 @@ export function crowdError(c: unknown, fixed: boolean, lookCheck: (player: unkno
   }
   if (!Array.isArray(c.emotes) || c.emotes.length < 1 || c.emotes.length > CROWD_LIMITS.emotes || !c.emotes.every((s) => whole(s, 0, (1 << 20) - 1))) return `crowd: emotes is 1..${CROWD_LIMITS.emotes} seq ids`;
   if (c.period !== undefined && !whole(c.period, CROWD_LIMITS.period[0], CROWD_LIMITS.period[1])) return `crowd: period is ${CROWD_LIMITS.period[0]}..${CROWD_LIMITS.period[1]} ticks`;
+  if (c.rest !== undefined && !(typeof c.rest === 'number' && c.rest >= 0 && c.rest <= 0.9)) return 'crowd: rest is 0..0.9';
+  if (c.grow !== undefined && typeof c.grow !== 'boolean') return 'crowd: grow is true or false';
   if (c.wave !== undefined) {
     const w = c.wave;
     if (!isObj(w) || only(w, ['from', 'ticksPerTile']) || !farTile(w.from)) return 'crowd: wave is { from: [x, y], ticksPerTile? }';
@@ -116,6 +126,8 @@ export interface CrowdSpot {
   readonly dy: number;
   readonly look: number;
   readonly emote: number;
+  /** Its own speed, 0.8..1.25 (1 = the scene's clock). */
+  readonly rate: number;
   /** Ticks after the scene start its first round begins (negative = it is already part way through one). */
   readonly delay: number;
   /** A small turn off the crowd's facing, JAU11. */
@@ -133,7 +145,7 @@ const JITTER = 0.16, TURN = 70;
  * A wave starts each player's round `ticksPerTile` per tile of distance from the wave's tile; without one the rounds
  * start at random through the first.
  */
-export function crowdLayout(c: SceneCrowd, taken: readonly SceneAt[] = []): CrowdSpot[] {
+export function crowdLayout(c: SceneCrowd, taken: readonly SceneAt[] = [], near?: SceneAt): CrowdSpot[] {
   const [x0, y0, x1, y1] = c.area;
   const rnd = seeded(c.seed);
   const skip = new Set<number>();
@@ -153,11 +165,17 @@ export function crowdLayout(c: SceneCrowd, taken: readonly SceneAt[] = []): Crow
   const out: CrowdSpot[] = [];
   for (let i = 0; i < n; i++) {
     const at = cells[i]!;
-    const delay = c.wave ? Math.hypot(at[0] - c.wave.from[0], at[1] - c.wave.from[1]) * per + rnd() * 0.5 : rnd() * period;
+    const delay = c.wave ? Math.hypot(at[0] - c.wave.from[0], at[1] - c.wave.from[1]) * per + rnd() * 0.5 : rnd() * period * 4;
     out.push({
-      at, dx: (rnd() * 2 - 1) * JITTER, dy: (rnd() * 2 - 1) * JITTER, look: i % c.looks.length, emote: Math.floor(rnd() * c.emotes.length),
+      at, dx: (rnd() * 2 - 1) * JITTER, dy: (rnd() * 2 - 1) * JITTER, look: i % c.looks.length, emote: Math.floor(rnd() * c.emotes.length), rate: 0.8 + rnd() * 0.45,
       delay, turn: Math.round((rnd() * 2 - 1) * TURN),
     });
+  }
+  // Nearest first to `near`, with a little noise so the growing crowd is a ragged edge, not rings.
+  if (near) {
+    const key = out.map((p, i) => Math.hypot(p.at[0] - near[0], p.at[1] - near[1]) + rnd() * 2.5 + i * 0);
+    const order = out.map((_, i) => i).sort((a, b) => key[a]! - key[b]!);
+    return order.map((i) => out[i]!);
   }
   return out;
 }

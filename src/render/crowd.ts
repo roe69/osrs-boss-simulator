@@ -18,15 +18,15 @@ export const CROWD = {
   /** A player's height, units: its on-screen size is this over the eye distance. */
   height: 200,
   /** On-screen heights (CSS px) above which a player is drawn at full detail, then at the middle one. */
-  lodPx: [90, 45],
+  lodPx: [90, 50, 24],
   /** Model units a vertex cluster spans per detail level (0 = every face); coarser levels merge vertices and drop the faces that collapse. */
-  lodCluster: [0, 14, 30],
+  lodCluster: [0, 16, 26, 40],
   /** Sampled frames a level skips: farther players share fewer frames, so fewer draw calls. */
-  lodStep: [2, 4, 5],
+  lodStep: [2, 4, 6, 10],
 } as const;
 
 /** Slots of a group key: bodies, animations (stand + emotes), frames, detail levels. */
-export const KEY = { looks: 32, anims: 8, cells: 24, lods: 3 } as const;
+export const KEY = { looks: 32, anims: 8, cells: 24, lods: 4 } as const;
 export const KEYS = KEY.looks * KEY.anims * KEY.cells * KEY.lods;
 
 export const groupKey = (look: number, anim: number, cell: number, lod: number): number => ((look * KEY.anims + anim) * KEY.cells + cell) * KEY.lods + lod;
@@ -40,32 +40,57 @@ export interface CrowdAnim {
   cell: number;
 }
 
+/** A seeded integer mix of two numbers (no Math.random: the same crowd plays the same on every draw). */
+export function mix(a: number, b: number): number {
+  let h = Math.imul(a ^ 0x9e3779b9, 0x85ebca6b) ^ Math.imul(b + 0x7f4a7c15, 0xc2b2ae35);
+  h ^= h >>> 15;
+  h = Math.imul(h, 0x2c1b3c6d);
+  h ^= h >>> 12;
+  h = Math.imul(h, 0x297a2d39);
+  return (h ^ (h >>> 15)) >>> 0;
+}
+
 /**
- * Player `i` at `cycle`: the emote of its round while that plays (rounds are `c.period` cycles, the emote one after
- * another in the deck's order), else the stand loop. `lens` are the emotes' cycle lengths (0 = not loaded: stands).
+ * Player `i` at `cycle`: on its own clock (start offset `phase`, speed `rate`) each round of `period` plays an emote
+ * drawn for that player and round, or stands when the draw falls in the `rest` share. `lens` are the emotes' cycle
+ * lengths (0 = not loaded: stands).
  */
-export function crowdAnimAt(c: Pick<CrowdView, 'start' | 'phase' | 'period' | 'emote' | 'emotes'>, i: number, cycle: number, lens: ArrayLike<number>, standLen: number, out: CrowdAnim): void {
-  const t = cycle - c.start - c.phase[i]!;
+export function crowdAnimAt(
+  c: Pick<CrowdView, 'start' | 'phase' | 'period' | 'emote' | 'emotes' | 'rate' | 'rest'>, i: number, cycle: number, lens: ArrayLike<number>, standLen: number, out: CrowdAnim,
+): void {
+  const rate = c.rate[i]!;
+  const t = (cycle - c.start - c.phase[i]!) * rate;
   if (t >= 0) {
     const r = Math.floor(t / c.period), u = t - r * c.period;
-    const e = (c.emote[i]! + r) % c.emotes.length;
-    const len = lens[e]!;
-    if (len > 0 && u < len) {
-      const n = cellsOf(len);
-      out.anim = e + 1;
-      out.cell = Math.min(n - 1, Math.floor((u / len) * n));
-      return;
+    const h = mix(i * 977 + c.emote[i]!, r);
+    if ((h & 255) >= c.rest) {
+      const e = (h >>> 8) % c.emotes.length;
+      const len = lens[e]!;
+      if (len > 0 && u < len) {
+        const n = cellsOf(len);
+        out.anim = e + 1;
+        out.cell = Math.min(n - 1, Math.floor((u / len) * n));
+        return;
+      }
     }
   }
   out.anim = 0;
-  out.cell = standLen > 0 ? Math.floor(((((cycle + i * 37) % standLen) + standLen) % standLen) / standLen * CROWD.standCells) : 0;
+  out.cell = standLen > 0 ? Math.floor(((((cycle * rate + i * 37) % standLen) + standLen) % standLen) / standLen * CROWD.standCells) : 0;
+}
+
+/** How many players show at `cycle` (the arrays are ordered nearest first): all, or the share a growing crowd has reached (area follows the camera's pull squared). */
+export function crowdShown(c: Pick<CrowdView, 'count' | 'grow'>, cycle: number): number {
+  if (!c.grow) return c.count;
+  const t = Math.min(1, Math.max(0, (cycle - c.grow.from) / c.grow.cycles));
+  const p = t * t * (3 - 2 * t);
+  return Math.min(c.count, Math.floor(c.count * p * p));
 }
 
 /** The cycle into its seq a sampled frame is posed at. */
 export const cellCycle = (cell: number, cells: number, len: number): number => Math.floor((cell * len) / cells);
 
 /** Detail level for a player `px` CSS px tall on screen. */
-export const lodOf = (px: number): number => (px > CROWD.lodPx[0] ? 0 : px > CROWD.lodPx[1] ? 1 : 2);
+export const lodOf = (px: number): number => (px > CROWD.lodPx[0] ? 0 : px > CROWD.lodPx[1] ? 1 : px > CROWD.lodPx[2] ? 2 : 3);
 
 let rx = new Float32Array(0), ry = new Float32Array(0), rz = new Float32Array(0), rn = new Int32Array(0), cid = new Int32Array(0);
 const clusters = new Map<number, number>();

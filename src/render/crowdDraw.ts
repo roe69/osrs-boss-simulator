@@ -5,7 +5,7 @@
 
 import { carryTurn, type CrowdView, type PlayerAppearance, type StageCarry } from '../shared';
 import { NEAR, type ViewState } from './camera';
-import { CROWD, KEYS, KEY, cellCycle, cellsOf, crowdAnimAt, emitCell, groupKey, lodOf, type CrowdAnim } from './crowd';
+import { CROWD, KEYS, KEY, cellCycle, cellsOf, crowdAnimAt, crowdShown, emitCell, groupKey, lodOf, type CrowdAnim } from './crowd';
 import type { LitModel } from './lighting';
 import type { Pose } from './pose';
 import { cos14, sin14 } from './trig';
@@ -39,7 +39,7 @@ export interface CrowdFrame {
 export interface CrowdStats {
   players: number;
   /** Players on screen by detail level. */
-  lods: [number, number, number];
+  lods: [number, number, number, number];
   calls: number;
   /** Vertices the GPU is asked to transform. */
   verts: number;
@@ -68,7 +68,7 @@ export function createCrowdDraw(
   gl: WebGLRenderingContext, gl2: WebGL2RenderingContext | null, layout: (buf: WebGLBuffer) => () => void,
   makeVao: (setup: () => void) => { bind(): void }, src: CrowdSource,
 ): CrowdDraw {
-  const stats: CrowdStats = { players: 0, lods: [0, 0, 0], calls: 0, verts: 0, built: 0, cells: 0, bytes: 0, missing: 0 };
+  const stats: CrowdStats = { players: 0, lods: [0, 0, 0, 0], calls: 0, verts: 0, built: 0, cells: 0, bytes: 0, missing: 0 };
   if (!gl2) return { stats, prepare() {}, draw() {}, reset() {} };
   const g2 = gl2;
   let vertBuf: WebGLBuffer | null = null, instBuf: WebGLBuffer | null = null, vao: { bind(): void } | null = null;
@@ -172,17 +172,17 @@ export function createCrowdDraw(
         stats.players = 0;
         return;
       }
-      const c = f.crowd, n = c.count, v = f.view;
+      const c = f.crowd, n = crowdShown(c, f.cycle), v = f.view;
       stats.players = n;
-      stats.lods[0] = stats.lods[1] = stats.lods[2] = 0;
+      stats.lods[0] = stats.lods[1] = stats.lods[2] = stats.lods[3] = 0;
       stats.calls = stats.verts = stats.built = stats.missing = 0;
       instScale = c.scale / 128;
       if (n === 0) return;
       if (!vertBuf) init();
-      if (cap < n) {
-        cap = n;
-        ix = new Float32Array(n); iy = new Float32Array(n); iz = new Float32Array(n); iw = new Float32Array(n); ik = new Int32Array(n);
-        inst = new Float32Array(n * 4);
+      if (cap < c.count) {
+        cap = c.count;
+        ix = new Float32Array(cap); iy = new Float32Array(cap); iz = new Float32Array(cap); iw = new Float32Array(cap); ik = new Int32Array(cap);
+        inst = new Float32Array(cap * 4);
       }
       if (looksFor !== c) {
         looksFor = c;

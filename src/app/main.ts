@@ -6,7 +6,7 @@
 import {
   Collision, CYCLES_PER_TICK, DEFAULT_CACHE_ID, carryPoint, clockSpeed, DEFAULT_FETCH_CONCURRENCY, DEFAULT_OPENRS2_BASE, REGION_SIZE, regionsUnder, TICK_MS, TILE_UNITS, fightOptions, startOptions, trackDevicePixels,
   type ActorView, type CollisionMap, type GroundView, type CombatEvent, type ScreenPoint, type Encounter, type EncounterInfo, type EncounterOptions, type InputPacket, type LoadProgress, type Loadout,
-  type ActorAnchor, type ActorKey, type AddonFight, type RenderOptions, type RunSummary, type Settings, type StageCarry, type StartRequest, type TickReport, type Tile, type WorldSnapshot,
+  type ActorAnchor, type ActorKey, type AddonFight, type FpsCap, type RenderOptions, type RunSummary, type Settings, type StageCarry, type StartRequest, type TickReport, type Tile, type WorldSnapshot,
 } from '../shared';
 // The build's add-on, or null (docs/addons.md): the one place it is imported; everything else gets it passed in.
 import addon from 'sim:addon';
@@ -159,7 +159,9 @@ async function boot(): Promise<void> {
   const engine = createEngine({ addon });
   const input = createInputQueue();
   const clock = createTickClock({ maxCatchUp: 5 });
-  const limiter = createFrameLimiter(settings.get().graphics.fpsCap);
+  // A stage embed is a backdrop, not a game: 60 frames a second, whatever the display, keeps its core cost a third of 144.
+  const frameCap = (cap: FpsCap): FpsCap => (embed && (cap === 0 || cap > 60) ? 60 : cap);
+  const limiter = createFrameLimiter(frameCap(settings.get().graphics.fpsCap));
 
   // The player's kits and movement seqs come from the engine's appearance; a throwaway start reads them.
   engine.start({ encounter: showcaseEncounter([]), options: {}, loadout: LOBBY_LOADOUT, collision: createCollisionMap(0, 0, 0, 0), items, assets, seed: 1 });
@@ -913,10 +915,10 @@ async function boot(): Promise<void> {
       if (animating || wasAnimating) drawnVersion++;
       wasAnimating = animating;
       // Solo: the spotlight (shaft and lit floor) fades out over a swap and back in with the new slot, so the cut
-      // never moves a lit spot; eased, as sim:empty turns it on or off at once.
+      // never moves a lit spot; eased, and off while the stage is empty (a scene alone has nothing to spotlight).
       if (solo) {
         const lk = looks[turn.target];
-        const want = soloNext >= 0 ? 0 : empty ? 1 : lk?.visible ? lk.scale : 0;
+        const want = soloNext >= 0 || empty ? 0 : lk?.visible ? lk.scale : 0;
         spotFade += (want - spotFade) * (1 - Math.exp(-Math.max(0, now - lastFrame) / SPOT_FADE_MS));
         const sp = renderer.stageSpots;
         sp[1] = sp[1]! * spotFade;
@@ -1385,7 +1387,7 @@ async function boot(): Promise<void> {
   settings.subscribe((s) => {
     cameraLimits(s);
     renderer.setOptions(renderOptions(s));
-    limiter.setCap(s.graphics.fpsCap);
+    limiter.setCap(frameCap(s.graphics.fpsCap));
     if (!watching) clock.setSpeed(clockSpeed(s.simulation), performance.now());
     audio.setSettings(s);
   });

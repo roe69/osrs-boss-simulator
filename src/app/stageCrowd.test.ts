@@ -46,6 +46,15 @@ describe('scene crowd: parsing', () => {
     expect(error(scene({ fixed: true }))).toMatch(/fixed/);
   });
 
+  it('takes rest and grow, and grow needs a camera', () => {
+    const cam = { from: [[-5, 9], [5, 9]], to: [[-21, -18], [21, 15]], start: 3, ticks: 8 };
+    expect(parseScene(scene({ crowd: { ...crowd, rest: 0.5, grow: true }, camera: cam }))).toHaveProperty('scene');
+    expect(error(scene({ crowd: { ...crowd, grow: true } }))).toMatch(/grow needs a camera/);
+    expect(error(scene({ crowd: { ...crowd, rest: 1 }, camera: cam }))).toMatch(/rest/);
+    expect(error(scene({ crowd: { ...crowd, grow: 1 }, camera: cam }))).toMatch(/grow/);
+    expect(error(scene({ crowd: { ...crowd, looks: Array.from({ length: 33 }, () => ({})) } }))).toMatch(/looks/);
+  });
+
   it('refuses a bad camera', () => {
     expect(error(scene({ camera: { from: [[0, 0]], to: [[1, 1]] } }))).toMatch(/ticks/);
     expect(error(scene({ camera: { from: [], to: [[1, 1]], ticks: 4 } }))).toMatch(/from/);
@@ -88,7 +97,7 @@ describe('scene crowd: layout', () => {
     expect([...seen].sort()).toEqual([0, 1]);
   });
 
-  it('a wave starts each round later the farther from its tile, a plain crowd at random through the first', () => {
+  it('a wave starts each round later the farther from its tile, a plain crowd at random through a few', () => {
     const w = crowdLayout({ ...crowd, wave: { from: [0, 6], ticksPerTile: 0.5 } });
     for (const p of w) {
       const d = Math.hypot(p.at[0], p.at[1] - 6) * 0.5;
@@ -98,8 +107,23 @@ describe('scene crowd: layout', () => {
     const r = crowdLayout({ ...crowd, period: 10 });
     for (const p of r) {
       expect(p.delay).toBeGreaterThanOrEqual(0);
-      expect(p.delay).toBeLessThan(10);
+      expect(p.delay).toBeLessThan(40);
     }
+  });
+
+  it('every player has its own speed, and a grown crowd is ordered nearest first', () => {
+    const l = crowdLayout(crowd);
+    const rates = new Set(l.map((p) => p.rate.toFixed(3)));
+    expect(rates.size).toBeGreaterThan(100);
+    for (const p of l) {
+      expect(p.rate).toBeGreaterThanOrEqual(0.8);
+      expect(p.rate).toBeLessThanOrEqual(1.25);
+    }
+    const near = crowdLayout({ ...crowd, grow: true }, [], [0, 6]);
+    const d = (i: number): number => Math.hypot(near[i]!.at[0], near[i]!.at[1] - 6);
+    const avg = (a: number, b: number): number => near.slice(a, b).reduce((n, _, i) => n + d(a + i), 0) / (b - a);
+    expect(avg(0, 20)).toBeLessThan(avg(180, 200));
+    expect(near).toHaveLength(200);
   });
 
   it('seeded draws 0..1', () => {
@@ -135,6 +159,16 @@ describe('scene crowd: the view and the camera', () => {
     const far = crowdLayout({ ...crowd, wave: { from: [0, 9], ticksPerTile: 0.2 } })[0]!;
     expect(far).toBeDefined();
     expect(Math.min(...c.y)).toBeGreaterThan(100 - 20);
+  });
+
+  it('a growing crowd carries the camera move as its reveal window, and each player a rate', () => {
+    const cam = { from: [[-5, 9], [5, 9]], to: [[-21, -18], [21, 15]], start: 3, ticks: 8 };
+    const c = createScenePlayer(scene({ crowd: { ...crowd, grow: true, rest: 0.25 }, camera: cam }), ANCHOR, DEFS, 10).frame(10).crowd!;
+    expect(c.grow).toEqual({ from: (10 + 3) * C, cycles: 8 * C });
+    expect(c.rest).toBe(64);
+    expect(c.rate).toHaveLength(c.count);
+    expect(Math.min(...c.rate)).toBeGreaterThanOrEqual(0.8);
+    expect(createScenePlayer(scene(), ANCHOR, DEFS, 10).frame(10).crowd!.grow).toBeUndefined();
   });
 
   it('a scene without a crowd has none; the manifest asks for its items and emotes', () => {

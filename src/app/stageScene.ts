@@ -16,6 +16,7 @@ export type { SceneCamera, SceneCrowd } from './stageCrowd';
 
 /** A tile offset from the scene origin: x tiles to the viewer's right, y tiles toward the viewer. */
 export type SceneAt = readonly [number, number];
+const centre = (ts: readonly SceneAt[]): SceneAt => [ts.reduce((n, t) => n + t[0], 0) / ts.length, ts.reduce((n, t) => n + t[1], 0) / ts.length];
 
 export interface SceneSpot {
   readonly id: number;
@@ -256,7 +257,7 @@ export interface SceneDecor {
 
 export const SCENE_LIMITS = {
   loop: 300, once: 1500, reach: 12, actors: 32, items: 32, locs: 24, sprites: 48, steps: 240, path: 64, marks: 16, scale: 6, id: 1 << 20,
-  decor: 24, ground: 48, crowd: 1500, crowdLooks: 24, crowdEmotes: 6,
+  decor: 24, ground: 48, crowd: 1500, crowdLooks: 32, crowdEmotes: 6,
 } as const;
 
 /** A dropped item's resting height (units per scene scale) when it sets none; its beam starts this many cycles after it appears. */
@@ -462,6 +463,7 @@ export function parseScene(data: unknown): { scene: StageScene } | { error: stri
     const e = cameraError(data.camera);
     if (e) return err(e);
   }
+  if ((data.crowd as { grow?: unknown } | undefined)?.grow === true && data.camera === undefined) return err('crowd: grow needs a camera');
   for (const [i, s] of (sprites as unknown[]).entries()) {
     const w = `sprites[${i}]`;
     if (!isObj(s)) return err(`${w}: not an object`);
@@ -1211,9 +1213,10 @@ export function createScenePlayer(scene: StageScene, anchor: SceneAnchor, defs: 
   // The crowd is placed once: its view is the same object every tick (a carry keys on it).
   const crowdView: CrowdView | null = scene.crowd ? (() => {
     const cr = scene.crowd!;
-    const spots = crowdLayout(cr, [...actors.map((a) => a.at), ...(scene.locs ?? []).map((l) => l.at)]);
+    const near = cr.grow && scene.camera ? centre(scene.camera.from) : undefined;
+    const spots = crowdLayout(cr, [...actors.map((a) => a.at), ...(scene.locs ?? []).map((l) => l.at)], near);
     const n = spots.length;
-    const x = new Float32Array(n), y = new Float32Array(n), phase = new Float32Array(n);
+    const x = new Float32Array(n), y = new Float32Array(n), phase = new Float32Array(n), rate = new Float32Array(n);
     const orientation = new Int16Array(n), look = new Uint8Array(n), emote = new Uint8Array(n);
     const mark = cr.face !== undefined && cr.face !== 'viewer' ? rawTileOf(cr.face) : null;
     for (const [i, p] of spots.entries()) {
@@ -1224,10 +1227,12 @@ export function createScenePlayer(scene: StageScene, anchor: SceneAnchor, defs: 
       orientation[i] = (face + p.turn) & 2047;
       look[i] = p.look;
       emote[i] = p.emote;
+      rate[i] = p.rate;
       phase[i] = p.delay * CYCLES_PER_TICK;
     }
     return {
-      count: n, x, y, plane: anchor.tile.plane, orientation, look, emote, phase,
+      count: n, x, y, plane: anchor.tile.plane, orientation, look, emote, rate, rest: Math.round((cr.rest ?? 0.4) * 256), phase,
+      ...(near && scene.camera ? { grow: { from: (t0 - start + (scene.camera.start ?? 0)) * CYCLES_PER_TICK, cycles: scene.camera.ticks * CYCLES_PER_TICK } } : {}),
       looks: cr.looks.map((l) => sceneAppearance(l.player ?? [], defs, PLAYER_SEQS.stand, l.look)), emotes: cr.emotes,
       period: (cr.period ?? 8) * CYCLES_PER_TICK, start: (t0 - start) * CYCLES_PER_TICK, scale: S,
     };

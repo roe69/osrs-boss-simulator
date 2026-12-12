@@ -121,7 +121,8 @@ its distance).
   cleared `sim:scene` makes the shown one despawn at once; the new one takes the stage once it has gone. A scene
   that is not `fixed` stands in front of its boss, so a solo swap despawns and spawns it with the boss; a `fixed`
   scene stays through a swap that changes only the boss.
-- Solo: the spotlight (shaft and lit floor) fades out over a swap and back in with the new slot (time constant
+- Solo: the spotlight (shaft and lit floor) fades out over a swap and back in with the new slot, and stays off while the
+  stage is empty (`sim:empty`: a scene alone has nothing to spotlight; time constant
   120 ms), so the cut never moves a lit spot; the clear ring the stage fog leaves round the front stand eases to a
   new stand's size (`BACKDROP_EASE`) instead of snapping.
 - A slot waits, not drawn, until its showcase seqs are loaded, then spawns; on a cold first load the stage shows its
@@ -430,25 +431,32 @@ glass would hide them); the light is the real slopes' either way.
 `crowd` draws up to 1500 players beside the 32 scene actors, cheaply (`src/render/crowd.ts`, `crowdDraw.ts`, the
 fields and layout in `src/app/stageCrowd.ts`). Not for a `fixed` scene; scene actors stay the way to stand a few
 named players.
-- `crowd: { count, seed, area: [x0, y0, x1, y1], avoid?, looks, emotes, period?, wave?, face? }`. Players take
-  distinct tiles of `area` (inclusive scene tiles, each within 48 of the origin, wider than an actor's 12), chosen by
-  `seed` (the same scene draws the same crowd) off `avoid` rectangles and the tiles next to a scene actor or loc; with
-  fewer free tiles than `count` it draws fewer. `looks` is a deck of 1..24 bodies (`{ player?: item ids, look? }`, as an
-  actor's) dealt round the crowd in turn; `emotes` 1..6 seq ids, one a round in order from a random first. A round is
-  `period` ticks (default 8, 2..60): the emote, then standing. `wave: { from, ticksPerTile? }` starts each player's
-  round later the farther it stands from that scene tile (default 0.15 ticks a tile), so the cheer sweeps through;
-  without it the first rounds start at random. `face` is 'viewer' (default) or a scene tile; each player turns a few
-  degrees off it. A player is picked by nothing and has no spotanims, hits or overheads.
+- `crowd: { count, seed, area: [x0, y0, x1, y1], avoid?, looks, emotes, period?, rest?, grow?, wave?, face? }`. Players
+  take distinct tiles of `area` (inclusive scene tiles, each within 48 of the origin, wider than an actor's 12),
+  chosen by `seed` (the same scene draws the same crowd) off `avoid` rectangles and the tiles next to a scene actor
+  or loc; with fewer free tiles than `count` it draws fewer. `looks` is a deck of 1..32 bodies (`{ player?: item ids,
+  look? }`, as an actor's) dealt round the crowd in turn; `emotes` 1..6 seq ids.
+- Every player keeps its own time: a start offset (random over a few rounds, or the `wave`), a speed 0.8..1.25x of
+  the scene clock, and a round of `period` ticks (default 8, 2..60) in which it plays one emote drawn for that player
+  and round (a seeded hash, never Math.random), or just stands when the draw falls in the `rest` share (0..0.9,
+  default 0.4). The stand loop is offset and scaled per player too, so no two move in step. `wave: { from,
+  ticksPerTile? }` instead starts each player's first round later the farther it stands from that scene tile
+  (default 0.15 ticks a tile), so a cheer sweeps through. `face` is 'viewer' (default) or a scene tile; each player
+  turns a few degrees off it. A player is picked by nothing and has no spotanims, hits or overheads.
+- `grow: true` (needs a `camera`): the players are ordered nearest first to the centre of the camera's `from`
+  framing and show only as the camera pulls out, none at `from` and all at `to` (the shown share is the eased pull
+  squared, so the count follows the area the view takes in).
 - Drawing: each (body, animation, sampled frame, detail) is posed once into a shared 64 MB vertex buffer (all faces, no
   per-view sorting: the GPU culls and the depth buffer orders, so a cape no longer paints over a plate as the game's
   painter order would), and a frame draws each run as one instanced call; position, facing and size come from the
-  main shader's `aInst` / `uInstScale`. Detail steps down with on-screen height (over 90 px full; over 45 px vertices
-  merged on a 14-unit grid; below that 30 units), and farther players share fewer sampled frames. Emote frames are
-  sampled every 3 cycles; runs build lazily, at most 24 or 6 ms a frame, and a player whose run is not built yet draws
-  another frame of its animation. WebGL2 only: the WebGL1 fallback draws no crowd. `__sim.renderer.crowdStats` reads
-  the last frame (players by detail, instanced calls, vertices, runs built, bytes).
-- Measured with 1000 players in the Grand Exchange hall at 1280x720: 3.6 ms a frame on an RTX 5070 Ti against 3.4 with
-  one player; SwiftShader 110 ms against 111 (the map patch costs the rest).
+  main shader's `aInst` / `uInstScale`. Detail steps down with on-screen height in four levels (over 90 px full; over
+  50 px vertices merged on a 16-unit grid; over 24 px 26 units; below that 40), and farther players share fewer
+  sampled frames (every 2nd, 4th, 6th, 10th). Emote frames are sampled every 3 cycles; runs build lazily, at most 24 or
+  6 ms a frame, and a player whose run is not built yet draws another frame of its animation. WebGL2 only: the WebGL1
+  fallback draws no crowd. `__sim.renderer.crowdStats` reads the last frame (players by detail, instanced calls,
+  vertices, runs built, bytes).
+- A stage embed renders at most 60 frames a second whatever the display (the game itself ticks every 0.6 s), so a
+  144 or 240 Hz screen does not multiply its cost.
 
 ### Camera move
 `camera: { from, to, ticks, start? }` (`frame`-style lists of 1..8 scene tiles within 48): with `fit=front` the stage
