@@ -70,6 +70,8 @@ describe('scene crowd: layout', () => {
     expect(b).toEqual(a);
     const tiles = new Set(a.map((p) => p.at.join(',')));
     expect(tiles.size).toBe(200);
+    // One player a tile, each in the middle of its own.
+    expect(a.every((p) => p.dx === 0 && p.dy === 0)).toBe(true);
     for (const p of a) {
       expect(p.at[0]).toBeGreaterThanOrEqual(-10);
       expect(p.at[0]).toBeLessThanOrEqual(10);

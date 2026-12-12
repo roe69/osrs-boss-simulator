@@ -54,6 +54,11 @@ export interface SceneActor {
   /** A player's body (see SceneLook); default the male default look. */
   readonly look?: SceneLook;
   readonly hidden?: boolean;
+  /**
+   * The scene tick it first shows on, counted from the scene's first tick and never restarted by its loop (as a
+   * camera move): hidden until then, whatever its steps say. Default 0.
+   */
+  readonly arrive?: number;
 }
 
 /**
@@ -355,6 +360,7 @@ export function parseScene(data: unknown): { scene: StageScene } | { error: stri
     if (a.spot !== undefined && !spotOk(a.spot)) return err(`${w}: spot is { id, height }`);
     if (a.overhead !== undefined && !isOverhead(a.overhead)) return err(`${w}: overhead is a headicon name`);
     if (a.hp !== undefined && !(typeof a.hp === 'number' && Number.isInteger(a.hp) && a.hp >= 1 && a.hp <= 9999 && isPlayer)) return err(`${w}: hp is a player's hitpoints, 1..9999`);
+    if (a.arrive !== undefined && !(Number.isInteger(a.arrive) && (a.arrive as number) >= 0 && (a.arrive as number) <= SCENE_LIMITS.once)) return err(`${w}: arrive is a scene tick, 0..${SCENE_LIMITS.once}`);
     if (a.look !== undefined) {
       const l = a.look;
       const bad = isObj(l) ? Object.keys(l).find((k) => !['female', 'skin', 'hair', 'style', 'beard', ...PART_FIELDS, 'torsoColor', 'legsColor', 'feetColor'].includes(k)) : 'look';
@@ -1332,6 +1338,8 @@ export function createScenePlayer(scene: StageScene, anchor: SceneAnchor, defs: 
         }
         for (const id of s.hide ?? []) visible.set(id, false);
       }
+      // An actor's `arrive` is on the scene's own clock, not the loop's: once in, it stays in.
+      for (const a of actors) if (a.arrive !== undefined && rel < a.arrive) visible.set(a.id, false);
       // An item's `appear` / `drop` tick is a gate on top of its show / hide state, and a pop-in from then on.
       const gate = (it: SceneItem): number | undefined => it.drop?.tick ?? it.appear;
       for (const it of scene.items ?? []) {

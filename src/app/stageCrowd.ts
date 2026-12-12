@@ -136,8 +136,11 @@ export interface CrowdSpot {
 
 /** Ticks per tile of a wave when `ticksPerTile` is left out. */
 export const WAVE_TICKS_PER_TILE = 0.15;
-/** Most a player steps off its tile centre (tiles) and turns off the facing (JAU11). */
-const JITTER = 0.16, TURN = 70;
+/**
+ * Most a player steps off its tile centre (tiles) and turns off the facing (JAU11). No step: each stands in the
+ * middle of its own tile, as players do, so a full floor reads as one player a tile.
+ */
+const JITTER = 0, TURN = 70;
 
 /**
  * Who stands where: up to `count` distinct free tiles of the area (not in an `avoid` rectangle, not on or next to a

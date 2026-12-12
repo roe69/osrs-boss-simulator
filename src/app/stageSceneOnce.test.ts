@@ -63,6 +63,16 @@ describe('once scenes', () => {
     expect(state(500, 0)).toEqual({ me: 0, fire: 0, ash: 0 });
   });
 
+  it('keeps an actor out until its arrive tick, on the scene clock and not the loop', () => {
+    const late: StageScene = { loop: 4, actors: [{ id: 'me', player: [], at: [0, 0] }, { id: 'mate', player: [], at: [1, 0], arrive: 6 }] };
+    expect(parseScene(late)).toEqual({ scene: late });
+    expect(parseScene({ ...late, actors: [{ id: 'me', player: [], at: [0, 0], arrive: -1 }] })).toHaveProperty('error');
+    const play = createScenePlayer(late, SOUTH, DEFS, 100);
+    const n = (t: number): number => play.frame(100 + t).actors.length;
+    // Loops of 4 ticks pass before it comes in at 6; it then stays through every later loop.
+    expect([0, 3, 5, 6, 8, 9, 40].map(n)).toEqual([1, 1, 1, 2, 2, 2, 2]);
+  });
+
   it('frames the given tiles, not the walk', () => {
     const far: StageScene = { ...ONCE, actors: [{ id: 'me', player: [], at: [0, 0] }], steps: [{ at: 1, actor: 'me', move: { to: [12, 0], click: false } }] };
     expect(sceneProps(far, 3, 1)).toHaveLength(2);

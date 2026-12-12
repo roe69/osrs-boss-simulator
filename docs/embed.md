@@ -208,7 +208,8 @@ The front boss is never scaled. Orientations are JAU11 (0 south, 512 west, 1024 
       hp?: 99,              // a player's hitpoints: a health bar from its first hit (below)
       look?: { female?: boolean, skin?: 0..13, hair?: 0..29, style?: 0..9 | 0..10, beard?: -1..7,
              torso?, arms?, hands?, legs?, feet?, torsoColor?: 0..28, legsColor?: 0..28, feetColor?: 0..5 }, // a player's body (below)
-      hidden?: true },
+      hidden?: true,
+      arrive?: 6 },         // the scene tick it first shows on (below)
     { id: 'pet', npc: 12159, at: [2, 0] },
   ],
   items?: [{ id, item, at, height?: 96, spin?: 32 /* JAU11 a tick */, scale?: 128, flat?: false, hidden?,   // up to 32
@@ -294,6 +295,8 @@ The front boss is never scaled. Orientations are JAU11 (0 south, 512 west, 1024 
   tile it goes to, starting 10 client cycles before the step's tick (the click comes before the step). `click: false`
   draws none.
 - `hp` (players, 1..9999): from its first `hit` step of the loop the actor wears the game's health bar (30 x 5, red under green) over its head, the green share falling by each hit's `amount` (empty at the death) and the bar hiding 10 ticks after the last one; a show step starts the count again.
+- `arrive` (actors, 0..1500): the actor is hidden until that scene tick, counted from the scene's first tick like a
+  camera move and never restarted by the loop, so a scene can open on a few actors and bring the rest in once.
 - `overhead` puts a prayer icon over the actor's head as the game draws one (the headicon sprite 440, frame by name
   as the engine's npc headicons, `OVERHEAD_FRAME`; `'missiles'` is `'ranged'`). The actor's own holds from each
   loop start; a step's `overhead` changes it to the end of the loop, `null` clears it. The boss takes none.
@@ -447,7 +450,7 @@ a bank or floats over a dip; an orbiting item keeps its ring level at the height
 fields and layout in `src/app/stageCrowd.ts`). Not for a `fixed` scene; scene actors stay the way to stand a few
 named players.
 - `crowd: { count, seed, area: [x0, y0, x1, y1], avoid?, looks, emotes, period?, rest?, grow?, wave?, face? }`. Players
-  take distinct tiles of `area` (inclusive scene tiles, each within 48 of the origin, wider than an actor's 12),
+  take distinct tiles of `area`, one player a tile standing in its middle (inclusive scene tiles, each within 48 of the origin, wider than an actor's 12),
   chosen by `seed` (the same scene draws the same crowd) off `avoid` rectangles and the tiles next to a scene actor
   or loc; with fewer free tiles than `count` it draws fewer. `looks` is a deck of 1..32 bodies (`{ player?: item ids,
   look? }`, as an actor's) dealt round the crowd in turn; `emotes` 1..6 seq ids.
