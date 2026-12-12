@@ -26,7 +26,7 @@ import { actionFrame, applyFrame, applyInterleaved, lerpPose, newPose, resetPose
 import { createCrowdDraw, type CrowdStats } from './crowdDraw';
 import { projectileAt } from './projectile';
 import { buildStaticScene, locCentre, type StaticScene } from './scene';
-import { buildGroundPatch, emitGroundPatch, type GroundPatch } from './stageGround';
+import { buildGroundPatch, emitGroundPatch, GROUND, patchPoint, type GroundPatch } from './stageGround';
 import { SkeletalAnimator } from './skeletal';
 import { TextureArray } from './textures';
 import { FRAG, VERT } from './shaders/main';
@@ -677,6 +677,16 @@ const createSimRenderer = (canvas: HTMLCanvasElement, assets: Assets, initial: R
         const [x, z] = carried(g, (g.x - bx0) * TILE_UNITS, (g.y - by0) * TILE_UNITS);
         const o = carry?.views.has(g) ? (g.orientation + turnBy) & 2047 : g.orientation;
         emitGroundPatch(patch, x, z, o, g.scale, opaque, alpha, textureLayer, textureColor);
+        // The place's animated objects, each on its def's own anim.
+        for (const l of patch.live ?? []) {
+          const def = assets.loc(l.id);
+          const m = def && models.loc(l.id, l.shape, l.rotation);
+          if (!def || !m) continue;
+          const [lx, lz] = patchPoint(l.x, l.z, x, z, o, g.scale);
+          const pose = posed(m, null, def.anim, frame.cycle, false, false, l.rotation);
+          const size = Math.round(128 * g.scale);
+          emitter.emit(m, pose, { x: lx, y: l.y * g.scale - GROUND.lift, z: lz, orientation: o, pitch: 0, scaleXZ: size, scaleY: size, tint: null, textureColor, textureLayer, transparency: l.alpha }, view, opaque, alpha, null, -1);
+        }
       }
 
       for (const a of snap.actors) {

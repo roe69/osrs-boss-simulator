@@ -21,6 +21,8 @@ describe('stage scene ground', () => {
   it('names the regions a patch reads', () => {
     expect(regionsUnder({ x: 3210, y: 3210 }, 8, 6)).toEqual([12850]);
     expect(regionsUnder({ x: 3260, y: 3210 }, 8, 6)).toEqual([12850, 13106]);
+    // Wider than a region: the one in the middle too.
+    expect(regionsUnder({ x: 3250, y: 3210 }, 90, 6)).toEqual([12850, 13106, 13362]);
   });
 
   it('needs its squares loaded, then builds the floor about its centre, see-through and darker toward the rim', () => {
@@ -55,6 +57,10 @@ describe('stage scene ground', () => {
     // The wall, the object and the south wall; not the roof or the loc outside the patch.
     expect(faces(view)).toBe(floor + 3);
     expect(faces({ ...view, omit: [{ id: 2, x: 3213, y: 3213 }] })).toBe(floor + 2);
+    // An object with an anim of its own is not baked flat: it is listed to be posed each frame (walls never are).
+    const moving = buildGroundPatch(view, () => sq, DEFS, (id) => (id === 2 ? tall : tri), (id) => ({ sizeX: 1, sizeY: 1, anim: id === 2 || id === 1 ? 700 : -1, mergeNormals: false }))!;
+    expect(moving.count / 3).toBe(floor + 2);
+    expect(moving.live).toEqual([{ id: 2, shape: 10, rotation: 0, x: (3213.5 - 3214) * 128, y: 0, z: (3213.5 - 3213) * 128, alpha: 0 }]);
     // Seen from the south with the cut on row 3212: the wall on row 3211 goes.
     expect(faces({ ...view, cut: { x: 3212, y: 3212, view: 0 } })).toBe(floor + 2);
     // With objects too, from row 3214: the walls and the object south of it all go.

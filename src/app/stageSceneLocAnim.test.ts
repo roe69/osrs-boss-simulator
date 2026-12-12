@@ -1,0 +1,45 @@
+import { describe, expect, it } from 'vitest';
+import { CYCLES_PER_TICK } from '../shared';
+import { createScenePlayer, parseScene, sceneManifest, type SceneAnchor, type SceneDefs, type StageScene } from './stageScene';
+
+const DEFS: SceneDefs = {
+  obj: () => undefined,
+  npc: () => undefined,
+  kits: [0, 10, 18, 26, 33, 36, 42],
+  kitWearPos: [8, 11, 4, 6, 9, 7, 10],
+};
+const SOUTH: SceneAnchor = { tile: { x: 100, y: 100, plane: 0 }, size: 3, orientation: 0, key: 'n4', attackSeq: 555, scale: 1 };
+
+/** A statue that winds up for a tick, fires for three and rests for four, over and over. */
+const STATUE: StageScene = {
+  loop: 16,
+  locs: [
+    { id: 'statue', loc: 38409, at: [1, 0], anims: [{ seq: 8657, ticks: 1 }, { seq: 8658, ticks: 3 }, { seq: 8655, ticks: 4 }] },
+    { id: 'late', loc: 38409, at: [-1, 0], anims: [{ seq: 8657, ticks: 1 }, { seq: 8655, ticks: 7 }], animStart: 2 },
+    { id: 'plain', loc: 26185, at: [0, 2] },
+  ],
+};
+
+describe('scene loc anims', () => {
+  it('parses a cycle and refuses a bad one', () => {
+    expect(parseScene(STATUE)).toEqual({ scene: STATUE });
+    expect('error' in parseScene({ loop: 8, locs: [{ id: 'a', loc: 1, at: [0, 0], anims: [] }] })).toBe(true);
+    expect('error' in parseScene({ loop: 8, locs: [{ id: 'a', loc: 1, at: [0, 0], anims: [{ seq: 5, ticks: 0 }] }] })).toBe(true);
+    expect('error' in parseScene({ loop: 8, locs: [{ id: 'a', loc: 1, at: [0, 0], animStart: 2 }] })).toBe(true);
+  });
+
+  it('loads every seq of a cycle', () => {
+    expect(sceneManifest(STATUE, DEFS.kits).seqs).toEqual(expect.arrayContaining([8655, 8657, 8658]));
+  });
+
+  it('sends the seq of the tick afresh every tick and repeats the cycle through the loop and past it', () => {
+    const p = createScenePlayer(STATUE, SOUTH, DEFS, 40);
+    const at = (tick: number): (number | null)[] => p.frame(40 + tick).locs.map((l) => l.seq?.seqId ?? null);
+    const statue = (tick: number): number | null => at(tick)[0]!;
+    expect([0, 1, 2, 3, 4, 7, 8, 9, 12, 16, 17, 20].map(statue)).toEqual([8657, 8658, 8658, 8658, 8655, 8655, 8657, 8658, 8655, 8657, 8658, 8655]);
+    // The second starts its cycle on tick 2; a loc with no cycle keeps its def's own anim (no seq).
+    expect([0, 1, 2, 3, 10].map((t) => at(t)[1])).toEqual([8655, 8655, 8657, 8655, 8657]);
+    expect(at(5)[2]).toBeNull();
+    for (const t of [1, 2, 3]) expect(p.frame(40 + t).locs[0]!.seq!.startCycle).toBe((40 + t) * CYCLES_PER_TICK);
+  });
+});

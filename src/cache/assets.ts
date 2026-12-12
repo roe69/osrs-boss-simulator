@@ -382,6 +382,8 @@ export class CacheAssetsImpl implements Assets {
       for (const id of ids) {
         const loc = this.loc(id);
         if (!loc) continue;
+        // An animated object of the place plays its own anim (stageGround.ts `live`).
+        addAll(seqs, [loc.anim]);
         addAll(models, loc.models.map((m) => m.model));
         addRetextures(textures, loc.retexture);
       }

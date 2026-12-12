@@ -217,7 +217,7 @@ The front boss is never scaled. Orientations are JAU11 (0 south, 512 west, 1024 
     orbit?: { around: '<actor>' | 'boss' | [x, y], radius, periodTicks, phase?: 0 },
     tumble?: { axis: [x, y, z], speed },                                                                     // rolls in place, below
     drop?: { from: '<actor>' | 'boss', tick } }],
-  locs?: [{ id, loc, at, rotation?: 0..3, hidden? }],                                          // up to 24
+  locs?: [{ id, loc, at, rotation?: 0..3, hidden?, anims?: [{ seq, ticks }], animStart? }],    // up to 24
   sprites?: [{ id, sprite, frames?: [0], frameMs?: 100, once?: false, at | on: '<actor>', hidden? }], // up to 48
   steps?: [                 // up to 240
     { at: 0, actor: 'me' | 'boss', seq?: 10092 | 'attack', spot?: { id, height }, face?,
@@ -373,7 +373,7 @@ Floating items can appear one after another, circle a point, bob, be thrown out 
 A scene can stand on real ground instead of the bare stage, with a few locs round it. Neither counts in the
 `fit=front` camera fit, and the default stage has none.
 
-- `ground`: the floor of the cache map's tiles `w` x `h` (2..48 each) from SW tile `from` (world x, y, plane), with
+- `ground`: the floor of the cache map's tiles `w` x `h` (2..96 each) from SW tile `from` (world x, y, plane), with
   that map's ground decoration (shape 22 locs: many floors, the Chambers of Xeric's for one, are drawn by them), its
   centre on scene tile `at`, each tile `scale` world tiles, turned with the slot (the patch's north away from the
   viewer). Heights are flattened (the light keeps their slopes) and it sits just over the stage glass, under every
@@ -394,7 +394,13 @@ A scene can stand on real ground instead of the bare stage, with a few locs roun
   bigger than a tile names its SW map tile; loc `rotation` and a numeric `face` are the map's. A scene loc on the
   map loc's own tile with the same id stands in for it (the patch leaves the map's copy out), so a player can
   stand `beside` it. A place is real size (scale 1, `scale` is not used) and cannot be `fixed`. `ground.at` is
-  not used.
+  not used. An object or ground decoration of the place whose def has an anim of its own (a fire, a fountain) is
+  not baked flat with the rest: the patch lists it (`GroundPatch.live`) and the renderer poses it each frame on that
+  anim, as the game draws it; walls and wall decoration stay still.
+- A scene loc's `anims` is its own cycle of seqs, each for `ticks` ticks (up to 16 entries), over and over on the
+  scene's clock from tick `animStart` (default 0). A loc seq plays once, so the game sends it again every tick,
+  and so does the scene (each tick starts the seq of that tick afresh); a held `once` scene keeps cycling.
+  Without `anims` a scene loc loops its def's own anim. Take the cycle from a recording's `loc_anim` lines.
 - `ground.view` 0..3: the place's side the viewer looks from (0 south, the default: the map's north away; 1 west,
   2 north, 3 east). `ground.open: true`: an indoor place as a cutaway, walls and wall decoration (shapes 0..9) on
   map tiles nearer the viewer than the `place` tile's row left out.

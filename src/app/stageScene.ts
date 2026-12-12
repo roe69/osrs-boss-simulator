@@ -127,6 +127,13 @@ export interface SceneLoc {
   /** 0..3 quarter turns; default 0. */
   readonly rotation?: number;
   readonly hidden?: boolean;
+  /**
+   * The loc's own cycle of seqs, each for `ticks` ticks, over and over on the scene's clock (first entry on tick
+   * `animStart`, default 0). A loc seq plays once, so the game sends it again every tick: so does the scene.
+   * Without it the loc loops its def's own anim.
+   */
+  readonly anims?: readonly { readonly seq: number; readonly ticks: number }[];
+  readonly animStart?: number;
 }
 
 export interface SceneSprite {
@@ -232,7 +239,7 @@ export interface StageScene {
 export interface SceneGround {
   /** The map's SW tile of the patch: world x, y and plane. */
   readonly from: readonly [number, number, number];
-  /** Tiles east and north from `from` (2..48 each), drawn at the scene's scale. */
+  /** Tiles east and north from `from` (2..96 each), drawn at the scene's scale. */
   readonly size: readonly [number, number];
   /** Scene tile the patch's centre sits on; default [0, 0]. */
   readonly at?: SceneAt;
@@ -272,7 +279,7 @@ export interface SceneDecor {
 
 export const SCENE_LIMITS = {
   loop: 300, once: 1500, reach: 12, actors: 32, items: 32, locs: 24, sprites: 48, steps: 240, path: 64, marks: 16, scale: 6, id: 1 << 20,
-  decor: 24, ground: 48, crowd: 1500, crowdLooks: 32, crowdEmotes: 6,
+  decor: 24, ground: 96, crowd: 1500, crowdLooks: 32, crowdEmotes: 6,
 } as const;
 
 /** A dropped item's resting height (units per scene scale) when it sets none; its beam starts this many cycles after it appears. */
@@ -445,6 +452,11 @@ export function parseScene(data: unknown): { scene: StageScene } | { error: stri
     if (e) return err(e);
     if (!isId(l.loc) || !isAt(l.at)) return err(`${w}: loc id and at are required`);
     if (l.rotation !== undefined && !(Number.isInteger(l.rotation) && (l.rotation as number) >= 0 && (l.rotation as number) <= 3)) return err(`${w}: rotation is 0..3`);
+    if (l.anims !== undefined && !(Array.isArray(l.anims) && l.anims.length >= 1 && l.anims.length <= 16
+      && l.anims.every((a) => isObj(a) && isId(a.seq) && Number.isInteger(a.ticks) && (a.ticks as number) >= 1 && (a.ticks as number) <= SCENE_LIMITS.loop))) {
+      return err(`${w}: anims is 1..16 of { seq, ticks 1..${SCENE_LIMITS.loop} }`);
+    }
+    if (l.animStart !== undefined && !(Number.isInteger(l.animStart) && (l.animStart as number) >= 0 && (l.animStart as number) <= SCENE_LIMITS.loop && l.anims !== undefined)) return err(`${w}: animStart is a tick, with anims`);
   }
   const decor = list('decor', SCENE_LIMITS.decor);
   if (typeof decor === 'string') return err(decor);
@@ -588,6 +600,7 @@ export function sceneManifest(s: StageScene, kits: readonly number[], bas?: (wea
     objs.add(i.item);
     if (i.npc !== undefined) npcs.add(i.npc);
   }
+  for (const l of s.locs ?? []) for (const a of l.anims ?? []) seqs.add(a.seq);
   const sprites = new Set((s.sprites ?? []).map((p) => p.sprite));
   if ((s.actors ?? []).some((a) => a.overhead)) sprites.add(HEADICONS_PRAYER);
   for (const st of s.steps ?? []) {
@@ -1322,6 +1335,17 @@ export function createScenePlayer(scene: StageScene, anchor: SceneAnchor, defs: 
     },
     frame(tick: number): SceneFrame {
       if (last && last.tick === tick) return last;
+      // A loc's cycle runs on the real clock (a held once scene keeps cycling), its seq started afresh each tick.
+      const locSeq = (l: SceneLoc, r: number, now: number): SeqPlay | null => {
+        if (!l.anims) return null;
+        const total = l.anims.reduce((sum, a) => sum + a.ticks, 0);
+        let k = (((r - (l.animStart ?? 0)) % total) + total) % total;
+        for (const a of l.anims) {
+          if (k < a.ticks) return { seqId: a.seq, startCycle: now * C };
+          k -= a.ticks;
+        }
+        return null;
+      };
       // A once scene holds its last tick; the clock stays on the real tick, so a held loc keeps animating.
       const rel = Math.max(0, tick - t0) + start;
       const n = scene.once ? 0 : Math.floor(rel / L), k = scene.once ? Math.min(rel, L - 1) : rel - n * L;
@@ -1507,7 +1531,7 @@ export function createScenePlayer(scene: StageScene, anchor: SceneAnchor, defs: 
       }
       const locs: LocView[] = [
         ...decorViews,
-        ...(scene.locs ?? []).filter((l) => visible.get(l.id)).map((l) => ({ id: l.loc, tile: locTiles.get(l.id)!, shape: 10, rotation: rot(l.rotation), seq: null, scale: S })),
+        ...(scene.locs ?? []).filter((l) => visible.get(l.id)).map((l) => ({ id: l.loc, tile: locTiles.get(l.id)!, shape: 10, rotation: rot(l.rotation), seq: locSeq(l, rel, tick), scale: S })),
       ];
       const objs: ObjView[] = [];
       for (const [i, it] of (scene.items ?? []).entries()) {

@@ -44,6 +44,28 @@ export interface GroundPatch {
    * units about its centre, sampled across the tile as the game does; 0 off the patch. Absent on a flat patch.
    */
   readonly heightAt?: (x: number, z: number) => number;
+  /**
+   * A real place's animated objects and ground decoration (a fire, a fountain, a statue that moves): left out of the
+   * flat triangles and posed each frame on their def's own anim, as the game draws them. Centre in patch units, `y`
+   * over the floor, `alpha` the rim's see-through there.
+   */
+  readonly live?: readonly PatchLoc[];
+}
+
+export interface PatchLoc {
+  readonly id: number;
+  readonly shape: number;
+  readonly rotation: number;
+  readonly x: number;
+  readonly y: number;
+  readonly z: number;
+  readonly alpha: number;
+}
+
+/** A patch point (units about its centre) in the frame's local units, the patch centred on (cx, cz). */
+export function patchPoint(x: number, z: number, cx: number, cz: number, orientation: number, scale: number): [number, number] {
+  const os = sin11(orientation) * scale, oc = cos11(orientation) * scale;
+  return [cx + z * os + x * oc, cz + z * oc - x * os];
 }
 
 const smooth = (a: number, b: number, t: number): number => {
@@ -164,8 +186,19 @@ export function buildGroundPatch(
   if (rf) for (let i = 0; i < grid.heights.length; i++) grid.heights[i] = Math.min(grid.heights[i]!, ref);
   else grid.heights.fill(0);
   const see = new VertexWriter(1 << 8);
+  // An object with an anim of its own is posed per frame by the renderer, not baked in its rest pose.
+  const isLive = (l: { id: number; shape: number }): boolean =>
+    !!g.locs && (l.shape === 10 || l.shape === 11 || l.shape === GROUND_DECOR) && (locDef(l.id)?.anim ?? -1) >= 0;
+  const hw0 = (g.w * TILE_UNITS) / 2, hh0 = (g.h * TILE_UNITS) / 2;
+  const rim0 = Math.max(0, 1 - g.fade / (Math.min(g.w, g.h) / 2));
+  const live: PatchLoc[] = taken.filter(isLive).flatMap((l) => {
+    const d = locDef(l.id);
+    const [cx, cz] = locCentre(l.x, l.y, l.shape, l.rotation, d?.sizeX ?? 1, d?.sizeY ?? 1, g.from.x, g.from.y);
+    const alpha = Math.round(255 * smooth(rim0, 1, Math.hypot((cx - hw0) / hw0, (cz - hh0) / hh0)));
+    return alpha >= 250 ? [] : [{ id: l.id, shape: l.shape, rotation: l.rotation, x: cx - hw0, y: grid.heightAt(cx, cz, l.plane) - ref, z: cz - hh0, alpha }];
+  });
   // The game's paint order: lower planes first, then the map's own order.
-  const drawn = taken.map((l, i) => [l, i] as const).sort((a, b) => a[0].plane - b[0].plane || a[1] - b[1]).flatMap(([l]) => {
+  const drawn = taken.filter((l) => !isLive(l)).map((l, i) => [l, i] as const).sort((a, b) => a[0].plane - b[0].plane || a[1] - b[1]).flatMap(([l]) => {
     const m = model(l.id, l.shape, l.rotation);
     if (!m) return [];
     const d = locDef(l.id);
@@ -195,6 +228,7 @@ export function buildGroundPatch(
       heightAt: (x: number, z: number): number =>
         (Math.abs(x) > hw || Math.abs(z) > hh ? 0 : Math.min(0, grid.heightAt(x + hw, z + hh, g.from.plane) - ref)),
     } : {}),
+    ...(live.length ? { live } : {}),
   };
   const r0 = Math.max(0, 1 - g.fade / (Math.min(g.w, g.h) / 2));
   for (let i = 0; i < n; i++) {

@@ -63,9 +63,14 @@ export function inPlace(p: PlaceRect, l: { readonly x: number; readonly y: numbe
   return x >= 0 && y >= 0 && x < p.w && y < p.h && placeShape(l.shape) && (p.planes ?? [p.from.plane]).includes(l.plane);
 }
 
-/** Regions under a rectangle of tiles no wider or taller than a region (its four corners' regions). */
+/** Regions under a rectangle of tiles. */
 export function regionsUnder(from: { readonly x: number; readonly y: number }, w: number, h: number): number[] {
   const out = new Set<number>();
-  for (const x of [from.x, from.x + w - 1]) for (const y of [from.y, from.y + h - 1]) out.add(regionIdOf(x, y));
+  const ends = (a: number, n: number): number[] => {
+    const list: number[] = [];
+    for (let v = a; v < a + n - 1; v += 64) list.push(v);
+    return [...list, a + n - 1];
+  };
+  for (const x of ends(from.x, w)) for (const y of ends(from.y, h)) out.add(regionIdOf(x, y));
   return [...out];
 }
