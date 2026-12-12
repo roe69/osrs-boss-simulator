@@ -4,7 +4,7 @@
 // The boss select screen is the phase still named 'lobby' in code.
 
 import {
-  DEFAULT_CACHE_ID, carryPoint, clockSpeed, DEFAULT_FETCH_CONCURRENCY, DEFAULT_OPENRS2_BASE, REGION_SIZE, TICK_MS, TILE_UNITS, fightOptions, startOptions, trackDevicePixels,
+  Collision, DEFAULT_CACHE_ID, carryPoint, clockSpeed, DEFAULT_FETCH_CONCURRENCY, DEFAULT_OPENRS2_BASE, REGION_SIZE, regionsUnder, TICK_MS, TILE_UNITS, fightOptions, startOptions, trackDevicePixels,
   type ActorView, type CollisionMap, type GroundView, type CombatEvent, type ScreenPoint, type Encounter, type EncounterInfo, type EncounterOptions, type InputPacket, type LoadProgress, type Loadout,
   type ActorAnchor, type ActorKey, type AddonFight, type RenderOptions, type RunSummary, type Settings, type StageCarry, type StartRequest, type TickReport, type Tile, type WorldSnapshot,
 } from '../shared';
@@ -493,6 +493,34 @@ async function boot(): Promise<void> {
     }
     return stageArenas[i]!;
   };
+  // Which world tiles of slot i's arena a player can stand on (SceneAnchor.floor): a world tile (the ring's) maps to
+  // the arena's map tile through the room's turn (the inverse of the ground patch's turn in ringSnapshot), and the
+  // map's collision (walls, rocks, pools) says. Built once the arena's squares are in; every tile before that.
+  const arenaFloors = new Map<number, (x: number, y: number) => boolean>();
+  const floorOf = (i: number): ((x: number, y: number) => boolean) | undefined => {
+    const a = arenaAt(i);
+    if (!a) return undefined;
+    let f = arenaFloors.get(i);
+    if (!f) {
+      const m = lobbyModels[i]!;
+      const o = (m.spawn.orientation - a.view * 512) & 2047, ang = (o * Math.PI) / 1024, s = Math.sin(ang), c = Math.cos(ang);
+      const wx = m.spawn.tile.x + m.spawn.size / 2, wy = m.spawn.tile.y + m.spawn.size / 2;
+      const mx = a.tile.x + a.size / 2, my = a.tile.y + a.size / 2;
+      let col: CollisionMap | null = null;
+      f = (x, y) => {
+        col ??= (() => {
+          const squares = regionsUnder(a.place.from, a.place.w, a.place.h).map((r) => assets.mapSquare(r));
+          return squares.every((q) => q) ? buildCollision(squares as never, (id) => assets.loc(id)) : null;
+        })();
+        if (!col) return true;
+        const dx = x + 0.5 - wx, dy = y + 0.5 - wy;
+        const tx = Math.floor(mx + dx * c - dy * s), ty = Math.floor(my + dx * s + dy * c);
+        return (col.flags(tx, ty, a.place.from.plane) & Collision.BlockMovementFull) === 0;
+      };
+      arenaFloors.set(i, f);
+    }
+    return f;
+  };
   // The arena's share now (0..1), eased toward shown or not, so a scene's own ground taking over never cuts.
   let arenaFade = 0;
   const ARENA_FADE_MS = 150;
@@ -793,7 +821,7 @@ async function boot(): Promise<void> {
     const anchorOf = (i: number): SceneAnchor => {
       const m = lobbyModels[i]!;
       return {
-        tile: m.spawn.tile, size: m.spawn.size, orientation: m.spawn.orientation, key: `n${i}`, attackSeq: m.info.showcase?.seqs[0] ?? -1,
+        tile: m.spawn.tile, size: m.spawn.size, orientation: m.spawn.orientation, key: `n${i}`, attackSeq: m.info.showcase?.seqs[0] ?? -1, deathSeq: m.info.showcase?.despawn ?? -1, ...(!stageScene?.ground && !stageScene?.fixed && floorOf(i) ? { floor: floorOf(i)! } : {}),
         scale: sceneScaleOf(m), clear: sceneClear(m),
       };
     };
@@ -812,7 +840,7 @@ async function boot(): Promise<void> {
         scenePlay.front = front;
         scenePlay.placed = front;
         const a = anchorOf(front);
-        scenePlay.player.bind(placed ? { key: a.key, attackSeq: a.attackSeq } : a, engine.world.tick);
+        scenePlay.player.bind(placed ? { key: a.key, attackSeq: a.attackSeq, deathSeq: a.deathSeq } : a, engine.world.tick);
       }
     } else if (stageScene && turn.settled) {
       if (scenePlay?.front !== front || scenePlay.empty !== fitEmpty) {

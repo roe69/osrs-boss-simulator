@@ -196,6 +196,7 @@ The front boss is never scaled. Orientations are JAU11 (0 south, 512 west, 1024 
       path?: [[0, 0], [1, 0], [1, 1], [0, 1]], // walks the loop (neighbouring tiles; runs when scale > 1)
       beside?: '<loc or actor>' | 'boss', // stands next to that prop and faces it (below); not with path
       overhead?: 'melee' | 'missiles' | 'magic' | ..., // overhead prayer icon (below)
+      look?: { female?: boolean, skin?: 0..13, hair?: 0..29, style?: 0..9 | 0..10, beard?: -1..7 }, // a player's body (below)
       hidden?: true },
     { id: 'pet', npc: 12159, at: [2, 0] },
   ],
@@ -246,6 +247,19 @@ The front boss is never scaled. Orientations are JAU11 (0 south, 512 west, 1024 
 - A player wears each item in the slot of its `wearPos1`; the body kits its items cover are dropped, as the
   client does. It stands on 808 (or its `seq`) and walks and runs on its weapon's seqs (the sim's weapon data,
   `SceneDefs.bas`), the default human ones (819 walk, 824 run) without one.
+- `look` gives a player a body: `female` the female kits (hair style 45-55, torso 56, arms 61, hands 67, legs 70,
+  feet 79, no beard; the worn items use their female models), `skin` 0..13 and `hair` 0..29 index the game's body colour
+  palettes (0 = the colour the kits carry; the repaint covers the whole body, worn items included, as the client's
+  does: `src/render/bodyColors.ts`), `style` a hair style (male kits 0-9, female 0-10 of the list above), `beard` a male
+  beard (kits 10-17 as 0..7, -1 = clean shaven, absent = the default one). Torso, legs and feet colours are not
+  offered. Without `look` the player is the default man. A `wear` step keeps its actor's look.
+- Arena floor: when the scene stands in a boss's arena (`arena=1`, no `ground` of its own, not `fixed`) every
+  non-melee actor's tile, every `move` target and every `path` tile is moved to the nearest tile the arena's map
+  collision lets a player stand on (walls, rocks and pools are not; `standable`, `SceneAnchor.floor`, searched up to
+  6 tiles out and clear of the others), and `beside: 'boss'` melee spots skip such tiles. Items, projectiles and
+  sprites keep their own tiles.
+- `seq: 'death'` on the boss is its despawn seq (`showcase.despawn`, mostly the boss's death animation; nothing when
+  the boss has none). Like `'attack'` it is its own skeleton's, played once; the boss stands again after it.
 - `seq: 'attack'` on the boss is the front boss's first showcase seq; a boss drawn as a loc (the Olm) plays it on
   the loc. The boss cannot fade.
 - A step's seq, spotanim, face and fade belong to the actor named; projectiles fly from it (`to` the same

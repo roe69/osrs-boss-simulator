@@ -2,6 +2,7 @@
 
 import type { Assets, LocDef, ModelData, PlayerAppearance } from '../shared';
 import { itemLight, lightModel, locLight, npcLight, recolorModel, spotLight, type LitModel } from './lighting';
+import { applyBodyColors } from './bodyColors';
 import { COSINE, SINE } from './trig';
 
 /** Concatenate models (npc parts, player kits + worn items) into one; per-face arrays default where absent. */
@@ -237,7 +238,7 @@ export class ModelStore {
     });
   }
 
-  /** Player from kits + worn items (body colour recolours not applied: client tables, UNVERIFIED). */
+  /** Player from kits + worn items, the body colours (hair, torso, legs, feet, skin) applied over all of it. */
   player(a: PlayerAppearance): LitModel | null {
     return this.memo(`p${JSON.stringify(a)}`, () => {
       const ids: number[] = [];
@@ -258,7 +259,7 @@ export class ModelStore {
         if (worn) parts.push(...worn.map((m) => recolorModel(m, obj)));
         else if ((a.female ? obj.female : obj.male).models.some((m) => m >= 0)) return null;
       }
-      return parts.length ? lightModel(mergeModels(parts), npcLight(0, 0)) : null;
+      return parts.length ? lightModel(applyBodyColors(mergeModels(parts), a.colors), npcLight(0, 0)) : null;
     });
   }
 }

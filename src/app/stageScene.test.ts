@@ -4,7 +4,7 @@ import { embedCommand } from './embed';
 import { ringLayout, sceneCarry } from './ring';
 import { SAMPLE_SCENE } from './stageScene.sample';
 import {
-  CLICK_FRAMES, CLICK_LEAD, FRONT_SCENE_SHARE, SCENE_SPLAT_CYCLES, SPLAT_FONT, PLAYER_SEQS, besideTile, PLAYER_TOP, SCENE_LIMITS, sceneProps, createScenePlayer, parseScene, sceneAppearance, sceneManifest, scenePoint, sceneScale, sceneTile, spriteFrameAt, walkTiles,
+  CLICK_FRAMES, CLICK_LEAD, FRONT_SCENE_SHARE, SCENE_SPLAT_CYCLES, SPLAT_FONT, PLAYER_SEQS, besideTile, PLAYER_TOP, SCENE_LIMITS, sceneProps, createScenePlayer, parseScene, sceneAppearance, sceneManifest, standable, scenePoint, sceneScale, sceneTile, spriteFrameAt, walkTiles,
   type SceneAnchor, type SceneDefs, type StageScene,
 } from './stageScene';
 import { CROSS, HEADICONS_PRAYER, HITMARK, OVERHEAD_FRAME } from '../ui/draw/ids';
@@ -201,6 +201,27 @@ describe('stage scene placement', () => {
   });
 });
 
+describe('player look', () => {
+  const scene = (look: unknown) => ({ loop: 4, actors: [{ id: 'a', player: [1127], at: [0, 0], look }] });
+  it('accepts a body and refuses what it cannot draw', () => {
+    expect(parseScene(scene({ female: true, skin: 13, hair: 29, style: 10 }))).toHaveProperty('scene');
+    expect(parseScene(scene({ skin: 14 }))).toHaveProperty('error');
+    expect(parseScene(scene({ female: true, style: 11 }))).toHaveProperty('error');
+    expect(parseScene(scene({ style: 10 }))).toHaveProperty('error');
+    expect(parseScene(scene({ female: true, beard: 0 }))).toHaveProperty('error');
+    expect(parseScene(scene({ colour: 1 }))).toHaveProperty('error');
+  });
+  it('builds female kits, a skin and hair colour, a hair style and no beard', () => {
+    const f = sceneAppearance([], DEFS, 808, { female: true, skin: 3, hair: 7, style: 2 });
+    expect(f.female).toBe(true);
+    expect(f.kits).toEqual([47, -1, 56, 61, 67, 70, 79]);
+    expect(f.colors).toEqual([7, 0, 0, 0, 3]);
+    const m = sceneAppearance([], DEFS, 808, { style: 4, beard: -1 });
+    expect(m.kits).toEqual([4, -1, 18, 26, 33, 36, 42]);
+    expect(sceneAppearance([], DEFS, 808).colors).toEqual([0, 0, 0, 0, 0]);
+  });
+});
+
 describe('stage scene timeline', () => {
   const T0 = 50;
   const play = createScenePlayer(SAMPLE_SCENE, SOUTH, DEFS, T0);
@@ -367,6 +388,36 @@ describe('stage scene timeline', () => {
     expect(spriteFrameAt(s, 115)).toBe(7);
     expect(spriteFrameAt(s, 120)).toBe(-1);
     expect(spriteFrameAt({ ...s, once: false }, 120)).toBe(4);
+  });
+});
+
+describe('arena floor', () => {
+  const t = (x: number, y: number) => ({ x, y, plane: 0 });
+  // Everything west of x 100 is a wall.
+  const floor = (x: number) => x >= 100;
+  it('stands an actor on the nearest walkable tile, and leaves a walkable one', () => {
+    expect(standable(t(104, 100), floor)).toEqual(t(104, 100));
+    expect(standable(t(97, 100), floor).x).toBe(100);
+    expect(standable(t(97, 100), () => false)).toEqual(t(97, 100));
+  });
+  it('keeps the actors of a scene on the floor, walking and standing', () => {
+    const scene: StageScene = {
+      loop: 4,
+      actors: [{ id: 'a', player: [1163], at: [-4, 3] }, { id: 'b', player: [1163], at: [0, 3] }],
+      steps: [{ at: 1, actor: 'b', move: { to: [-6, 3] } }],
+    };
+    const f = createScenePlayer(scene, { ...SOUTH, floor: (x) => x >= 100 }, DEFS, 0);
+    for (const tick of [0, 1, 2, 3]) for (const a of f.frame(tick).actors) expect(a.tile.x).toBeGreaterThanOrEqual(100);
+  });
+});
+
+describe('boss death seq', () => {
+  const S: StageScene = { loop: 4, steps: [{ at: 1, actor: 'boss', seq: 'death' }] };
+  it('plays the boss despawn seq, or nothing without one', () => {
+    expect(parseScene(S)).toEqual({ scene: S });
+    const seqOf = (a: SceneAnchor) => createScenePlayer(S, a, DEFS, 0).frame(1).boss.actionSeq?.seqId;
+    expect(seqOf({ ...SOUTH, deathSeq: 777 })).toBe(777);
+    expect(seqOf(SOUTH)).toBeUndefined();
   });
 });
 
