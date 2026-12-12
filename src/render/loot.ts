@@ -14,8 +14,8 @@ export const LOOT = {
   /** A beam's rise from nothing to full height, cycles. */
   rise: 36,
   /** Beam height and half width in units, per world tile of scene scale. */
-  beamHeight: 800,
-  beamHalf: 24,
+  beamHeight: 700,
+  beamHalf: 28,
   /** Brightness at the base (alpha of the beam's vertices). */
   beamGain: 0.9,
 } as const;

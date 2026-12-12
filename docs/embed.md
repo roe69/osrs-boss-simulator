@@ -295,9 +295,9 @@ column, as a drop shown on the ground (own look; motion maths in `src/render/loo
 - `appear` (tick of the loop): hidden until then (on top of `hidden` / `show` / `hide`), then it scales in over
   `LOOT.pop` (12) cycles; every loop starts hidden again. Several items with rising `appear` come one by one.
 - `beam: [r, g, b]` (0..255): a soft vertical light column on the item's tile (it follows an orbiting item): a thin
-  bright core in a soft glow, fading up and in off the floor, pulsing gently, added on (fx shader mode 6, `emitBeams`
+  bright core in a soft glow, fading up and in off the floor, pulsing gently, drawn premultiplied over the frame so it keeps its colour on a pale floor (fx shader mode 6, `emitBeams`
   in `src/render/fx.ts`, no per-frame allocation). It rises over 36 cycles from the item's appearance (+ 6 cycles), or
-  from its landing for a `drop`; 800 units tall and 24 units half-wide per world tile of scene scale. A scene holds up
+  from its landing for a `drop`; 700 units tall and 28 units half-wide per world tile of scene scale. A scene holds up
   to 32 beams drawn at once.
 - `orbit`: moves the item in a circle at its `height` (`at` then only places it in the camera fit). `around` is an
   actor id, `'boss'` (the front boss's footprint centre) or a scene tile; `radius` in scene tiles (0.25..12, scaled by

@@ -1061,6 +1061,8 @@ const createSimRenderer = (canvas: HTMLCanvasElement, assets: Assets, initial: R
       gl.drawArrays(gl.TRIANGLES, shaftVerts, glintVerts);
     }
     if (beamVerts > 0) {
+      // Premultiplied: light added, the floor behind dimmed a little, so the colour survives a pale floor.
+      gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
       gl.uniform1i(fxMode, 6);
       gl.drawArrays(gl.TRIANGLES, shaftVerts + glintVerts, beamVerts);
     }
