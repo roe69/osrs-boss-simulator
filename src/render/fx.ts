@@ -7,6 +7,8 @@
 // few big quads built on the CPU in local units (x east, y down, z north) as FX_FLOATS floats per vertex, plus the
 // shaft and glint quads rebuilt each frame; the look is all in the shader.
 
+import { LOOT } from './loot';
+
 /** One boss on the stage (local units; tint rgb 0..1). */
 export interface LobbyStand {
   /** Ground centre: the boss's vertical axis (footprint centre). */
@@ -227,5 +229,24 @@ export function emitSparkles(w: FxWriter, s: LobbyStand, field: Float32Array, co
     const o = i * SPARKLE_FLOATS, b = field[o + 4]! * weight * SPARKLE.strength;
     if (b <= 0.002) continue;
     for (const [cx, cy] of CORNERS) w.push(s.x + field[o]!, -field[o + 2]!, s.z + field[o + 1]!, cx, cy, field[o + 3]!, rgb[0], rgb[1], rgb[2], b);
+  }
+}
+
+/** Floats per loot beam in the renderer's list: x, ground y, z, r, g, b (0..1), rise 0..1, scene scale, seed. */
+export const BEAM_FLOATS = 9;
+
+/**
+ * `count` loot beams from a list of BEAM_FLOATS each, one quad facing the eye (`rx`, `rz`: the camera's right on the
+ * ground) from the ground up to LOOT.beamHeight times the scene scale times its rise. Normal = (across -1..1, up 0..1,
+ * seed); colour rgb and brightness in alpha (the fx shader's mode 6 shapes it).
+ */
+export function emitBeams(w: FxWriter, list: Float32Array, count: number, rx: number, rz: number): void {
+  for (let i = 0; i < count; i++) {
+    const o = i * BEAM_FLOATS, k = list[o + 7]!, rise = list[o + 6]!;
+    const hw = LOOT.beamHalf * k, h = LOOT.beamHeight * k * rise;
+    for (const [cx, cy] of CORNERS) {
+      const up = (cy + 1) / 2;
+      w.push(list[o]! + rx * hw * cx, list[o + 1]! - h * up, list[o + 2]! + rz * hw * cx, cx, up, list[o + 8]!, list[o + 3]!, list[o + 4]!, list[o + 5]!, LOOT.beamGain * Math.min(1, rise * 2));
+    }
   }
 }

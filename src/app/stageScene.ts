@@ -8,6 +8,7 @@ import {
   type ActorKey, type ActorSpotAnim, type ActorView, type AssetManifest, type GroundView, type HitsplatKind, type LocView, type MapAnimView,
   type ObjDef, type ObjView, type OverheadIcon, type PlayerAppearance, type ProjectileView, type SeqPlay, type Tile, type TransparencyFade,
 } from '../shared';
+import { landedAt } from '../render/loot';
 import { CROSS, FONT, HEADICONS_PRAYER, HITMARK, OVERHEAD_FRAME } from '../ui/draw/ids';
 
 /** A tile offset from the scene origin: x tiles to the viewer's right, y tiles toward the viewer. */
@@ -59,6 +60,16 @@ export interface SceneItem {
   readonly scale?: number;
   /** Lies flat as an item on the ground (no inventory icon tilt); default false. */
   readonly flat?: boolean;
+  /** Tick of the loop it appears on (scaling in), as a show step; default: with the scene. */
+  readonly appear?: number;
+  /** A soft light column on the item, colour 0..255 (the loot beam); rises as it appears or lands. */
+  readonly beam?: readonly [number, number, number];
+  /** Circles `around` (an actor id, 'boss' or a scene tile) at its `height`; `at` is then unused for position. */
+  readonly orbit?: { readonly around: string | SceneAt; readonly radius: number; readonly periodTicks: number; readonly phase?: number };
+  /** Bobs up and down; true = the defaults (amp 10 units, a bob every 5 ticks). */
+  readonly hover?: true | { readonly amp?: number; readonly periodTicks?: number };
+  /** Thrown out of an actor ('boss' or an id) on `tick` of the loop onto its tile `at`; lands, then the beam rises. */
+  readonly drop?: { readonly from: string; readonly tick: number };
   readonly hidden?: boolean;
 }
 
@@ -206,6 +217,8 @@ export const SCENE_LIMITS = {
   decor: 24, ground: 48,
 } as const;
 
+/** A dropped item's resting height (units per scene scale) when it sets none; its beam starts this many cycles after it appears. */
+const DROP_REST = 24, BEAM_LAG = 6;
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const isId = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 0 && (v as number) < SCENE_LIMITS.id;
 const isAt = (v: unknown): v is SceneAt =>
@@ -290,6 +303,39 @@ export function parseScene(data: unknown): { scene: StageScene } | { error: stri
     }
     if (it.scale !== undefined && (it.scale as number) <= 0) return err(`${w}: scale is above 0`);
     if (it.flat !== undefined && typeof it.flat !== 'boolean') return err(`${w}: flat is a boolean`);
+    if (it.appear !== undefined && !(Number.isInteger(it.appear) && (it.appear as number) >= 0 && (it.appear as number) < L)) return err(`${w}: appear is a tick 0..loop-1`);
+    if (it.beam !== undefined && !(Array.isArray(it.beam) && it.beam.length === 3 && it.beam.every((c) => Number.isInteger(c) && c >= 0 && c <= 255))) return err(`${w}: beam is [r, g, b] 0..255`);
+    // The new sub-objects refuse a key they do not know (a misspelt option would otherwise do nothing).
+    const only = (o: unknown, keys: string[], what: string): string | null => {
+      if (!isObj(o)) return `${w}: ${what} is an object`;
+      const bad = Object.keys(o).find((k) => !keys.includes(k));
+      return bad ? `${w}: ${what} has no ${bad}` : null;
+    };
+    const num = (v: unknown, lo: number, hi: number): boolean => typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi;
+    if (it.orbit !== undefined) {
+      const o = it.orbit as Record<string, unknown>;
+      const e2 = only(o, ['around', 'radius', 'periodTicks', 'phase'], 'orbit');
+      if (e2) return err(e2);
+      if (!(isAt(o.around) || (typeof o.around === 'string' && (o.around === 'boss' || ids.get(o.around) === 'actor')))) return err(`${w}: orbit.around is an actor id, boss or [x, y]`);
+      if (!num(o.radius, 0.25, SCENE_LIMITS.reach)) return err(`${w}: orbit.radius is 0.25..${SCENE_LIMITS.reach} tiles`);
+      if (!(Number.isInteger(o.periodTicks) && Math.abs(o.periodTicks as number) >= 2 && Math.abs(o.periodTicks as number) <= SCENE_LIMITS.loop)) return err(`${w}: orbit.periodTicks is a whole number, 2..${SCENE_LIMITS.loop} (negative turns the other way)`);
+      if (o.phase !== undefined && !num(o.phase, 0, 1)) return err(`${w}: orbit.phase is 0..1 turns`);
+    }
+    if (it.hover !== undefined && it.hover !== true) {
+      const h = it.hover as Record<string, unknown>;
+      const e2 = only(h, ['amp', 'periodTicks'], 'hover');
+      if (e2) return err(e2);
+      if (h.amp !== undefined && !num(h.amp, 0, 256)) return err(`${w}: hover.amp is 0..256 units`);
+      if (h.periodTicks !== undefined && !(Number.isInteger(h.periodTicks) && (h.periodTicks as number) >= 2 && (h.periodTicks as number) <= SCENE_LIMITS.loop)) return err(`${w}: hover.periodTicks is 2..${SCENE_LIMITS.loop}`);
+    }
+    if (it.drop !== undefined) {
+      const d = it.drop as Record<string, unknown>;
+      const e2 = only(d, ['from', 'tick'], 'drop');
+      if (e2) return err(e2);
+      if (!(typeof d.from === 'string' && (d.from === 'boss' || ids.get(d.from) === 'actor'))) return err(`${w}: drop.from is an actor id or boss`);
+      if (!(Number.isInteger(d.tick) && (d.tick as number) >= 0 && (d.tick as number) < L)) return err(`${w}: drop.tick is a tick 0..loop-1`);
+      if (it.orbit !== undefined || it.appear !== undefined) return err(`${w}: a drop is neither an orbit nor an appear (its tick is when it appears)`);
+    }
   }
   for (const [i, l] of (locs as unknown[]).entries()) {
     const w = `locs[${i}]`;
@@ -507,7 +553,19 @@ export function sceneProps(
     for (const p of a.path?.length ? a.path : [a.at]) at(p, n * 64 * k, Math.max(PLAYER_TOP, n * T) * k);
   }
   for (const st of s.steps ?? []) if (st.move) at(st.move.to, 64 * k, PLAYER_TOP * k);
-  for (const it of s.items ?? []) at(it.at, 32 * k * ((it.scale ?? 128) / 128), ((it.height ?? 96) + 64) * k);
+  for (const it of s.items ?? []) {
+    const top = ((it.height ?? 96) + 64) * k, r = 32 * k * ((it.scale ?? 128) / 128);
+    const o = it.orbit;
+    if (!o) {
+      at(it.at, r, top);
+      continue;
+    }
+    // An orbit fills its circle round the actor, scene tile or (around the boss) the slot's middle.
+    const ar = o.around;
+    const c: SceneAt | null = typeof ar !== 'string' ? ar : ar === 'boss' ? null : (s.actors ?? []).find((a) => a.id === ar)?.at ?? it.at;
+    if (c) at(c, o.radius * k * T + r, top);
+    else out.push({ x: 0, z: 0, radius: o.radius * k * T + r, top });
+  }
   for (const l of s.locs ?? []) {
     const e = locExtent(l.loc);
     at(l.at, Math.max(64, e?.radius ?? 0) * k, Math.max(PLAYER_TOP, e?.top ?? 0) * k);
@@ -985,6 +1043,13 @@ export function createScenePlayer(scene: StageScene, anchor: SceneAnchor, defs: 
   };
 
   let last: SceneFrame | null = null;
+  const dropFrom = new Map<string, readonly [number, number, number]>();
+  // An orbit's centre when its actor is hidden this tick: where it stands on its own tile.
+  const tileCentre = (id: string): [number, number, number] | undefined => {
+    const t = tiles.get(id), a = actors.find((x) => x.id === id);
+    const sz = a?.npc !== undefined ? defs.npc(a.npc)?.size ?? 1 : 1;
+    return t ? [t.x + sz / 2, t.y + sz / 2, 0] : undefined;
+  };
   return {
     bind(boss, tick) {
       keyOf.set('boss', boss.key);
@@ -1023,6 +1088,12 @@ export function createScenePlayer(scene: StageScene, anchor: SceneAnchor, defs: 
           shownAt.set(id, abs(s.at, n));
         }
         for (const id of s.hide ?? []) visible.set(id, false);
+      }
+      // An item's `appear` / `drop` tick is a gate on top of its show / hide state, and a pop-in from then on.
+      const gate = (it: SceneItem): number | undefined => it.drop?.tick ?? it.appear;
+      for (const it of scene.items ?? []) {
+        const g = gate(it);
+        if (g !== undefined && k < g) visible.set(it.id, false);
       }
       // Per actor: the last seq / face / fade at or before now (this loop, else the loop before), spots of the last loop.
       const act = new Map<string, {
@@ -1100,6 +1171,8 @@ export function createScenePlayer(scene: StageScene, anchor: SceneAnchor, defs: 
       const faceAngle = (f: string | number | undefined, t: Tile, size: number): number =>
         (typeof f === 'number' ? f : fixed && f === 'boss' ? towardBoss(t, size) : anchor.orientation);
       const views: ActorView[] = [];
+      // Each actor's centre (world tiles) and a launch height, for orbits and drops.
+      const centres = new Map<string, readonly [number, number, number]>([['boss', [cx, cy, anchor.size * 100 * 0.6]]]);
       for (const a of actors) {
         if (!visible.get(a.id)) continue;
         const st = act.get(a.id)!;
@@ -1141,6 +1214,8 @@ export function createScenePlayer(scene: StageScene, anchor: SceneAnchor, defs: 
           }
         }
         const def = a.npc !== undefined ? defs.npc(a.npc) : undefined;
+        const asz = def?.size ?? 1;
+        centres.set(a.id, [tile.x + asz / 2, tile.y + asz / 2, Math.max(PLAYER_TOP, asz * 100) * K * 0.6]);
         views.push({
           key, kind: a.player ? 'player' : 'npc', ...(a.npc !== undefined ? { npcId: a.npc } : {}), ...(a.player ? { appearance: st.look ?? looks.get(a.id)! } : {}),
           name: def?.name ?? '', combatLevel: 0, size: def?.size ?? 1, prevTile: prev, tile, moveMode: mode,
@@ -1155,9 +1230,47 @@ export function createScenePlayer(scene: StageScene, anchor: SceneAnchor, defs: 
         ...decorViews,
         ...(scene.locs ?? []).filter((l) => visible.get(l.id)).map((l) => ({ id: l.loc, tile: locTiles.get(l.id)!, shape: 10, rotation: rot(l.rotation), seq: null, scale: S })),
       ];
-      const objs: ObjView[] = (scene.items ?? []).filter((it) => visible.get(it.id)).map((it) => ({
-        item: it.item, tile: tileOf(it.at), height: (it.height ?? 96) * K, spin: (it.spin ?? 32) / C, scale: (it.scale ?? 128) * K, ...(it.flat ? { flat: true } : {}),
-      }));
+      const objs: ObjView[] = [];
+      for (const [i, it] of (scene.items ?? []).entries()) {
+        if (!visible.get(it.id)) continue;
+        const g = gate(it);
+        const since = g !== undefined ? Math.max(abs(g, n), shownAt.get(it.id) ?? -Infinity) * C : undefined;
+        const o: { -readonly [P in keyof ObjView]: ObjView[P] } = {
+          item: it.item, tile: tileOf(it.at), height: (it.height ?? (it.drop ? DROP_REST : 96)) * K, spin: (it.spin ?? 32) / C, scale: (it.scale ?? 128) * K,
+        };
+        if (it.flat) o.flat = true;
+        let beamFrom = since === undefined ? 0 : since + BEAM_LAG;
+        if (it.drop && since !== undefined) {
+          // The throw leaves where the actor stands the first time this loop's frame is built (an actor that walks does not drag it).
+          const key = `${it.id}:${n}`;
+          let from = dropFrom.get(key);
+          if (!from) {
+            const c = centres.get(it.drop.from) ?? centres.get('boss')!;
+            dropFrom.set(key, (from = c));
+            if (dropFrom.size > 64) dropFrom.delete(dropFrom.keys().next().value!);
+          }
+          o.drop = { x: from[0], y: from[1], height: from[2], start: since };
+          beamFrom = landedAt(o.drop);
+        } else if (since !== undefined) o.since = since;
+        if (it.orbit) {
+          const ar = it.orbit.around;
+          let c: readonly [number, number, number] | undefined;
+          if (Array.isArray(ar)) {
+            const p = scenePoint(anchor, ar as SceneAt, K);
+            c = [p.x, p.y, 0];
+          } else c = centres.get(ar as string) ?? (ar === 'boss' ? undefined : tileCentre(ar as string));
+          if (c) {
+            const turns = it.orbit.periodTicks * C;
+            o.orbit = { x: c[0], y: c[1], radius: it.orbit.radius * K, period: turns, phase: it.orbit.phase ?? i / Math.max(1, (scene.items ?? []).length) };
+          }
+        }
+        if (it.hover) {
+          const h = it.hover === true ? {} : it.hover;
+          o.bob = { amp: (h.amp ?? 10) * K, period: (h.periodTicks ?? 5) * C, phase: i * 0.37 };
+        }
+        if (it.beam) o.beam = { rgb: it.beam as readonly [number, number, number], k: K, from: beamFrom };
+        objs.push(o);
+      }
       const sprites: SceneSpriteView[] = (scene.sprites ?? []).filter((p) => visible.get(p.id)).map((p) => ({
         sprite: p.sprite, frames: p.frames ?? [0], frameMs: p.frameMs ?? 100, once: !!p.once, startCycle: (shownAt.get(p.id) ?? abs(0, n)) * C,
         tile: p.at ? tileOf(p.at) : null, on: p.on ? keyOf.get(p.on)! : null, scale: K,

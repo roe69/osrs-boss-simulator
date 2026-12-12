@@ -224,6 +224,18 @@ export interface ObjView {
   readonly scale: number;
   /** Lies flat as the game draws an item on the ground; absent = tilted as its inventory icon (xan2d). */
   readonly flat?: boolean;
+  /** Client cycle it appeared: it scales in from there (render/loot.ts LOOT.pop). */
+  readonly since?: number;
+  /** Circles a point instead of standing on `tile`: centre and radius in world tiles, period in cycles (signed), start in turns. */
+  readonly orbit?: { readonly x: number; readonly y: number; readonly radius: number; readonly period: number; readonly phase: number };
+  /** Bobs up and down: units, cycles per bob, start in turns. */
+  readonly bob?: { readonly amp: number; readonly period: number; readonly phase: number };
+  /** Thrown from a point (world tiles, height units) at a client cycle onto `tile`; absent before it. */
+  readonly drop?: { readonly x: number; readonly y: number; readonly height: number; readonly start: number };
+  /** A light column on the item: colour 0..255, the scene's scale in world tiles, client cycle its rise starts. */
+  readonly beam?: { readonly rgb: readonly [number, number, number]; readonly k: number; readonly from: number };
+  /** 0..1 size of the scene about its feet while it spawns / despawns (scales the beam); absent = 1. */
+  readonly grow?: number;
 }
 
 /**

@@ -13,8 +13,9 @@ import { DynamicEmitter, type Placement } from './dynamic';
 import { PickBuffer } from './pick';
 import {
   FX_FLOATS, FxWriter, REFLECTION, SPARKLE, SPARKLE_FLOATS, SPOTLIGHT, STAGE_CLIP_Y, STAGE_FOG, emitBackdrop, emitFloor, emitFogSheets, emitShaft,
-  emitSparkles, sparkleField, spotColor, stageFogColor, type LobbyStage,
+  BEAM_FLOATS, emitBeams, emitSparkles, sparkleField, spotColor, stageFogColor, type LobbyStage,
 } from './fx';
+import { LOOT, bobAt, dropAt, orbitAt, smooth } from './loot';
 import { cos14, sin14 } from './trig';
 import { ICON_BRIGHTNESS, ICON_H, ICON_W, iconRgba, rasterIcon, stackDef } from './icon';
 import type { LitModel } from './lighting';
@@ -318,7 +319,12 @@ const createSimRenderer = (canvas: HTMLCanvasElement, assets: Assets, initial: R
   const spotRgb: [number, number, number] = [0, 0, 0];
   /** The lit stands this frame: x, z, radius, weight each (uSpotA / uSpotB), and the dyn fx ranges. */
   const spot = new Float32Array(8);
-  let shaftVerts = 0, glintVerts = 0;
+  let shaftVerts = 0, glintVerts = 0, beamVerts = 0;
+  /** This frame's loot beams (fx.ts BEAM_FLOATS each, MAX_BEAMS) and the scratch point of an item's motion. */
+  const MAX_BEAMS = 32;
+  const beams = new Float32Array(MAX_BEAMS * BEAM_FLOATS);
+  let beamCount = 0;
+  const lootPt: number[] = [0, 0, 0];
   let lobby: { readonly stage: LobbyStage; readonly ranges: FxRanges } | null = null;
   /** Backdrop uniforms as drawn (eased toward `backWant`; backdropTarget layout) and the last frame's time. */
   const backNow = new Float32Array(7), backWant = new Float32Array(7);
@@ -672,15 +678,42 @@ const createSimRenderer = (canvas: HTMLCanvasElement, assets: Assets, initial: R
       }
 
       // Floating item models (stage embed scenes): pitched as their icon (xan2d), turning about the vertical.
+      beamCount = 0;
       for (const o of snap.objs ?? []) {
         const def = assets.obj(o.item);
         const m = def && models.obj(o.item);
         if (!def || !m) continue;
         const bx = scene ? scene.grid.baseX : snap.baseX, by = scene ? scene.grid.baseY : snap.baseY;
-        const [x, z] = carried(o, (o.tile.x - bx) * TILE_UNITS + 64, (o.tile.y - by) * TILE_UNITS + 64);
+        // Loot motion (render/loot.ts): a thrown item, a circle, a bob; world tiles in, local units out.
+        let wx = o.tile.x + 0.5, wy = o.tile.y + 0.5, up = o.height, sc = o.scale;
+        if (o.since !== undefined) sc *= smooth((frame.cycle - o.since) / LOOT.pop);
+        if (o.drop) {
+          if (!dropAt(o.drop, wx, wy, o.height, LOOT.arc * (o.beam?.k ?? o.scale / 128), frame.cycle, lootPt)) continue;
+          wx = lootPt[0]!;
+          wy = lootPt[1]!;
+          up = lootPt[2]!;
+        }
+        if (o.orbit) {
+          orbitAt(o.orbit, frame.cycle, lootPt);
+          wx = lootPt[0]!;
+          wy = lootPt[1]!;
+        }
+        if (o.bob) up += bobAt(o.bob, frame.cycle);
+        const [x, z] = carried(o, (wx - bx) * TILE_UNITS, (wy - by) * TILE_UNITS);
+        const gy = groundAt(x, z, o.tile.plane);
+        if (o.beam && beamCount < MAX_BEAMS) {
+          const rise = smooth((frame.cycle - o.beam.from) / LOOT.rise) * (o.grow ?? 1);
+          if (rise > 0.002) {
+            const b = beamCount++ * BEAM_FLOATS;
+            beams[b] = x; beams[b + 1] = gy; beams[b + 2] = z;
+            beams[b + 3] = o.beam.rgb[0] / 255; beams[b + 4] = o.beam.rgb[1] / 255; beams[b + 5] = o.beam.rgb[2] / 255;
+            beams[b + 6] = rise; beams[b + 7] = o.beam.k; beams[b + 8] = ((o.orbit?.phase ?? 0) * 17 + o.tile.x * 7 + o.tile.y * 13) % 17;
+          }
+        }
+        if (sc < 1) continue;
         const at: Placement = {
-          x, y: groundAt(x, z, o.tile.plane) - o.height, z, orientation: (o.spin * frame.cycle) % 2048, pitch: o.flat ? 0 : def.xan2d & 2047,
-          scaleXZ: o.scale, scaleY: o.scale, tint: null, textureColor, textureLayer,
+          x, y: gy - up, z, orientation: (o.spin * frame.cycle) % 2048, pitch: o.flat ? 0 : def.xan2d & 2047,
+          scaleXZ: sc, scaleY: sc, tint: null, textureColor, textureLayer,
         };
         emitter.emit(m, posed(m, null, -1, frame.cycle, false), at, view, opaque, alpha, null, -1);
       }
@@ -976,7 +1009,7 @@ const createSimRenderer = (canvas: HTMLCanvasElement, assets: Assets, initial: R
    */
   function buildSpots(): void {
     spot.fill(0);
-    shaftVerts = glintVerts = 0;
+    shaftVerts = glintVerts = beamVerts = 0;
     if (!lobby) return;
     const stands = lobby.stage.stands, sp = renderer.stageSpots;
     fxDyn.reset();
@@ -1002,6 +1035,9 @@ const createSimRenderer = (canvas: HTMLCanvasElement, assets: Assets, initial: R
       if (pass === 0) shaftVerts = fxDyn.count;
     }
     glintVerts = fxDyn.count - shaftVerts;
+    // Loot beams last (their own mode), facing the eye like the shafts.
+    emitBeams(fxDyn, beams, beamCount, rx, rz);
+    beamVerts = fxDyn.count - shaftVerts - glintVerts;
     if (fxDyn.count > 0) {
       gl.bindBuffer(gl.ARRAY_BUFFER, fxDynBuf);
       gl.bufferData(gl.ARRAY_BUFFER, fxDyn.floats(), gl.STREAM_DRAW);
@@ -1013,7 +1049,7 @@ const createSimRenderer = (canvas: HTMLCanvasElement, assets: Assets, initial: R
    * no depth writes. Leaves blending off.
    */
   function drawSpotFx(vp: Float32Array): void {
-    if (shaftVerts + glintVerts === 0) return;
+    if (shaftVerts + glintVerts + beamVerts === 0) return;
     useFx(vp, 4);
     gl.enable(gl.BLEND);
     gl.blendFuncSeparate(gl.ONE, gl.ONE, gl.ZERO, gl.ONE);
@@ -1023,6 +1059,10 @@ const createSimRenderer = (canvas: HTMLCanvasElement, assets: Assets, initial: R
       gl.uniform1i(fxMode, 5);
       gl.uniform2f(fxPx, 2 / Math.max(1, view.width), 2 / Math.max(1, view.height));
       gl.drawArrays(gl.TRIANGLES, shaftVerts, glintVerts);
+    }
+    if (beamVerts > 0) {
+      gl.uniform1i(fxMode, 6);
+      gl.drawArrays(gl.TRIANGLES, shaftVerts + glintVerts, beamVerts);
     }
     gl.disable(gl.BLEND);
     gl.enable(gl.CULL_FACE);

@@ -199,7 +199,10 @@ The front boss is never scaled. Orientations are JAU11 (0 south, 512 west, 1024 
       hidden?: true },
     { id: 'pet', npc: 12159, at: [2, 0] },
   ],
-  items?: [{ id, item, at, height?: 96, spin?: 32 /* JAU11 a tick */, scale?: 128, flat?: false, hidden? }],  // up to 16
+  items?: [{ id, item, at, height?: 96, spin?: 32 /* JAU11 a tick */, scale?: 128, flat?: false, hidden?,   // up to 16
+    appear?: 0..loop-1, beam?: [r, g, b], hover?: true | { amp?: 10, periodTicks?: 5 },                      // Loot, below
+    orbit?: { around: '<actor>' | 'boss' | [x, y], radius, periodTicks, phase?: 0 },
+    drop?: { from: '<actor>' | 'boss', tick } }],
   locs?: [{ id, loc, at, rotation?: 0..3, hidden? }],                                          // up to 8
   sprites?: [{ id, sprite, frames?: [0], frameMs?: 100, once?: false, at | on: '<actor>', hidden? }], // up to 48
   steps?: [                 // up to 240
@@ -283,6 +286,30 @@ The front boss is never scaled. Orientations are JAU11 (0 south, 512 west, 1024 
   scene's models as the game's 1x sprites are to its own: their pixels times the scene's scale times the stage's
   px per unit at the scene over `SPRITE_PX_PER_UNIT` (0.5, a player about 100 px tall at the default zoom; own
   value), in half steps, never under 1x. A head icon or click cross so keeps its size next to the player at any zoom.
+
+### Loot
+Floating items can appear one after another, circle a point, bob, be thrown out of an actor and carry a light
+column, as a drop shown on the ground (own look; motion maths in `src/render/loot.ts`, tests `loot.test.ts`,
+`stageSceneLoot.test.ts`).
+
+- `appear` (tick of the loop): hidden until then (on top of `hidden` / `show` / `hide`), then it scales in over
+  `LOOT.pop` (12) cycles; every loop starts hidden again. Several items with rising `appear` come one by one.
+- `beam: [r, g, b]` (0..255): a soft vertical light column on the item's tile (it follows an orbiting item): a thin
+  bright core in a soft glow, fading up and in off the floor, pulsing gently, added on (fx shader mode 6, `emitBeams`
+  in `src/render/fx.ts`, no per-frame allocation). It rises over 36 cycles from the item's appearance (+ 6 cycles), or
+  from its landing for a `drop`; 800 units tall and 24 units half-wide per world tile of scene scale. A scene holds up
+  to 32 beams drawn at once.
+- `orbit`: moves the item in a circle at its `height` (`at` then only places it in the camera fit). `around` is an
+  actor id, `'boss'` (the front boss's footprint centre) or a scene tile; `radius` in scene tiles (0.25..12, scaled by
+  the scene scale), `periodTicks` a whole turn (2..300, negative = the other way), `phase` (0..1 turns, default the
+  item's index over the item count, so a ring of items spreads evenly). The item keeps turning at its `spin`.
+- `hover`: bobs up and down `amp` units (0..256) every `periodTicks` (2..300), each item a different phase; `true` =
+  10 units every 5 ticks. Works with or without an orbit.
+- `drop: { from, tick }`: from `tick` of the loop the item arcs out of the actor (from the point it stood at when
+  that loop's first frame was built, at about 0.6 of its height) onto its tile `at` in 34 cycles, bounces once and
+  lands at `height` (default 24 units, not 96); then the beam rises. `drop` is not combined with `orbit` or `appear`
+  (its `tick` is when it appears).
+- The new sub-objects refuse a key they do not know; `items` itself ignores unknown keys, as before.
 
 ### Scenery
 A scene can stand on real ground instead of the bare stage, with a few locs round it. Neither counts in the

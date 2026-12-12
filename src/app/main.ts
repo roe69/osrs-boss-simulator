@@ -548,7 +548,7 @@ async function boot(): Promise<void> {
       ...sf,
       actors: sf.actors.map((a) => ({ ...a, scale: (a.scale ?? 128) * k, tint: tint ?? a.tint })),
       locs: sf.locs.map((l) => ({ ...l, scale: (l.scale ?? 128) * k, tint: tint ?? l.tint })),
-      objs: sf.objs.map((o) => ({ ...o, scale: o.scale * k })),
+      objs: sf.objs.map((o) => ({ ...o, scale: o.scale * k, ...(o.beam ? { grow: k } : {}) })),
       projectiles: sf.projectiles.map((p) => ({ ...p, scale: (p.scale ?? 128) * k })),
       mapAnims: sf.mapAnims.map((m) => ({ ...m, scale: (m.scale ?? 128) * k })),
       ground: sf.ground ? { ...sf.ground, scale: sf.ground.scale * k } : null,
