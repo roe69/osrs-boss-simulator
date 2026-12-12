@@ -148,7 +148,7 @@ describe('boss select stage fx', () => {
   it('builds a loot glow as a halo and a floor pool, never taller than about an item, fading with height', () => {
     const w = new FxWriter(16), list = new Float32Array(BEAM_FLOATS);
     list.set([100, 50, 200, 1, 0.5, 0, 1, 1, 3, 0]);
-    emitBeams(w, list, 1, 1, 0, 100, 900);
+    emitBeams(w, list, 1, 1, 0, 100, 50, 900);
     expect(w.count).toBe(12);
     const d = w.floats();
     const top = (v: number) => at(d, v, 1);
@@ -160,7 +160,7 @@ describe('boss select stage fx', () => {
     const low = at(d, 6, 9);
     list[BEAM_FLOATS - 1] = 300;
     w.reset();
-    emitBeams(w, list, 1, 1, 0, 100, 900);
+    emitBeams(w, list, 1, 1, 0, 100, 50, 900);
     expect(at(w.floats(), 6, 9)).toBeLessThan(low);
     expect(at(w.floats(), 0, 9)).toBeCloseTo(LOOT.haloGain, 6);
   });

@@ -237,20 +237,21 @@ export const BEAM_FLOATS = 10;
 
 /**
  * `count` rarity glows from a list of BEAM_FLOATS each: a soft halo quad facing the eye (`rx`, `rz`: the camera's right
- * on the ground) just behind the item as seen from the eye (`ex`, `ez`; a quad through the spinning item cut its depth
+ * on the ground) just behind the item as seen from the eye (`ex`, `ey`, `ez`; a quad through the spinning item cut its depth
  * and the glow flickered), and a soft light pool flat on the floor under it, LOOT.poolLift above it (the map's relief
  * and tile steps cut a pool lying at the floor's own height) that fades as the item rises.
  * Normal = (across -1..1, along -1..1, seed); colour rgb and brightness in alpha (the fx shader's mode 6 shapes both).
  */
-export function emitBeams(w: FxWriter, list: Float32Array, count: number, rx: number, rz: number, ex: number, ez: number): void {
+export function emitBeams(w: FxWriter, list: Float32Array, count: number, rx: number, rz: number, ex: number, ey: number, ez: number): void {
   for (let i = 0; i < count; i++) {
     const o = i * BEAM_FLOATS, k = list[o + 7]!, swell = list[o + 6]!, up = list[o + 9]!;
     const x = list[o]!, gy = list[o + 1]!, z = list[o + 2]!, seed = list[o + 8]!, r = list[o + 3]!, g = list[o + 4]!, b = list[o + 5]!;
     const hr = LOOT.haloRadius * k * swell, pr = LOOT.poolRadius * k * swell;
-    const al = Math.hypot(x - ex, z - ez) || 1, back = (LOOT.haloBack * k) / al;
-    const ax = (x - ex) * back, az = (z - ez) * back;
+    // Along the eye's ray through the item's centre, so the halo still lands on the item on screen.
+    const my = gy - up, al = Math.hypot(x - ex, my - ey, z - ez) || 1, back = (LOOT.haloBack * k) / al;
+    const ax = (x - ex) * back, ay = (my - ey) * back, az = (z - ez) * back;
     const ha =LOOT.haloGain * Math.min(1, swell * 2), pa = LOOT.poolGain * Math.min(1, swell * 2) / (1 + up / (LOOT.poolReach * k));
-    for (const [cx, cy] of CORNERS) w.push(x + ax + rx * hr * cx, gy - up - hr * cy, z + az + rz * hr * cx, cx, cy, seed, r, g, b, ha);
+    for (const [cx, cy] of CORNERS) w.push(x + ax + rx * hr * cx, my + ay - hr * cy, z + az + rz * hr * cx, cx, cy, seed, r, g, b, ha);
     for (const [cx, cy] of CORNERS) w.push(x + pr * cx, gy - LOOT.poolLift, z + pr * cy, cx, cy, seed, r, g, b, pa);
   }
 }
