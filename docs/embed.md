@@ -316,7 +316,7 @@ Floating items can appear one after another, circle a point, bob, be thrown out 
 - Look: items are lit with `lootLight` (the icon light with the def's ambient and contrast, lifted and flatter, since
   the light is baked in model space and the item turns), are left out of the stage fog (vertex flag 2 in `aTex.w`,
   `Placement.unfogged`), and an item with a beam takes a slight pull toward the beam's hue and a lightness lift
-  (`beamTint`, `LOOT.tintAmount`). The glow dims what is behind it by at most 0.25.
+  (`beamTint`, `LOOT.tintAmount`). The glow dims what is behind it by at most 0.35.
 - `orbit`: moves the item in a circle at its `height` (`at` then only places it in the camera fit). `around` is an
   actor id, `'boss'` (the front boss's footprint centre) or a scene tile; `radius` in scene tiles (0.25..12, scaled by
   the scene scale), `periodTicks` a whole turn (2..300, negative = the other way), `phase` (0..1 turns, default the

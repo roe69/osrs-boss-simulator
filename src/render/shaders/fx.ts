@@ -139,14 +139,14 @@ void main() {
   } else if (uMode == 6) {
     // A loot glow (halo round an item, or the pool of light on the floor under it): a soft round blob, a little
     // brighter at the middle, gently pulsing, nothing past the quad's inscribed circle. Drawn premultiplied over the
-    // frame (blend ONE, 1 - a) so it adds light but keeps its colour on a pale floor, dimming what is behind it by at most 0.25.
+    // frame (blend ONE, 1 - a) so it adds light but keeps its colour on a pale floor, dimming what is behind it by at most 0.35.
     float r2 = dot(vClip, vClip);
     float core = exp(-r2 * 12.0);
     float glow = exp(-r2 * 4.0) * (1.0 - smoothstep(0.55, 1.0, sqrt(r2)));
     float pulse = 0.88 + 0.12 * sin(uTime * 2.0 + vSeed * 1.9);
     float cov = clamp((core * 0.45 + glow * 0.6) * vColor.a * pulse, 0.0, 1.0);
     vec3 col = mix(vColor.rgb, vec3(1.0), core * 0.2);
-    outColor = vec4(col * cov * 0.95, cov * 0.25);
+    outColor = vec4(col * cov * 0.95, cov * 0.35);
   } else if (uMode == 5) {
     // A soft round speck of dust in the light, nothing past the quad's inscribed circle.
     float r2 = dot(vClip, vClip);

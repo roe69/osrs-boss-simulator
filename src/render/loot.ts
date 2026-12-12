@@ -14,11 +14,11 @@ export const LOOT = {
   /** A rarity glow's swell from nothing to full size, cycles. */
   rise: 36,
   /** The halo round the item: radius in units per 128 of item scale (about one item height), peak brightness. */
-  haloRadius: 46,
-  haloGain: 0.7,
+  haloRadius: 56,
+  haloGain: 1,
   /** The light pool on the floor under the item: radius, peak brightness, and the height (units per scale) that fades it out. */
-  poolRadius: 64,
-  poolGain: 0.55,
+  poolRadius: 84,
+  poolGain: 0.9,
   poolReach: 170,
   /** Share (of 128) the item under a beam is pulled toward the beam's hue and lifted toward `tintLight` lightness. */
   tintAmount: 20,
