@@ -102,6 +102,11 @@ export interface FrameResult {
 export interface PickResult {
   /** Actors under the pixel, front to back (the client's box + face test on the frame on screen, render/pick.ts). */
   readonly actors: readonly ActorKey[];
+  /**
+   * Runtime locs ('l<loc id>') and floating items ('o<obj id>', 'o<obj id>/<npc id>' for one drawn as an npc) under
+   * the pixel, front to back; items are picked by their box alone.
+   */
+  readonly props?: readonly string[];
   /** Tile under the pixel, null = off the scene. */
   readonly tile: Tile | null;
   readonly frameId: number;

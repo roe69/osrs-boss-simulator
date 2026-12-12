@@ -398,7 +398,8 @@ const createSimRenderer = (canvas: HTMLCanvasElement, assets: Assets, initial: R
   let cssW = canvas.clientWidth || 1, cssH = canvas.clientHeight || 1, dpr = 1;
   let view: ViewState = camera.view(cssW, cssH);
   let frameId = 0;
-  let owners: ActorKey[] = [];
+  // Pick owners: actor keys, and 'l<loc id>' / 'o<obj id>' for runtime locs and floating items (PickResult.props).
+  let owners: string[] = [];
   let lastBase = { x: 0, y: 0 };
 
   const textureColor = (id: number): number => assets.texture(id)?.averageHsl ?? 0;
@@ -750,7 +751,8 @@ const createSimRenderer = (canvas: HTMLCanvasElement, assets: Assets, initial: R
         const pose = posed(m, l.seq, l.seq ? -1 : def.anim, frame.cycle, false, false, l.rotation);
         const lo = carry?.views.has(l) ? ((l.orientation ?? 0) + turnBy) & 2047 : l.orientation ?? 0;
         const at: Placement = { x, y: groundAt(x, z, l.tile.plane), z, orientation: lo, pitch: 0, scaleXZ: l.scale ?? 128, scaleY: l.scale ?? 128, tint: l.tint ?? null, textureColor, textureLayer, transparency: l.transparency ?? 0 };
-        emitter.emit(m, pose, at, view, opaque, alpha, null, -1);
+        owners.push(`l${l.id}`);
+        emitter.emit(m, pose, at, view, opaque, alpha, pick, owners.length - 1);
       }
 
       // Floating item models (stage embed scenes): pitched as their icon (xan2d), turning about the vertical.
@@ -801,7 +803,8 @@ const createSimRenderer = (canvas: HTMLCanvasElement, assets: Assets, initial: R
           scaleXZ: creature ? (sc * npcDef!.widthScale) / 128 : sc, scaleY: creature ? (sc * npcDef!.heightScale) / 128 : sc,
           tint: o.beam ? beamTintOf(o.beam.rgb) : null, textureColor, textureLayer, unfogged: true,
         };
-        emitter.emit(m, posed(m, null, creature ? npcDef!.standSeq : -1, frame.cycle, false), at, view, opaque, alpha, null, -1);
+        owners.push(o.npc !== undefined ? `o${o.item}/${o.npc}` : `o${o.item}`);
+        emitter.emit(m, posed(m, null, creature ? npcDef!.standSeq : -1, frame.cycle, false), { ...at, boundsOnly: true }, view, opaque, alpha, pick, owners.length - 1);
       }
 
       for (const ma of snap.mapAnims) {
@@ -861,8 +864,9 @@ const createSimRenderer = (canvas: HTMLCanvasElement, assets: Assets, initial: R
     },
 
     pick(p: ScreenPoint): PickResult {
-      const actors = pick.hit(p.x, p.y).map((i) => owners[i]!).filter(Boolean);
-      return { actors, tile: tileUnder(p), frameId };
+      const keys = pick.hit(p.x, p.y).map((i) => owners[i]!).filter(Boolean);
+      const actors = keys.filter((k) => k[0] === 'n' || k[0] === 'p') as ActorKey[];
+      return { actors, props: keys.filter((k) => k[0] === 'l' || k[0] === 'o'), tile: tileUnder(p), frameId };
     },
 
     project(p: LocalPoint) {

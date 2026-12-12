@@ -36,7 +36,8 @@ A second mode, `embed=music`, plays game music with no stage at all ("Music embe
   draws its own from `sim:progress`. A failed load or renderer start (no WebGL) posts `sim:error` and `sim:ready`
   never comes, so a host keeps the frame hidden until it does.
 - Every DOM control is hidden (Menu, hero text and its buttons, previous / next, the portrait dock) and the
-  dock portraits are never drawn. Clicks, the wheel and the keys do nothing.
+  dock portraits are never drawn. Clicks, the wheel and the keys do nothing; a right click opens the stage's
+  right-click menu ("Right-click menu", below).
 - The stage is the whole viewport less any `sim:inset` (below). The camera is the usual one: one fit for every
   boss, no zoom change between bosses, pulled back a little (`EMBED_FILL` 0.85 of the usual fill,
   `src/app/main.ts`) so the neighbours beside the front boss stay inside a host's frame. This is the one-camera
@@ -87,6 +88,31 @@ It posts to the parent with target origin `'*'` (the messages carry no private d
 | `{ type: 'sim:selected', id }` | a turn settles on a new front boss |
 | `{ type: 'sim:loading', on }` | after `sim:ready`: `on` while a solo / empty boss swap or a `sim:scene` is still loading its assets, `false` once both are in; a host can show a small busy mark meanwhile |
 | `{ type: 'sim:actors', w, h, list: [{ id, x, y }] }` | where each visible scene actor stands: `id` the scene's actor id, `x` / `y` the point on the ground under it (its feet) and `w` / `h` the stage's size, all in the frame's CSS px (a host scales by its own frame size), so it can hang a label there. Sent when the positions change (`list: []` when none is on screen), at most every 100 ms, so it follows a walk, a camera move or a resize; never for `boss`, hidden or despawned actors |
+| `{ type: 'sim:menu', open }` | the right-click menu opened or closed (below) |
+
+## Right-click menu
+A right click on the stage opens the game's "Choose Option" menu at the pointer (`src/app/embedMenu.ts`, drawn on
+its own canvas over the stage). It lists what is under the pointer by the game's pick rule (`src/render/pick.ts`):
+scene players by name (a scene actor's optional `name`, 1-32 printable characters; else "Player"), then
+"Examine <npc>" with its combat level for the ring boss and scene npcs, "Examine <item>" for floating and floor items
+(a pet drawn as its npc is named by its item), "Examine <loc>" for scene locs, then "Cancel". Nothing is
+controllable, so there is no "Walk here" and a player row does nothing. Examine shows "<name>." (npcs
+"<name> (level-N).") as a chat-style line at the stage's bottom left for 5 s; the cache holds no examine text. Crowd
+players, the ground and a place's map objects are not picked. The menu closes when the pointer moves 10 px past it,
+on a left press (running the row under it), on leaving the frame, the wheel, Escape or blur. Nothing here stops
+the wheel or a touch.
+
+A host whose frame takes no pointer events (it sits under the page's own content) forwards them instead:
+
+| From host | Does |
+|---|---|
+| `{ type: 'sim:menu', x, y }` | open the menu at that point; `x` / `y` are shares (0..1) of the frame's width and height, so a zoomed host needs no px conversion |
+| `{ type: 'sim:menu', close: true }` | close it |
+| `{ type: 'sim:pointer', x, y, down? }` | while it is open: the pointer moved (hover, closes when it left the menu), or `down: true` a left press there; `x` / `y` as above, absent = left the frame (closes) |
+
+The host listens for its own `contextmenu` over the frame (prevents the browser's menu, posts `sim:menu`) and,
+from `sim:menu { open: true }` to `{ open: false }`, forwards `pointermove` / left `pointerdown` as `sim:pointer`
+and a wheel as `sim:menu { close: true }`.
 
 ## Preload
 With `preload=1` a host can keep its whole page behind one loading screen and show the stage exactly as it will
@@ -209,7 +235,8 @@ The front boss is never scaled. Orientations are JAU11 (0 south, 512 west, 1024 
       look?: { female?: boolean, skin?: 0..13, hair?: 0..29, style?: 0..9 | 0..10, beard?: -1..7,
              torso?, arms?, hands?, legs?, feet?, torsoColor?: 0..28, legsColor?: 0..28, feetColor?: 0..5 }, // a player's body (below)
       hidden?: true,
-      arrive?: 6 },         // the scene tick it first shows on (below)
+      arrive?: 6,           // the scene tick it first shows on (below)
+      name?: 'Zezima' },    // a player's name in the right-click menu (above)
     { id: 'pet', npc: 12159, at: [2, 0] },
   ],
   items?: [{ id, item, at, height?: 96, spin?: 32 /* JAU11 a tick */, scale?: 128, flat?: false, hidden?,   // up to 32

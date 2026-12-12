@@ -21,6 +21,7 @@ import { achievementStore, createTracker } from '../achievements';
 import type { AchievementOutcome } from '../shared/achievements';
 import { createLoadingScreen } from './loading';
 import { bootMusicEmbed, parseMusicEmbed } from './musicEmbed';
+import { createEmbedMenu, sceneNames } from './embedMenu';
 import { NO_INSET, createLoadSum, embedCommand, insetStage, npcSlotId, npcSlotInfo, parseEmbed, type EmbedCommand, type Inset } from './embed';
 import {
   LOBBY_BASE, LOBBY_LOADOUT, LOBBY_SIZE, lobbyBesideOffsets, lobbyLocOffset, showcaseEncounter, showcaseModels, showcaseScene,
@@ -1675,6 +1676,11 @@ async function boot(): Promise<void> {
       else if (c.type === 'sim:preload') preload(c.scenes);
     };
     for (const c of early.splice(0)) onCommand(c);
+    createEmbedMenu({
+      renderer, assets, toHost, stage: () => stage,
+      snapshot: () => ringSnapshot(engine.snapshot()),
+      names: () => sceneNames(stageScene?.actors, scenePlay?.player.keys),
+    });
   }
 
   /** A scene's models, seqs and defs (the first require brings the npc and loc defs the second one reads). */
