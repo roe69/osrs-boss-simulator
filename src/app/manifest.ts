@@ -1,34 +1,29 @@
-// Boot downloads the bosses shown on the boss select screen before it appears (selectManifest); the player's kits,
-// every item, the standard book's spell sprites and the engine's player assets (every weapon's seqs, shots and
-// sounds; engine playerAssets()) follow in the background (bootManifest) and are awaited by setup and fight start.
-// Each encounter's own arena, npcs, seqs and sounds, and the loadout's spellbook sprites, load when its fight
-// starts (fightManifest), so four arenas never download up front.
+// What loads when, so a cold page asks OpenRS2 only for what is drawn:
+// - boot: the bosses shown on the boss select screen (selectManifest) and their stand seqs; a boss's showcase seqs
+//   and its two neighbours' when it comes to the front (main.ts warmNear).
+// - a boss's setup: its presets' item icons, the spell sprites the Magic tab draws and the ui sprites
+//   (setupManifest); any other item's icon loads when its cell is drawn.
+// - a fight: the encounter's arena, npcs, seqs and sounds, the player's kits and movement, what any fight puts on
+//   the player (engine coreAssets, for the loadout's spellbook), the loadout's weapons and items, the ui sprites
+//   (fightManifest).
 
-import { SPELLBOOK_ROWS, type AssetManifest, type Assets, type Encounter, type EncounterOptions, type Loadout, type PlayerAppearance, type Spellbook } from '../shared';
-import { weaponAssets, type PlayerAssets } from '../engine';
+import { SPELLBOOK_ROWS, type AssetManifest, type Assets, type Encounter, type EncounterInfo, type EncounterOptions, type Loadout, type PlayerAppearance, type Spellbook } from '../shared';
+import { coreAssets, weaponAssets, type PlayerAssets } from '../engine';
 
 export function loadoutObjs(l: Loadout): number[] {
   return [...Object.values(l.equipment), ...l.inventory].flatMap((s) => (s ? [s.id] : []));
 }
 
-/** The loadout's weapons' seqs, shots and sounds (any worn or carried item, with its worn ammo). */
+/** The loadout's weapons' seqs, shots and sounds (any worn or carried item; shots for any carried ammo). */
 export function loadoutWeaponAssets(l: Loadout): PlayerAssets {
-  const ammo = [l.equipment.ammo, l.equipment.quiver].flatMap((s) => (s ? [s.id] : []));
-  return weaponAssets(loadoutObjs(l), ammo);
+  const objs = loadoutObjs(l);
+  return weaponAssets(objs, objs);
 }
 
 /** A book's on and off spell sprites: loaded with the fight so the Magic tab draws whole on its first open. */
 export const spellbookSprites = (book: Spellbook): number[] => SPELLBOOK_ROWS[book].flatMap((r) => [r.sprite, r.spriteOff]);
 
 const uniq = (xs: readonly number[]): number[] => [...new Set(xs)].filter((x) => x >= 0);
-
-export interface BootInputs {
-  readonly encounters: readonly Encounter[];
-  readonly player: PlayerAppearance;
-  /** The engine's playerAssets(): every seq, spotanim and sound it can put on the player. */
-  readonly playerAssets: PlayerAssets;
-  readonly itemIds: readonly number[];
-}
 
 /** A boss's lobby loc and the locs drawn beside it. */
 const lobbyLocIds = (i: Encounter['info']): number[] => (i.lobbyLocId === undefined ? [] : [i.lobbyLocId, ...(i.lobbyLocsBeside ?? []).map((b) => b.id)]);
@@ -41,25 +36,37 @@ export function selectManifest(encounters: readonly Encounter[]): AssetManifest 
   };
 }
 
-export function bootManifest(b: BootInputs): AssetManifest {
-  const p = b.player;
-  const presets = b.encounters.flatMap((e) => e.info.presets.map(loadoutWeaponAssets));
-  const pa: PlayerAssets = {
-    npcs: b.playerAssets.npcs,
-    seqs: [...b.playerAssets.seqs, ...presets.flatMap((x) => x.seqs)],
-    spotAnims: [...b.playerAssets.spotAnims, ...presets.flatMap((x) => x.spotAnims)],
-    sounds: [...b.playerAssets.sounds, ...presets.flatMap((x) => x.sounds)],
-  };
+/**
+ * One boss's setup screen: its presets' icons (def + inventory model), the spell sprites of the standard and its
+ * presets' books, and the ui's sprites (`extraSprites`).
+ */
+export function setupManifest(info: EncounterInfo, extraSprites: readonly number[] = []): AssetManifest {
+  const books = new Set<Spellbook>(['standard', ...info.presets.map((p) => p.spellbook ?? 'standard')]);
   return {
-    npcs: uniq([...b.encounters.map((e) => e.info.lobbyNpcId), ...pa.npcs]),
-    locs: uniq(b.encounters.flatMap((e) => lobbyLocIds(e.info))),
-    seqs: uniq([p.standSeq, p.walkSeq, p.runSeq, ...pa.seqs]),
-    spotAnims: uniq([...pa.spotAnims]),
-    regions: [],
-    kits: p.kits.filter((k) => k >= 0),
-    objs: uniq([...b.itemIds, ...b.encounters.flatMap((e) => e.info.presets.flatMap(loadoutObjs))]),
-    sounds: uniq([...pa.sounds]),
-    sprites: uniq(spellbookSprites('standard')),
+    icons: uniq(info.presets.flatMap(loadoutObjs)),
+    sprites: uniq([...[...books].flatMap(spellbookSprites), ...extraSprites]),
+  };
+}
+
+/**
+ * One fight: the encounter's assets for these options, the loadout's items, weapons and spellbook sprites, the
+ * add-on's sprites, and with `player` its kits, movement seqs and coreAssets.
+ */
+export function fightManifest(enc: Encounter, options: EncounterOptions, loadout: Loadout, extraSprites: readonly number[] = [], player?: PlayerAppearance): AssetManifest {
+  const a = enc.assets(options);
+  const book = loadout.spellbook ?? 'standard';
+  const w = loadoutWeaponAssets(loadout);
+  const c = player ? coreAssets(book) : { npcs: [], seqs: [], spotAnims: [], sounds: [] };
+  const p = player ? [player.standSeq, player.walkSeq, player.runSeq] : [];
+  return {
+    ...a,
+    npcs: uniq([...(a.npcs ?? []), ...c.npcs]),
+    seqs: uniq([...(a.seqs ?? []), ...w.seqs, ...c.seqs, ...p]),
+    spotAnims: uniq([...(a.spotAnims ?? []), ...w.spotAnims, ...c.spotAnims]),
+    sounds: uniq([...(a.sounds ?? []), ...w.sounds, ...c.sounds]),
+    objs: uniq([...(a.objs ?? []), ...loadoutObjs(loadout)]),
+    ...(player ? { kits: uniq([...(a.kits ?? []), ...player.kits]) } : {}),
+    sprites: uniq([...(a.sprites ?? []), ...spellbookSprites(book), ...extraSprites]),
   };
 }
 
@@ -78,18 +85,4 @@ export function manifestSounds(m: AssetManifest, a: Pick<Assets, 'seq' | 'npc' |
   const out = new Set<number>(m.sounds ?? []);
   for (const s of seqs) for (const x of (s >= 0 ? a.seq(s)?.sounds : undefined) ?? []) out.add(x.soundId);
   return uniq([...out]);
-}
-
-/** One fight: the encounter's assets for these options, the loadout's items and spellbook sprites, the add-on's sprites. */
-export function fightManifest(enc: Encounter, options: EncounterOptions, loadout: Loadout, extraSprites: readonly number[] = []): AssetManifest {
-  const a = enc.assets(options);
-  const w = loadoutWeaponAssets(loadout);
-  return {
-    ...a,
-    seqs: uniq([...(a.seqs ?? []), ...w.seqs]),
-    spotAnims: uniq([...(a.spotAnims ?? []), ...w.spotAnims]),
-    sounds: uniq([...(a.sounds ?? []), ...w.sounds]),
-    objs: uniq([...(a.objs ?? []), ...loadoutObjs(loadout)]),
-    sprites: uniq([...(a.sprites ?? []), ...spellbookSprites(loadout.spellbook ?? 'standard'), ...extraSprites]),
-  };
 }

@@ -104,6 +104,8 @@ export interface AssetManifest {
   readonly seqs?: readonly number[];
   readonly spotAnims?: readonly number[];
   readonly objs?: readonly number[];
+  /** Objs drawn only as icons: the def and its inventory model, no worn models. Set (even empty) = the obj config group loads. */
+  readonly icons?: readonly number[];
   readonly kits?: readonly number[];
   readonly models?: readonly number[];
   readonly regions?: readonly number[];

@@ -251,6 +251,7 @@ function loadCatalogue(d: IconDeps, extra: Iterable<number>): Promise<CatalogueE
 
 interface Painter {
   readonly canvas: HTMLCanvasElement;
+  readonly objId?: number;
   paint(): boolean;
 }
 
@@ -268,14 +269,21 @@ function createIcons(d: IconDeps) {
       retry = null;
     }
   };
+  // Icons load per cell drawn (def + inventory model only); a failed batch is asked again up to 3 times.
+  const tries = new Map<number, number>();
   const queue = (p: Painter, objId?: number): void => {
     pending.add(p);
-    if (objId !== undefined) want.add(objId);
+    if (objId !== undefined && (tries.get(objId) ?? 0) < 3) want.add(objId);
     batch ??= setTimeout(() => {
       batch = null;
-      const objs = [...want];
+      const icons = [...want];
       want.clear();
-      if (objs.length) void d.assets.require({ objs }).then(run, run);
+      if (!icons.length) return;
+      for (const i of icons) tries.set(i, (tries.get(i) ?? 0) + 1);
+      void d.assets.require({ icons }).then(run, () => {
+        run();
+        for (const p of pending) if (p.objId !== undefined && icons.includes(p.objId)) queue(p, p.objId);
+      });
     }, 100);
     retry ??= setInterval(run, 500);
   };
@@ -299,12 +307,13 @@ function createIcons(d: IconDeps) {
     if (!p.paint()) queue(p);
     return c;
   };
-  /** 36x32 item icon; the silhouette sprite (dim) until it loads. */
+  /** 36x32 item icon; the silhouette sprite (dim) until it loads, else a faint box. */
   const item = (id: number, qty: number, silhouette?: number): HTMLCanvasElement => {
     const c = h('canvas', { width: 36, height: 32 });
     const g = c.getContext('2d');
     const p: Painter = {
       canvas: c,
+      objId: id,
       paint: () => {
         const icon = d.renderer.itemIcon(id, qty);
         if (!g) return true;
@@ -319,6 +328,10 @@ function createIcons(d: IconDeps) {
         if (f) {
           g.globalAlpha = 0.45;
           g.drawImage(f, Math.round((36 - f.width) / 2), Math.round((32 - f.height) / 2));
+        } else {
+          g.globalAlpha = 1;
+          g.strokeStyle = 'rgba(255, 255, 255, 0.14)';
+          g.strokeRect(9.5, 7.5, 17, 17);
         }
         return false;
       },
@@ -333,7 +346,7 @@ function createIcons(d: IconDeps) {
     return c;
   };
   const prefetch = (ids: readonly number[]): void => {
-    if (ids.length) void d.assets.require({ objs: ids }).catch(() => undefined);
+    if (ids.length) void d.assets.require({ icons: ids }).catch(() => undefined);
   };
   return { sprite, silhouette, item, prefetch };
 }

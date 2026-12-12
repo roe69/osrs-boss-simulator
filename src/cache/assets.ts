@@ -290,7 +290,7 @@ export class CacheAssetsImpl implements Assets {
     if (manifest.seqs?.length || manifest.npcs?.length || manifest.spotAnims?.length || regionIds.length)
       groups.add(ConfigGroup.Seq);
     if (manifest.spotAnims?.length) groups.add(ConfigGroup.SpotAnim);
-    if (manifest.objs?.length) groups.add(ConfigGroup.Obj);
+    if (manifest.objs?.length || manifest.icons) groups.add(ConfigGroup.Obj);
     if (manifest.kits?.length) groups.add(ConfigGroup.Identkit);
     if (regionIds.length) [ConfigGroup.Underlay, ConfigGroup.Overlay, ConfigGroup.Loc].forEach((g) => groups.add(g));
     const places = manifest.places ?? [];
@@ -325,6 +325,12 @@ export class CacheAssetsImpl implements Assets {
       const o = this.obj(id);
       if (!o) continue;
       addAll(models, [o.inventoryModel, ...o.male.models, ...o.female.models, ...o.maleHead, ...o.femaleHead]);
+      addRetextures(textures, o.retexture);
+    }
+    for (const id of manifest.icons ?? []) {
+      const o = this.obj(id);
+      if (!o) continue;
+      addAll(models, [o.inventoryModel]);
       addRetextures(textures, o.retexture);
     }
     for (const id of manifest.kits ?? []) {

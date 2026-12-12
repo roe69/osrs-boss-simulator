@@ -5,5 +5,5 @@ export { createInputQueue } from './input';
 export { createTickClock } from './clock';
 export { buildCollision, collisionFromMask, createCollisionMap } from './collision';
 export { createItemTables, itemName, weaponExtra } from './items/table';
-export { playerAssets, weaponAssets, type PlayerAssets } from './assets';
+export { coreAssets, playerAssets, weaponAssets, type PlayerAssets } from './assets';
 export { KIT_WEARPOS } from './snapshot';

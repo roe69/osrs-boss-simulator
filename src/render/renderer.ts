@@ -888,10 +888,10 @@ const createSimRenderer = (canvas: HTMLCanvasElement, assets: Assets, initial: R
       iconPalette ??= createPalette(ICON_BRIGHTNESS);
       const px = rasterIcon(assets, def, iconPalette);
       if (!px && def !== base) {
-        // Stack models (countObj) are not in the encounter's manifest: load once, show the base icon meanwhile.
+        // Stack models (countObj) are not in any manifest: load once, show the base icon meanwhile.
         if (!iconLoads.has(def.id)) {
           iconLoads.add(def.id);
-          assets.require({ objs: [def.id] }).catch(() => iconLoads.delete(def.id));
+          assets.require({ icons: [def.id] }).catch(() => iconLoads.delete(def.id));
         }
         return renderer.itemIcon(objId, 1);
       }

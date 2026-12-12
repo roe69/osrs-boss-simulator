@@ -53,9 +53,13 @@ export const createUi: CreateUi = (deps: UiDeps): Ui => {
   const top = createTopLayer(root);
   const sprites = createSpriteCache(assets);
   const text = createTextRenderer(assets, ctx);
-  assets.require({ sprites: uiSpriteIds(), fonts: Object.values(FONT), textures: false }).catch(() => {
-    // Missing sprites fall back to vector drawing.
-  });
+  assets.require({ fonts: Object.values(FONT), textures: false }).catch(() => undefined);
+  // HUD and setup sprites load with the first setup or fight (the boss select draws none; the app awaits them in
+  // its setup and fight manifests too). Missing sprites fall back to vector drawing.
+  let spritesLoad: Promise<void> | null = null;
+  const loadSprites = (): void => {
+    spritesLoad ??= assets.require({ sprites: uiSpriteIds(), textures: false }).catch(() => void (spritesLoad = null));
+  };
 
   let snapshot: WorldSnapshot | null = null;
   let lastTick = -1;
@@ -243,6 +247,7 @@ export const createUi: CreateUi = (deps: UiDeps): Ui => {
   // variant's presets and options, and its last loadout is kept per variant.
   const openEncounter = (info: EncounterInfo, last: Loadout | null, direct = false): Promise<StartRequest | null> =>
     new Promise((resolve) => {
+      loadSprites();
       pendingModal?.(null);
       currentEncounter = info;
       const finish = (req: StartRequest | null): void => {
@@ -653,7 +658,10 @@ export const createUi: CreateUi = (deps: UiDeps): Ui => {
     setMode(m) {
       mode = m;
       topBar.setFight(m !== 'lobby');
-      if (m !== 'lobby') endSelectPress();
+      if (m !== 'lobby') {
+        loadSprites();
+        endSelectPress();
+      }
       if (m === 'lobby') {
         menu.close();
         drag = null;

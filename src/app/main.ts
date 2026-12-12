@@ -12,7 +12,7 @@ import {
 import addon from 'sim:addon';
 import { createAssets, loadItemIndex, synthesizeSound } from '../cache';
 import { createAudio } from '../audio';
-import { buildCollision, createCollisionMap, createEngine, createInputQueue, createItemTables, createTickClock, KIT_WEARPOS, playerAssets, weaponExtra } from '../engine';
+import { buildCollision, createCollisionMap, createEngine, createInputQueue, createItemTables, createTickClock, KIT_WEARPOS, weaponExtra } from '../engine';
 import { createFrameLimiter, createRenderer, NO_WEBGL, locExtent, standingExtent, yawToward, type SimSceneSpec } from '../render';
 import { createSettingsStore, createUi } from '../ui';
 import { ENCOUNTERS } from '../content';
@@ -43,7 +43,7 @@ import { ORBIT_DISTANCE } from '../render/camera';
 import { createBossSelect, type SelectEntry } from '../ui/screens/bossSelect';
 import { createOverlayLayer, drawOverlayText, type GroundMark } from './overlayLayer';
 import { argbOf, cssOf, groundMarkerStore, visibleMarkers } from '../ui/settings/groundMarkers';
-import { bootManifest, fightManifest, manifestSounds, selectManifest } from './manifest';
+import { fightManifest, manifestSounds, selectManifest, setupManifest } from './manifest';
 import { frameTime } from './timeline';
 import { PRESENCE, PRESENCE_SHOWN, createPresence, type PresenceLook } from './presence';
 import {
@@ -53,7 +53,7 @@ import {
 import { SIM_BUILD, setGraphicsInfo } from '../ui/screens/build';
 import { createSpriteCache } from '../ui/draw/sprites';
 import { createTextRenderer } from '../ui/draw/text';
-import { HITMARK } from '../ui/draw/ids';
+import { HITMARK, uiSpriteIds } from '../ui/draw/ids';
 import { SPLAT_SLOTS } from '../ui/hud/world';
 
 type Hit = Extract<CombatEvent, { kind: 'hit' }>;
@@ -167,8 +167,6 @@ async function boot(): Promise<void> {
   // The player's kits and movement seqs come from the engine's appearance; a throwaway start reads them.
   engine.start({ encounter: showcaseEncounter([]), options: {}, loadout: LOBBY_LOADOUT, collision: createCollisionMap(0, 0, 0, 0), items, assets, seed: 1 });
   const me = engine.snapshot().actors.find((a) => a.kind === 'player')!.appearance!;
-  // Embed: no fights, so no player or item assets behind the stage.
-  const manifest = embed ? {} : bootManifest({ encounters: ENCOUNTERS, player: me, playerAssets: playerAssets(), itemIds: items.ids() });
   const stageManifest = selectManifest(onStage);
   try {
     await assets.require({ ...stageManifest, npcs: [...(stageManifest.npcs ?? []), ...embedNpcs] }, tracked('boot', (p) => loading.progress('Loading game data', p)));
@@ -191,6 +189,8 @@ async function boot(): Promise<void> {
     } catch (e) {
       console.warn('[sim] item index', e);
     }
+    // Item names and stack flags for any setup (the group the index was built from: in IndexedDB by now).
+    void assets.require({ icons: [] }).catch((e: unknown) => console.warn('[sim] obj defs', e));
   }
 
   // Boss select: every boss on one ring on the renderer's fx stage (no map), spaced and framed by its posed
@@ -209,7 +209,7 @@ async function boot(): Promise<void> {
   const lobbyMap = createCollisionMap(LOBBY_BASE.x, LOBBY_BASE.y, LOBBY_SIZE, LOBBY_SIZE);
   const lobbySpec = showcaseScene(lobbyModels);
   const indexOf = (id: string): number => Math.max(0, lobbyModels.findIndex((m) => m.info.id === id));
-  // Showcase seqs load in the background after boot, a selected boss's first: until they are in, it idles.
+  // A boss's showcase seqs load when it comes to the front (embed: every slot's in the background); it idles until then.
   const readySeqs = new Set<number>();
   const swingExtent = new Map<string, LobbyExtent>();
   const warming = new Map<string, Promise<void>>();
@@ -225,9 +225,14 @@ async function boot(): Promise<void> {
       const e = standingExtent(assets, m.info.lobbyNpcId, m.info.lobbyLocId, loc && lobbyLocOffset(m.spawn, loc), seqs, m.info.lobbyStand?.standSeq, lobbyBesideOffsets(m.spawn, m.info, (i) => assets.loc(i)));
       if (e) swingExtent.set(m.info.id, e);
       viewsKey = '';
-    }, (e: unknown) => console.warn('[sim] showcase seqs', m.info.id, e));
+    }, (e: unknown) => (warming.delete(m.info.id), console.warn('[sim] showcase seqs', m.info.id, e)));
     warming.set(m.info.id, p);
     return p;
+  };
+  /** The boss at the front first, then its neighbour each side, so a step along the ring performs at once. */
+  const warmNear = (i: number): void => {
+    const n = lobbyModels.length;
+    void warm(lobbyModels[i]!).then(() => Promise.all([warm(lobbyModels[(i + 1) % n]!), warm(lobbyModels[(i + n - 1) % n]!)]));
   };
   // The front boss's seq cycle, asked once a tick by the stage's encounter on the engine's timeline; `performer`
   // is the model playing it (-1 = none: turning, or held for still shots).
@@ -439,26 +444,28 @@ async function boot(): Promise<void> {
     else selectGroups.push({ name: m.group, entries: [entry] });
   }
   /** Set up fight (the setup modal, variant chooser first) or Quick start (`direct`: the last setup at once). */
-  // The player's kits, items and weapon assets download behind the select screen (started at the end of boot);
-  // setup and a fight's start wait for them, behind a loading screen while they are still coming.
-  let playerLoad: Promise<void> | null = null;
-  let playerLoaded = false;
-  const loadPlayer = (): Promise<void> =>
-    (playerLoad ??= assets.require(manifest).then(
-      () => void (playerLoaded = true),
-      (e: unknown) => ((playerLoad = null), console.warn('[sim] player assets', e)),
-    ));
-  const playerReady = async (): Promise<void> => {
-    if (playerLoaded) return;
-    const screen = createLoadingScreen(document.body);
-    screen.progress('Loading items', { done: 0, total: 1, bytes: 0 });
-    await loadPlayer();
-    screen.close();
+  // A boss's setup waits for its presets' icons and the spell sprites (setupManifest), behind a loading screen the
+  // first time; its fight's own assets (default options) then download while the setup is open.
+  const setupLoads = new Map<string, Promise<void>>();
+  const setupReady = async (info: EncounterInfo): Promise<void> => {
+    let p = setupLoads.get(info.id);
+    if (!p) {
+      const screen = createLoadingScreen(document.body);
+      const progress = (x: LoadProgress): void => screen.progress(`Loading ${info.name}`, x);
+      p = assets.require(setupManifest(info, uiSpriteIds()), progress).then(
+        () => screen.close(),
+        (e: unknown) => (screen.close(), setupLoads.delete(info.id), console.warn(`[sim] ${info.id} setup`, e)),
+      );
+      setupLoads.set(info.id, p);
+    }
+    await p;
+    const enc = ENCOUNTERS.find((e) => e.info.id === info.id);
+    if (enc) void assets.require(enc.assets(startOptions(info, addon))).catch(() => undefined);
   };
   const setupFight = (info: EncounterInfo, direct: boolean): void => {
     if (modalOpen || phase !== 'lobby') return;
     modalOpen = true;
-    void playerReady().then(() => ui.openEncounter(info, null, direct)).then((req) => {
+    void (direct ? Promise.resolve() : setupReady(info)).then(() => ui.openEncounter(info, null, direct)).then((req) => {
       modalOpen = false;
       if (req) void startFight(req);
     });
@@ -820,7 +827,7 @@ async function boot(): Promise<void> {
     if (rest !== performer) {
       performer = rest;
       if (rest >= 0) {
-        void warm(lobbyModels[rest]!);
+        warmNear(rest);
         seqr.reset(lobbyModels[rest]!.info.showcase?.seqs ?? [], engine.world.tick * TICK_MS);
       }
     }
@@ -1293,14 +1300,13 @@ async function boot(): Promise<void> {
   }
 
   /**
-   * The encounter's arena, npcs, seqs and sounds plus the items picked in the modal; a loading screen the
-   * first time (later starts hit the cache). Failed groups leave holes, the fight still starts.
+   * The encounter's arena, npcs, seqs and sounds plus the player and the items picked in the modal; a loading
+   * screen the first time (later starts hit the cache). Failed groups leave holes, the fight still starts.
    */
   async function prepare(enc: Encounter, options: EncounterOptions, loadout: Loadout): Promise<{ key: string; spec: SimSceneSpec; collision: CollisionMap }> {
     starting = true;
-    await playerReady();
     const screen = loaded.has(enc.info.id) ? null : createLoadingScreen(document.body);
-    const manifest = fightManifest(enc, options, loadout, addon?.fightSprites?.(enc.info.id, options) ?? []);
+    const manifest = fightManifest(enc, options, loadout, [...(addon?.fightSprites?.(enc.info.id, options) ?? []), ...uiSpriteIds()], me);
     const progress = (p: LoadProgress): void => screen?.progress(`Loading ${enc.info.name}`, p);
     const warn = (e: unknown): void => console.warn(`[sim] ${enc.info.id} assets`, e);
     await assets.require(manifest, progress).catch(warn);
@@ -1588,22 +1594,22 @@ async function boot(): Promise<void> {
   setInterval(() => runDueTicks(performance.now()), 50);
 
   // The remembered boss's showcase seqs first, not waited for: it idles until they are in.
-  void warm(lobbyModels[indexOf(selectView.selected)]!);
+  warmNear(indexOf(selectView.selected));
   // Portraits before the page hook appears, so a headless check waiting for it finds the dock drawn.
   startLobby();
   // Embed: no dock, so no portraits.
   if (!embed) await drawPortraits();
   else if (fit === 'front') measureModels();
-  // Then the player's assets (none in embed) and every other boss's showcase seqs in the background, the seqs
-  // one boss at a time, so a boss performs the moment it is selected.
-  void (async () => {
-    await loadPlayer();
-    for (const [i, m] of lobbyModels.entries()) {
-      // Embed: with its spawn / despawn seqs, so a slot turned to later spawns without a wait.
-      await (presence ? warmPresence(i) : warm(m));
-      await new Promise((r) => setTimeout(r, 60));
-    }
-  })();
+  // Embed: every slot's seqs in the background, one slot at a time, with its spawn / despawn seqs, so a slot turned
+  // to later spawns without a wait. The select screen loads a boss's seqs when it comes to the front (warmNear).
+  if (presence) {
+    void (async () => {
+      for (const i of lobbyModels.keys()) {
+        await warmPresence(i);
+        await new Promise((r) => setTimeout(r, 60));
+      }
+    })();
+  }
   /** Turn the ring to a boss the short way (far ones fade through); false for an id not on the ring. */
   const selectBoss = (id: string): boolean => {
     const i = lobbyModels.findIndex((m) => m.info.id === id);

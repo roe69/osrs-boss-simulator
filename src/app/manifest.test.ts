@@ -1,54 +1,59 @@
 import { describe, expect, it } from 'vitest';
-import { SPELLBOOK_ROWS, SPELLBOOKS, type PlayerAppearance } from '../shared';
+import { COMBAT_SPELLS, SPELLBOOK_ROWS, SPELLBOOKS, type PlayerAppearance } from '../shared';
 import { ENCOUNTERS } from '../content';
 import { exampleEncounter } from '../content/_example';
-import { playerAssets } from '../engine';
+import { coreAssets, playerAssets } from '../engine';
 import { shotFor, weaponExtra } from '../engine/items/table';
-import { bootManifest, fightManifest, manifestSounds, spellbookSprites } from './manifest';
+import { THRALLS } from '../engine/thrall';
+import { fightManifest, loadoutObjs, manifestSounds, selectManifest, setupManifest, spellbookSprites } from './manifest';
 
 const me: PlayerAppearance = { female: false, kits: [1, -1, 2], worn: {}, colors: [], standSeq: 808, walkSeq: 819, runSeq: 824 };
-const boot = () => bootManifest({ encounters: ENCOUNTERS, player: me, playerAssets: playerAssets(), itemIds: [] });
 
-describe('bootManifest', () => {
-  it('loads the sounds the player plays, once each, and no arena', () => {
-    const m = boot();
-    for (const id of playerAssets().sounds) expect(m.sounds).toContain(id);
-    expect(new Set(m.sounds).size).toBe(m.sounds!.length);
-    expect(m.regions).toEqual([]);
-  });
-
-  it('loads every preset weapon of every encounter: attack seq, attack sound and shot gfx', () => {
-    const m = boot();
-    expect(m.spotAnims).toEqual(expect.arrayContaining([27, 1122]));
-    for (const e of ENCOUNTERS) {
-      for (const p of e.info.presets) {
-        const x = weaponExtra(p.equipment.weapon?.id);
-        expect(m.seqs).toContain(x.attackSeq);
-        expect(m.sounds).toContain(x.attackSound.id);
-        const shot = shotFor(x, p.equipment.ammo?.id);
-        if (shot) expect(m.spotAnims).toContain(shot.projectile);
-        if (shot?.launch) expect(m.spotAnims).toContain(shot.launch.id);
-        if (shot?.impact) expect(m.spotAnims).toContain(shot.impact.id);
-      }
-    }
-  });
-
-  it('loads the lobby npc of every encounter and the player seqs', () => {
-    const m = boot();
+describe('selectManifest', () => {
+  it('loads only the lobby npc and lobby locs of every encounter: no player, items, weapons or sounds', () => {
+    const m = selectManifest(ENCOUNTERS);
     for (const e of ENCOUNTERS) expect(m.npcs).toContain(e.info.lobbyNpcId);
     // Lobby locs (the Great Olm's head and claws) load with their models and anim at boot.
     expect(m.locs).toEqual(ENCOUNTERS.flatMap((e) => (e.info.lobbyLocId === undefined ? [] : [e.info.lobbyLocId, ...(e.info.lobbyLocsBeside ?? []).map((b) => b.id)])));
     expect(m.locs).toContain(29881);
-    expect(m.seqs).toEqual(expect.arrayContaining([808, 819, 824, ...playerAssets().seqs]));
-    expect(m.kits).toEqual([1, 2]);
+    expect(Object.keys(m).sort()).toEqual(['locs', 'npcs']);
+  });
+});
+
+describe('setupManifest', () => {
+  it('loads one boss its preset icons (no worn models) and the spell sprites of the standard and its presets books', () => {
+    for (const e of ENCOUNTERS) {
+      const m = setupManifest(e.info);
+      expect(m.objs).toBeUndefined();
+      for (const p of e.info.presets) {
+        expect(m.icons).toEqual(expect.arrayContaining(loadoutObjs(p)));
+        expect(m.sprites).toEqual(expect.arrayContaining(spellbookSprites(p.spellbook ?? 'standard')));
+      }
+      expect(m.sprites).toEqual(expect.arrayContaining(spellbookSprites('standard')));
+      expect(m.seqs ?? []).toEqual([]);
+      expect(m.sounds ?? []).toEqual([]);
+    }
+  });
+});
+
+describe('coreAssets', () => {
+  it('holds the player sounds every fight plays, the unarmed attack and only its own book spells and thralls', () => {
+    const all = playerAssets();
+    for (const book of SPELLBOOKS) {
+      const c = coreAssets(book);
+      for (const x of [...c.seqs, ...c.spotAnims]) expect([...all.seqs, ...all.spotAnims]).toContain(x);
+      for (const x of c.sounds) expect(all.sounds).toContain(x);
+      expect(c.seqs).toContain(weaponExtra(undefined).attackSeq);
+      for (const s of COMBAT_SPELLS.values()) if (s.book === book) expect(c.seqs).toContain(s.seq);
+      for (const t of THRALLS.values()) expect(c.npcs.includes(t.npcId)).toBe(book === 'arceuus');
+    }
+    expect(coreAssets('standard').seqs.length).toBeLessThan(all.seqs.length / 2);
   });
 });
 
 describe('spellbook sprites', () => {
   // The Magic tab draws from loaded sprites only: a book missing from the awaited manifests drew text stubs.
-  it('boot loads every standard spell sprite; a fight loads every sprite of its loadout book', () => {
-    const b = boot();
-    for (const r of SPELLBOOK_ROWS.standard) expect(b.sprites).toEqual(expect.arrayContaining([r.sprite, r.spriteOff]));
+  it('a fight loads every sprite of its loadout book', () => {
     for (const e of ENCOUNTERS) {
       for (const p of e.info.presets) {
         const m = fightManifest(e, {}, p);
@@ -59,6 +64,28 @@ describe('spellbook sprites', () => {
       const m = fightManifest(ENCOUNTERS[0]!, {}, { ...ENCOUNTERS[0]!.info.presets[0]!, spellbook: book });
       expect(m.sprites).toEqual(expect.arrayContaining(spellbookSprites(book)));
       expect(spellbookSprites(book).length).toBe(SPELLBOOK_ROWS[book].length * 2);
+    }
+  });
+});
+
+describe('fightManifest with the player', () => {
+  it('loads the player kits, movement and core assets and every preset weapon: attack seq, attack sound and shot gfx', () => {
+    for (const e of ENCOUNTERS) {
+      for (const p of e.info.presets) {
+        const m = fightManifest(e, {}, p, [], me);
+        const c = coreAssets(p.spellbook ?? 'standard');
+        expect(m.kits).toEqual([1, 2]);
+        expect(m.seqs).toEqual(expect.arrayContaining([808, 819, 824, ...c.seqs]));
+        expect(m.sounds).toEqual(expect.arrayContaining([...c.sounds]));
+        expect(new Set(m.sounds).size).toBe(m.sounds!.length);
+        const x = weaponExtra(p.equipment.weapon?.id);
+        expect(m.seqs).toContain(x.attackSeq);
+        expect(m.sounds).toContain(x.attackSound.id);
+        const shot = shotFor(x, p.equipment.ammo?.id);
+        if (shot) expect(m.spotAnims).toContain(shot.projectile);
+        if (shot?.launch) expect(m.spotAnims).toContain(shot.launch.id);
+        if (shot?.impact) expect(m.spotAnims).toContain(shot.impact.id);
+      }
     }
   });
 });
