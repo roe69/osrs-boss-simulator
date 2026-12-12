@@ -721,7 +721,8 @@ const createSimRenderer = (canvas: HTMLCanvasElement, assets: Assets, initial: R
             const b = beamCount++ * BEAM_FLOATS;
             beams[b] = x; beams[b + 1] = gy; beams[b + 2] = z;
             beams[b + 3] = o.beam.rgb[0] / 255; beams[b + 4] = o.beam.rgb[1] / 255; beams[b + 5] = o.beam.rgb[2] / 255;
-            beams[b + 6] = rise; beams[b + 7] = o.beam.k; beams[b + 8] = ((o.orbit?.phase ?? 0) * 17 + o.tile.x * 7 + o.tile.y * 13) % 17;
+            beams[b + 6] = rise; beams[b + 7] = o.scale / 128; beams[b + 8] = ((o.orbit?.phase ?? 0) * 17 + o.tile.x * 7 + o.tile.y * 13) % 17;
+            beams[b + 9] = up;
           }
         }
         if (sc < 1) continue;

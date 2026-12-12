@@ -77,13 +77,13 @@ export interface SceneItem {
   readonly flat?: boolean;
   /** Tick of the loop it appears on (scaling in), as a show step; default: with the scene. */
   readonly appear?: number;
-  /** A soft light column on the item, colour 0..255 (the loot beam); rises as it appears or lands. */
+  /** A soft rarity glow on the item (halo and floor pool), colour 0..255; swells as it appears or lands. */
   readonly beam?: readonly [number, number, number];
   /** Circles `around` (an actor id, 'boss' or a scene tile) at its `height`; `at` is then unused for position. */
   readonly orbit?: { readonly around: string | SceneAt; readonly radius: number; readonly periodTicks: number; readonly phase?: number };
   /** Bobs up and down; true = the defaults (amp 10 units, a bob every 5 ticks). */
   readonly hover?: true | { readonly amp?: number; readonly periodTicks?: number };
-  /** Thrown out of an actor ('boss' or an id) on `tick` of the loop onto its tile `at`; lands, then the beam rises. */
+  /** Thrown out of an actor ('boss' or an id) on `tick` of the loop onto its tile `at`; lands, then its glow swells. */
   readonly drop?: { readonly from: string; readonly tick: number };
   readonly hidden?: boolean;
 }

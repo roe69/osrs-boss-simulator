@@ -302,21 +302,21 @@ The front boss is never scaled. Orientations are JAU11 (0 south, 512 west, 1024 
   value), in half steps, never under 1x. A head icon or click cross so keeps its size next to the player at any zoom.
 
 ### Loot
-Floating items can appear one after another, circle a point, bob, be thrown out of an actor and carry a light
-column, as a drop shown on the ground (own look; motion maths in `src/render/loot.ts`, tests `loot.test.ts`,
+Floating items can appear one after another, circle a point, bob, be thrown out of an actor and carry a rarity glow, as a drop shown on the ground (own look; motion maths in `src/render/loot.ts`, tests `loot.test.ts`,
 `stageSceneLoot.test.ts`).
 
 - `appear` (tick of the loop): hidden until then (on top of `hidden` / `show` / `hide`), then it scales in over
   `LOOT.pop` (12) cycles; every loop starts hidden again. Several items with rising `appear` come one by one.
-- `beam: [r, g, b]` (0..255): a soft vertical light column on the item's tile (it follows an orbiting item): a thin
-  bright core in a soft glow, fading up and in off the floor, pulsing gently, drawn premultiplied over the frame so it keeps its colour on a pale floor (fx shader mode 6, `emitBeams`
-  in `src/render/fx.ts`, no per-frame allocation). It rises over 36 cycles from the item's appearance (+ 6 cycles), or
-  from its landing for a `drop`; 700 units tall and 28 units half-wide per world tile of scene scale. A scene holds up
-  to 32 beams drawn at once.
+- `beam: [r, g, b]` (0..255; the name is kept): a rarity glow in that colour on the item, no column: a soft round halo
+  about one item high centred on it (it follows an orbiting item) and a soft pool of light on the floor under it that
+  fades as the item rises, both a little brighter at the middle and pulsing gently, drawn premultiplied over the frame so
+  they keep their colour on a pale floor (fx shader mode 6, `emitBeams` in `src/render/fx.ts`, no per-frame
+  allocation). It swells over 36 cycles from the item's appearance (+ 6 cycles), or from its landing for a `drop`;
+  sizes are `LOOT.haloRadius` / `poolRadius` per 128 of the item's scale. A scene holds up to 32 glows drawn at once.
 - Look: items are lit with `lootLight` (the icon light with the def's ambient and contrast, lifted and flatter, since
   the light is baked in model space and the item turns), are left out of the stage fog (vertex flag 2 in `aTex.w`,
   `Placement.unfogged`), and an item with a beam takes a slight pull toward the beam's hue and a lightness lift
-  (`beamTint`, `LOOT.tintAmount`). The beam dims what is behind it by at most 0.4.
+  (`beamTint`, `LOOT.tintAmount`). The glow dims what is behind it by at most 0.25.
 - `orbit`: moves the item in a circle at its `height` (`at` then only places it in the camera fit). `around` is an
   actor id, `'boss'` (the front boss's footprint centre) or a scene tile; `radius` in scene tiles (0.25..12, scaled by
   the scene scale), `periodTicks` a whole turn (2..300, negative = the other way), `phase` (0..1 turns, default the
@@ -325,7 +325,7 @@ column, as a drop shown on the ground (own look; motion maths in `src/render/loo
   10 units every 5 ticks. Works with or without an orbit.
 - `drop: { from, tick }`: from `tick` of the loop the item arcs out of the actor (from the point it stood at when
   that loop's first frame was built, at about 0.6 of its height) onto its tile `at` in 34 cycles, bounces once and
-  lands at `height` (default 24 units, not 96); then the beam rises. `drop` is not combined with `orbit` or `appear`
+  lands at `height` (default 24 units, not 96); then the glow swells. `drop` is not combined with `orbit` or `appear`
   (its `tick` is when it appears).
 - The new sub-objects refuse a key they do not know; `items` itself ignores unknown keys, as before.
 

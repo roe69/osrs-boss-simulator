@@ -11,13 +11,15 @@ export const LOOT = {
   /** The bounce after landing: cycles and height in units. */
   bounce: 14,
   bounceHeight: 26,
-  /** A beam's rise from nothing to full height, cycles. */
+  /** A rarity glow's swell from nothing to full size, cycles. */
   rise: 36,
-  /** Beam height and half width in units, per world tile of scene scale. */
-  beamHeight: 700,
-  beamHalf: 28,
-  /** Brightness at the base (alpha of the beam's vertices). */
-  beamGain: 0.9,
+  /** The halo round the item: radius in units per 128 of item scale (about one item height), peak brightness. */
+  haloRadius: 46,
+  haloGain: 0.7,
+  /** The light pool on the floor under the item: radius, peak brightness, and the height (units per scale) that fades it out. */
+  poolRadius: 64,
+  poolGain: 0.55,
+  poolReach: 170,
   /** Share (of 128) the item under a beam is pulled toward the beam's hue and lifted toward `tintLight` lightness. */
   tintAmount: 20,
   tintLight: 100,
@@ -106,5 +108,5 @@ export function beamTint(r: number, g: number, b: number): LootTint {
   return { h: Math.min(63, Math.round((hue / 6) * 64)), s: -1, l: LOOT.tintLight, amount: LOOT.tintAmount };
 }
 
-/** The cycle a dropped item has landed and its beam may rise. */
+/** The cycle a dropped item has landed and its glow may swell. */
 export const landedAt = (d: Drop): number => d.start + LOOT.fall;

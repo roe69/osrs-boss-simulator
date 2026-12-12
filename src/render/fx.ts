@@ -232,21 +232,21 @@ export function emitSparkles(w: FxWriter, s: LobbyStand, field: Float32Array, co
   }
 }
 
-/** Floats per loot beam in the renderer's list: x, ground y, z, r, g, b (0..1), rise 0..1, scene scale, seed. */
-export const BEAM_FLOATS = 9;
+/** Floats per loot glow in the renderer's list: x, ground y, z, r, g, b (0..1), swell 0..1, size (item scale over 128, scene scale in it), seed, item height. */
+export const BEAM_FLOATS = 10;
 
 /**
- * `count` loot beams from a list of BEAM_FLOATS each, one quad facing the eye (`rx`, `rz`: the camera's right on the
- * ground) from the ground up to LOOT.beamHeight times the scene scale times its rise. Normal = (across -1..1, up 0..1,
- * seed); colour rgb and brightness in alpha (the fx shader's mode 6 shapes it).
+ * `count` rarity glows from a list of BEAM_FLOATS each: a soft halo quad facing the eye (`rx`, `rz`: the camera's right
+ * on the ground) centred on the item, and a soft light pool flat on the floor under it that fades as the item rises.
+ * Normal = (across -1..1, along -1..1, seed); colour rgb and brightness in alpha (the fx shader's mode 6 shapes both).
  */
 export function emitBeams(w: FxWriter, list: Float32Array, count: number, rx: number, rz: number): void {
   for (let i = 0; i < count; i++) {
-    const o = i * BEAM_FLOATS, k = list[o + 7]!, rise = list[o + 6]!;
-    const hw = LOOT.beamHalf * k, h = LOOT.beamHeight * k * rise;
-    for (const [cx, cy] of CORNERS) {
-      const up = (cy + 1) / 2;
-      w.push(list[o]! + rx * hw * cx, list[o + 1]! - h * up, list[o + 2]! + rz * hw * cx, cx, up, list[o + 8]!, list[o + 3]!, list[o + 4]!, list[o + 5]!, LOOT.beamGain * Math.min(1, rise * 2));
-    }
+    const o = i * BEAM_FLOATS, k = list[o + 7]!, swell = list[o + 6]!, up = list[o + 9]!;
+    const x = list[o]!, gy = list[o + 1]!, z = list[o + 2]!, seed = list[o + 8]!, r = list[o + 3]!, g = list[o + 4]!, b = list[o + 5]!;
+    const hr = LOOT.haloRadius * k * swell, pr = LOOT.poolRadius * k * swell;
+    const ha = LOOT.haloGain * Math.min(1, swell * 2), pa = LOOT.poolGain * Math.min(1, swell * 2) / (1 + up / (LOOT.poolReach * k));
+    for (const [cx, cy] of CORNERS) w.push(x + rx * hr * cx, gy - up - hr * cy, z + rz * hr * cx, cx, cy, seed, r, g, b, ha);
+    for (const [cx, cy] of CORNERS) w.push(x + pr * cx, gy - 3, z + pr * cy, cx, cy, seed, r, g, b, pa);
   }
 }
