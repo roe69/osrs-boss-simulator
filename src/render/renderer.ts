@@ -10,6 +10,7 @@ import {
 } from '../shared';
 import { NEAR, OrbitCamera, pixelRay, projectPoint, viewProjection, type ViewState } from './camera';
 import { DynamicEmitter, type Placement } from './dynamic';
+import { paintRuns } from './order';
 import { PickBuffer } from './pick';
 import {
   FX_FLOATS, FxWriter, REFLECTION, SPARKLE, SPARKLE_FLOATS, SPOTLIGHT, STAGE_CLIP_Y, STAGE_FOG, emitBackdrop, emitFloor, emitFogSheets, emitShaft,
@@ -365,6 +366,8 @@ const createSimRenderer = (canvas: HTMLCanvasElement, assets: Assets, initial: R
   const pick = new PickBuffer();
   const opaque = new VertexWriter(1 << 15);
   const alpha = new VertexWriter(1 << 13);
+  /** Opaque vertex ranges [start, count] of player models, which the game paints in face order with no depth test. */
+  const painted: [number, number][] = [];
   const motion = new Motion();
   const follow = new CameraFollow();
   /** Hulls of the actors asked for (actorHull), rebuilt each frame. */
@@ -598,6 +601,7 @@ const createSimRenderer = (canvas: HTMLCanvasElement, assets: Assets, initial: R
       view = camera.view(cssW, cssH);
       opaque.reset();
       alpha.reset();
+      painted.length = 0;
       pick.reset();
       owners = [];
       const anchors = new Map<ActorKey, ActorAnchor>();
@@ -643,7 +647,9 @@ const createSimRenderer = (canvas: HTMLCanvasElement, assets: Assets, initial: R
             boundsOnly: a.kind === 'player' || (def?.size ?? a.size) === 1,
           };
           owners.push(a.key);
+          const from = opaque.count;
           const e = emitter.emit(m, pose, at, view, opaque, alpha, pick, owners.length - 1);
+          if (a.kind === 'player' && m.priorities && opaque.count > from) painted.push([from, opaque.count - from]);
           top = e.topY;
           if (hulls.has(a.key)) hulls.set(a.key, emitter.hull(visibleHulls.has(a.key)));
         }
@@ -978,7 +984,21 @@ const createSimRenderer = (canvas: HTMLCanvasElement, assets: Assets, initial: R
     }
     if (dynOpaque > 0) {
       dynVao.bind();
-      gl.drawArrays(gl.TRIANGLES, 0, dynOpaque);
+      // A player's faces are in the game's painter order and overpaint each other whatever their depth (a cape
+      // over a plate it intersects): drawn tested against the scene but without writing depth, then their depth
+      // alone is written for what comes after.
+      for (const run of paintRuns(painted, dynOpaque)) {
+        if (!run.painted) {
+          gl.drawArrays(gl.TRIANGLES, run.start, run.count);
+          continue;
+        }
+        gl.depthMask(false);
+        gl.drawArrays(gl.TRIANGLES, run.start, run.count);
+        gl.depthMask(true);
+        gl.colorMask(false, false, false, false);
+        gl.drawArrays(gl.TRIANGLES, run.start, run.count);
+        gl.colorMask(true, true, true, true);
+      }
     }
     // The ground fog before the alpha pass: a boss's translucent faces (a ground shadow, the Great Olm's layered
     // back) cover it as they cover anything behind.

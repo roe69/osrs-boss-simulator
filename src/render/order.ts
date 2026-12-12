@@ -7,6 +7,26 @@ function avgOf(cnt: Int32Array, sum: Int32Array, a: number, b: number): number {
   return cnt[a]! + cnt[b]! > 0 ? Math.trunc((sum[a]! + sum[b]!) / (cnt[a]! + cnt[b]!)) : 0;
 }
 
+/** One draw of the opaque stream: `painted` runs overpaint in face order, the rest depth-test as usual. */
+export interface PaintRun {
+  readonly start: number;
+  readonly count: number;
+  readonly painted: boolean;
+}
+
+/** Split `total` vertices into the plain stretches between the painted ranges (ascending, non-overlapping) and those ranges. */
+export function paintRuns(painted: readonly (readonly [number, number])[], total: number): PaintRun[] {
+  const runs: PaintRun[] = [];
+  let at = 0;
+  for (const [start, count] of painted) {
+    if (start > at) runs.push({ start: at, count: start - at, painted: false });
+    runs.push({ start, count, painted: true });
+    at = start + count;
+  }
+  if (total > at) runs.push({ start: at, count: total - at, painted: false });
+  return runs;
+}
+
 /** Reusable buffers so per-frame sorting allocates nothing. */
 export class FaceSorter {
   private head = new Int32Array(0);

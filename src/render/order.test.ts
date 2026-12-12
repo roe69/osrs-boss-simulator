@@ -1,5 +1,20 @@
 import { describe, expect, it } from 'vitest';
-import { FaceSorter } from './order';
+import { FaceSorter, paintRuns } from './order';
+
+describe('paintRuns', () => {
+  it('cuts the opaque stream around the painted player ranges', () => {
+    expect(paintRuns([[6, 9], [30, 3]], 40)).toEqual([
+      { start: 0, count: 6, painted: false }, { start: 6, count: 9, painted: true },
+      { start: 15, count: 15, painted: false }, { start: 30, count: 3, painted: true },
+      { start: 33, count: 7, painted: false },
+    ]);
+  });
+
+  it('has no plain run for a stream that is only a painted model, nor for none', () => {
+    expect(paintRuns([[0, 12]], 12)).toEqual([{ start: 0, count: 12, painted: true }]);
+    expect(paintRuns([], 0)).toEqual([]);
+  });
+});
 
 const run = (depth: number[], pri: number[] | null): number[] => {
   const s = new FaceSorter();
