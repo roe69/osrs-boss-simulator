@@ -391,9 +391,9 @@ A scene can stand on real ground instead of the bare stage, with a few locs roun
   facing and the frame turns the whole of it (patch, actors, locs, items, sprites) the rest of the way about the
   slot (`fixedCarry` in `src/app/main.ts`), so every prop stands on its own map tile on any slot. Map tile (x, y)
   is scene tile `placeAt(place, view, [x, y])` (`src/app/stageScene.ts`: [x - px, py - y] for view 0); a prop
-  bigger than a tile names its SW map tile; loc `rotation` and a numeric `face` are the map's. A scene loc on the
-  map loc's own tile with the same id stands in for it (the patch leaves the map's copy out), so a player can
-  stand `beside` it. A place is real size (scale 1, `scale` is not used) and cannot be `fixed`. `ground.at` is
+  bigger than a tile names its SW map tile; loc `rotation` and a numeric `face` are the map's. A scene loc on a
+  map object's tile stands in for it whatever its id (the patch leaves the map's object out: a lit brazier for the
+  map's unlit one), and for any other map loc of its own id there, so a player can stand `beside` it. A place is real size (scale 1, `scale` is not used) and cannot be `fixed`. `ground.at` is
   not used. An object or ground decoration of the place whose def has an anim of its own (a fire, a fountain) is
   not baked flat with the rest: the patch lists it (`GroundPatch.live`) and the renderer poses it each frame on that
   anim, as the game draws it; walls and wall decoration stay still.

@@ -130,7 +130,8 @@ export function buildGroundPatch(
     !!g.omit?.some((o) => {
       const odd = (l.rotation & 1) === 1, sx = l.shape >= 10 && l.shape <= 11 ? (odd ? d?.sizeY : d?.sizeX) ?? 1 : 1;
       const sy = l.shape >= 10 && l.shape <= 11 ? (odd ? d?.sizeX : d?.sizeY) ?? 1 : 1;
-      return o.id === l.id && o.x >= l.x && o.y >= l.y && o.x < l.x + sx && o.y < l.y + sy;
+      // An object gives way to whatever the scene stands on its tiles (a lit brazier for the map's unlit one); any other loc only to its own id.
+      return (o.id === l.id || (l.shape >= 10 && l.shape <= 11)) && o.x >= l.x && o.y >= l.y && o.x < l.x + sx && o.y < l.y + sy;
     });
   // A cutaway: walls toward the viewer from the cut tile's row go (0 south, 1 west, 2 north, 3 east of it); with
   // `objects` the objects too, but not a flat one (a floor laid as locs, the Wardens' room).

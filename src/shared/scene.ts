@@ -302,7 +302,7 @@ export interface GroundView {
    */
   readonly locs?: boolean;
   readonly planes?: readonly number[];
-  /** Map locs left out of the patch (a scene draws its own copy): its id and a map tile its footprint covers. */
+  /** Map locs left out of the patch (a scene draws its own copy): its id and a map tile its footprint covers; an object (shapes 10, 11) on that tile goes whatever its id. */
   readonly omit?: readonly { readonly id: number; readonly x: number; readonly y: number }[];
   /**
    * A cutaway: walls and wall decoration (shapes 0..9; with `objects` every loc but ground decoration) on map tiles

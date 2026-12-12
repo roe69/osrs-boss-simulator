@@ -57,6 +57,9 @@ describe('stage scene ground', () => {
     // The wall, the object and the south wall; not the roof or the loc outside the patch.
     expect(faces(view)).toBe(floor + 3);
     expect(faces({ ...view, omit: [{ id: 2, x: 3213, y: 3213 }] })).toBe(floor + 2);
+    // An object gives way to another id on its tile; a wall does not.
+    expect(faces({ ...view, omit: [{ id: 99, x: 3213, y: 3213 }] })).toBe(floor + 2);
+    expect(faces({ ...view, omit: [{ id: 99, x: 3212, y: 3212 }] })).toBe(floor + 3);
     // An object with an anim of its own is not baked flat: it is listed to be posed each frame (walls never are).
     const moving = buildGroundPatch(view, () => sq, DEFS, (id) => (id === 2 ? tall : tri), (id) => ({ sizeX: 1, sizeY: 1, anim: id === 2 || id === 1 ? 700 : -1, mergeNormals: false }))!;
     expect(moving.count / 3).toBe(floor + 2);
