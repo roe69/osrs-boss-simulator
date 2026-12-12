@@ -1261,8 +1261,9 @@ export function createScenePlayer(scene: StageScene, anchor: SceneAnchor, defs: 
       }
       // A hidden actor draws no view to turn toward, so facing it is an angle to its tile instead (a host's invisible
       // mark: the recap's crowd watching the TV it draws over the stage).
+      // Only a scene actor hidden right now: 'boss' and 'viewer' are not in `visible` and keep their own facing.
       const hiddenTarget = (f: string | number | undefined): Tile | null =>
-        (typeof f === 'string' && keyOf.has(f) && !visible.get(f) ? tiles.get(f) ?? null : null);
+        (typeof f === 'string' && visible.get(f) === false && keyOf.has(f) ? tiles.get(f) ?? null : null);
       const faceKey = (f: string | number | undefined): ActorKey | null =>
         (typeof f === 'string' && f !== 'viewer' && !(fixed && f === 'boss') && !hiddenTarget(f) ? keyOf.get(f) ?? null : null);
       const toward = (t: Tile, size: number, to: Tile): number =>
