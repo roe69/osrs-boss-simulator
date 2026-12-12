@@ -286,7 +286,7 @@ Data layout rules shared by all variants (port the offset arithmetic exactly; it
   are not in it: UNVERIFIED source, same open question as skeletal anims.
 - Jad seqs carry **no** frame sounds (opcode 14 absent on 2650-2656 and 7588-7594). Sounds arrive as server
   synth packets: recording 3276 t18606 magic attack plays synth 162, 163, 2526 on the projectile tick.
-- Index 14 (Vorbis) is music samples for MIDI; skip until music.
+- Index 14 holds the music samples (11.1).
 - A sound group holding only file 1 (171 groups in the default cache) is the game client's Vorbis sound effect
   (4-byte header, then Vorbis packets), not a synth: the client reads file 0 as a synth and file 1 as Vorbis.
   The sim loads file 0 only and leaves those sounds silent. Read as a synth, one decoded to ~2 minutes of noise
@@ -294,6 +294,20 @@ Data layout rules shared by all variants (port the offset arithmetic exactly; it
   death seqs, 12729-12745), Ocellus (12819, 12825, 12826) and Ezekiel (12804).
 - Every sound a fight can play (its manifest sounds and its seqs' frame sounds) is synthesized behind the
   loading screen (`manifestSounds`, `src/app/manifest.ts`). The cost per boss is 8-330 ms, and at most ~40 ms for one sound.
+
+### 11.1 Music (cache 2746, checked by `src/cache/music.net.test.ts`)
+
+- Index 6 = music tracks: 892 groups (8.2 MB compressed), one file each, groups named by the lowercased track
+  name (`musicTrackGroup`). "scape main" = group 0 (19139 B compressed, 90165 B raw, 17 MIDI tracks, 960 ticks
+  per quarter, one tempo 631579 us, 247.6 s); Sea Shanty 2 is spelled "sea shanty2" in the cache = group 35
+  (4838 B, 10 tracks, 480 ticks, 600000 us, 124.8 s). The wiki gives 03:16 and 02:08 for the two.
+- Format: every MIDI field in its own delta-coded column; `jagexTrackToMidi` (from RuneLite `TrackLoader`)
+  rebuilds a standard MIDI file, `parseMidi` times its events.
+- Index 15 = music patches (instruments): 192 groups, 16 KB in all; group ids are bank * 128 + program as the
+  tracks select them (bank = controller 32; mapping UNVERIFIED, inferred from the ids present): 0-127, 128-185 and 255 (bank 1; Scape Main's drum channel 9
+  selects 128), 256-303 (bank 2). Scape Main uses banks 0-2, Sea Shanty 2 bank 0 only. Index 14 = music samples, 612 unnamed groups (4.3 MB, median 4 KB, largest 54 KB).
+- No allowed source decodes index 15 or 14: RuneLite's cache module (master, checked 2026-12-12) has
+  `TrackLoader` only, no patch or sample loader. The sim therefore plays no music yet.
 
 ## 12. Maps, index 5 (verified on region 9551 and 9043)
 

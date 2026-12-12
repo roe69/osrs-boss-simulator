@@ -166,6 +166,16 @@ RuneLite's cache module does not synthesise; the oscillator, envelope, gate, ech
 and the area-sound attenuation in `src/audio/mix.ts` are written from the game client's observed behaviour.
 WebAudio playback is our own.
 
+#### Music (`src/cache/music.ts`)
+
+The music track format (index 6) is read as in
+`cache/src/main/java/net/runelite/cache/definitions/loaders/TrackLoader.java` at commit
+`2bb7dcedb35585579b7157a9f0a23c8a237c8d03` (unchanged there since 2017), under the BSD 2-Clause licence above:
+
+- Copyright (c) 2017, Adam <Adam@sigterm.info>: `TrackLoader` (`music.ts`: jagexTrackToMidi)
+
+The standard MIDI parser and tempo map in `music.ts` (parseMidi) are our own.
+
 #### UI module (`src/ui`)
 
 No RuneLite code is ported. The sprite and font ids in `src/ui/draw/ids.ts` are the cache's own sprite group

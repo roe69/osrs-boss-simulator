@@ -12,6 +12,7 @@ export const Archive = {
   Configs: 2,
   Sounds: 4,
   Maps: 5,
+  MusicTracks: 6,
   Models: 7,
   Sprites: 8,
   Textures: 9,
