@@ -202,6 +202,7 @@ The front boss is never scaled. Orientations are JAU11 (0 south, 512 west, 1024 
       beside?: '<loc or actor>' | 'boss', // stands next to that prop and faces it (below); not with path
       overhead?: 'melee' | 'missiles' | 'magic' | ..., // overhead prayer icon (below)
       hp?: 99,              // a player's hitpoints: a health bar from its first hit (below)
+      orbit?: { around, radius, periodTicks, phase?: 0 }, scale?: 128, // an npc that circles like an orbiting item (Loot, below)
       look?: { female?: boolean, skin?: 0..13, hair?: 0..29, style?: 0..9 | 0..10, beard?: -1..7,
              torso?, arms?, hands?, legs?, feet?, torsoColor?: 0..28, legsColor?: 0..28, feetColor?: 0..5 }, // a player's body (below)
       hidden?: true },
@@ -349,6 +350,12 @@ Floating items can appear one after another, circle a point, bob, be thrown out 
   0.41 of the speed (`TUMBLE_WOBBLE`), so the item turns on two axes. It replaces `spin` (the vertical turn is
   ignored) and rides on top of `orbit` / `hover` / `drop`. The rotation matrix (Rodrigues, `tumbleAt` in
   `render/loot.ts`) is rebuilt per frame from the elapsed cycle, into one shared array.
+- An npc actor with `orbit` (same fields as an item's; `phase` defaults to 0) circles the same way in the same
+  circle, so it takes the slot of an item with the same `around`, `radius`, `periodTicks` and `phase`. It stays
+  upright, faces along its way and plays its def's walk seq. Each tick it glides along the chord between its point on
+  the circle now and a tick later (`ActorView.forceMove` with `to` and `walk`; `at` only places it in the camera fit).
+  Not with `path`, `beside` or a `move` step. `scale` (8..1024, 128 = the scene's own scale) sizes an actor like an
+  item's `scale`; the def's own resize applies on top. A walk seq the npc has is loaded with it.
 - `hover`: bobs up and down `amp` units (0..256) every `periodTicks` (2..300), each item a different phase; `true` =
   10 units every 5 ticks. Works with or without an orbit.
 - `drop: { from, tick }`: from `tick` of the loop the item arcs out of the actor (from the point it stood at when

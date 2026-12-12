@@ -1677,7 +1677,11 @@ async function boot(): Promise<void> {
       const npcs = (scene.actors ?? []).flatMap((a) => (a.npc === undefined ? [] : [a.npc]));
       const locDefs = [...(scene.locs ?? []), ...(scene.decor ?? [])].flatMap((l) => assets.loc(l.loc) ?? []);
       await assets.require({
-        seqs: [...npcs.map((id) => assets.npc(id)?.standSeq ?? -1), ...locDefs.map((d) => d.anim)].filter((s) => s >= 0),
+        seqs: [
+          ...npcs.map((id) => assets.npc(id)?.standSeq ?? -1),
+          ...(scene.actors ?? []).flatMap((a) => (a.orbit && a.npc !== undefined ? [assets.npc(a.npc)?.walkSeq ?? -1] : [])),
+          ...locDefs.map((d) => d.anim),
+        ].filter((s) => s >= 0),
         models: locDefs.flatMap((d) => d.models.map((m) => m.model)),
       }, key ? tracked(`${key}:b`) : undefined);
     } catch (e) {

@@ -662,7 +662,8 @@ const createSimRenderer = (canvas: HTMLCanvasElement, assets: Assets, initial: R
         if (m) {
           const seqs = moveSeqs(a, def);
           // ownMoveSeq: after transformNpc the mover can hold the old form's seq until its next cycle.
-          const base = mv && isMoveSeq(a.baseSeq, seqs) && ownMoveSeq(mv.seq, seqs) ? mv.seq : a.baseSeq;
+          const base = a.forceMove?.walk && seqs.walk !== -1 ? seqs.walk
+            : mv && isMoveSeq(a.baseSeq, seqs) && ownMoveSeq(mv.seq, seqs) ? mv.seq : a.baseSeq;
           const pose = posed(m, a.actionSeq, base, frame.cycle, base !== seqs.stand, a.dead);
           const at: Placement = {
             x: p[0], y: p[1], z: p[2], orientation, pitch: 0,

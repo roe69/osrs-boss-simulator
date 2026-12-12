@@ -66,6 +66,10 @@ export interface ForceMove {
   readonly from: Tile;
   readonly startCycle: Cycle;
   readonly endCycle: Cycle;
+  /** Stage scenes only: the end point (may be fractional) instead of the actor's tile. */
+  readonly to?: { readonly x: number; readonly y: number };
+  /** Stage scenes only: the actor plays its def's walk seq while it slides. */
+  readonly walk?: true;
 }
 
 /** Share of a forced movement done at a (fractional) cycle, 0..1. */
