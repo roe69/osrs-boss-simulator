@@ -1259,10 +1259,19 @@ export function createScenePlayer(scene: StageScene, anchor: SceneAnchor, defs: 
           clicks.push({ sprite: CROSS, frames: CLICK_FRAMES, frameMs: 100, once: true, startCycle: t * C - CLICK_LEAD, tile: tileOf(s.move.to), on: null, scale: K });
         }
       }
+      // A hidden actor draws no view to turn toward, so facing it is an angle to its tile instead (a host's invisible
+      // mark: the recap's crowd watching the TV it draws over the stage).
+      const hiddenTarget = (f: string | number | undefined): Tile | null =>
+        (typeof f === 'string' && keyOf.has(f) && !visible.get(f) ? tiles.get(f) ?? null : null);
       const faceKey = (f: string | number | undefined): ActorKey | null =>
-        (typeof f === 'string' && f !== 'viewer' && !(fixed && f === 'boss') ? keyOf.get(f) ?? null : null);
-      const faceAngle = (f: string | number | undefined, t: Tile, size: number): number =>
-        (typeof f === 'number' ? f : fixed && f === 'boss' ? towardBoss(t, size) : anchor.orientation);
+        (typeof f === 'string' && f !== 'viewer' && !(fixed && f === 'boss') && !hiddenTarget(f) ? keyOf.get(f) ?? null : null);
+      const toward = (t: Tile, size: number, to: Tile): number =>
+        Math.round((Math.atan2(-(to.x + 0.5 - t.x - size / 2), -(to.y + 0.5 - t.y - size / 2)) * 1024) / Math.PI) & 2047;
+      const faceAngle = (f: string | number | undefined, t: Tile, size: number): number => {
+        const mark = hiddenTarget(f);
+        if (mark) return toward(t, size, mark);
+        return typeof f === 'number' ? f : fixed && f === 'boss' ? towardBoss(t, size) : anchor.orientation;
+      };
       const views: ActorView[] = [];
       // Each actor's centre (world tiles) and a launch height, for orbits and drops.
       const centres = new Map<string, readonly [number, number, number]>([['boss', [cx, cy, anchor.size * 100 * 0.6]]]);
