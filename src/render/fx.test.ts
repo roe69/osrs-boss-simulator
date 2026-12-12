@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
-  FLOOR_REACH, FOG_SHEETS, FX_FLOATS, FxWriter, REFLECTION, SPARKLE, SPARKLE_FLOATS, SPOTLIGHT, STAGE_FOG, emitShaft, emitSparkles, sparkleField,
+  BEAM_FLOATS, FLOOR_REACH, FOG_SHEETS, FX_FLOATS, FxWriter, REFLECTION, SPARKLE, SPARKLE_FLOATS, SPOTLIGHT, STAGE_FOG, emitBeams, emitShaft, emitSparkles, sparkleField,
   spotColor, stageFogColor, type LobbyStage, type LobbyStand,
 } from './fx';
 import { backdropTarget, buildLobbyFx, easeToward, lobbyScene } from './renderer';
+import { LOOT } from './loot';
 import { FX_FRAG } from './shaders/fx';
 import { FRAG, VERT } from './shaders/main';
 
@@ -142,6 +143,24 @@ describe('boss select stage fx', () => {
     emitSparkles(w, decor, field, n, 1, rgb);
     expect(w.count).toBeGreaterThan(6);
     expect(w.count).toBeLessThanOrEqual(6 + 6 * n);
+  });
+
+  it('builds a loot glow as a halo and a floor pool, never taller than about an item, fading with height', () => {
+    const w = new FxWriter(16), list = new Float32Array(BEAM_FLOATS);
+    list.set([100, 50, 200, 1, 0.5, 0, 1, 1, 3, 0]);
+    emitBeams(w, list, 1, 1, 0);
+    expect(w.count).toBe(12);
+    const d = w.floats();
+    const top = (v: number) => at(d, v, 1);
+    // Halo (first quad) stays within its radius of the item; the pool (second) lies flat just above the floor.
+    for (let v = 0; v < 6; v++) expect(Math.abs(top(v) - 50)).toBeLessThanOrEqual(LOOT.haloRadius + 1e-3);
+    for (let v = 6; v < 12; v++) expect(top(v)).toBe(47);
+    const low = at(d, 6, 9);
+    list[BEAM_FLOATS - 1] = 300;
+    w.reset();
+    emitBeams(w, list, 1, 1, 0);
+    expect(at(w.floats(), 6, 9)).toBeLessThan(low);
+    expect(at(w.floats(), 0, 9)).toBeCloseTo(LOOT.haloGain, 6);
   });
 
   it('aims the backdrop at the boss axis in clip space and eases it frame-rate independently', () => {
