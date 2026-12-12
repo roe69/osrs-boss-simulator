@@ -1,7 +1,7 @@
 // Stage embed mode (docs/embed.md): `?embed=stage` shows only the boss select stage, for a host page that frames
 // the sim as a 3D showcase and drives it with postMessage. Pure: the query and message contract.
 
-import type { EncounterInfo } from '../shared';
+import type { EncounterInfo, ShowcaseInfo } from '../shared';
 import type { RingFit } from './ring';
 
 /** The embed query: the ring's slot keys in order (null = every boss, the usual order) and the asked front slot. */
@@ -41,11 +41,14 @@ export function parseEmbed(search: string, known: readonly string[]): EmbedQuery
   return { bosses: ids.length ? ids : null, front: q.get('front'), fit: q.get('fit') === 'front' ? 'front' : 'ring', solo: q.get('solo') === '1', preload: q.get('preload') === '1', arena: q.get('arena') === '1' };
 }
 
-/** The stage entry of a cache npc slot: no fight, no setup, only what the ring and its dock DOM read. */
-export function npcSlotInfo(npcId: number, name: string): EncounterInfo {
+/**
+ * The stage entry of a cache npc slot: no fight, no setup, only what the ring and its dock DOM read. `showcase`: the
+ * seqs it plays (stageNpcSeqs.ts npcShowcase), none = it only idles.
+ */
+export function npcSlotInfo(npcId: number, name: string, showcase?: ShowcaseInfo): EncounterInfo {
   return {
     id: `npc:${npcId}`, name: name || `Npc ${npcId}`, subtitle: '', wikiUrl: '', tags: [], lobbyNpcId: npcId,
-    options: [], presets: [], practice: [],
+    options: [], presets: [], practice: [], ...(showcase ? { showcase } : {}),
   };
 }
 

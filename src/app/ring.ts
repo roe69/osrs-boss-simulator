@@ -342,6 +342,10 @@ export function cylinderBox(e: LobbyExtent, pitch: number, distance: number, w: 
 export interface FitPart extends LobbyExtent {
   readonly x: number;
   readonly z: number;
+  /** A spot something only passes through (a scene actor's move target): kept in view, but the view is not centred on it. */
+  readonly loose?: boolean;
+  /** A scene player standing there (frontView's `capActors`). */
+  readonly actor?: boolean;
 }
 
 /** Depth (units) a point must be in front of the eye to count in partsBox (the renderer's near limit). */
@@ -387,9 +391,10 @@ export function partsBox(parts: readonly FitPart[], pitch: number, distance: num
 /**
  * Stage embed `fit=front` size rule, shares of the stage (own values, by eye): the front model's drawn height is
  * `height` of the stage's height, unless its width would pass `width` of the stage's width (then it is that wide);
- * with a scene the model and its props together stay inside `parts` of each side.
+ * with a scene the model and its props together stay inside `parts` of each side, and a scene's player is at most
+ * `actor` of the height (beside a boss not much taller than a player the camera stands further back).
  */
-export const FRONT_FIT = { height: 0.55, width: 0.7, parts: 0.9 } as const;
+export const FRONT_FIT = { height: 0.55, width: 0.7, parts: 0.9, actor: 0.3 } as const;
 /** fit=front camera distance range: nearer than the ring's, so a small npc still reaches FRONT_FIT. */
 export const FRONT_DISTANCE = { min: 300, max: RING_DISTANCE.max } as const;
 
@@ -415,26 +420,40 @@ const union = (a: Rect, b: Rect): Rect => {
 };
 
 /**
- * The front slot's model box (`model` of its cylinder's box) and the box of it with its props, at a distance. Screen
- * px, no lens shift.
+ * The front slot's model box (`model` of its cylinder's box), the box of it with its props (`all`) and with only the
+ * props that stay put (`core`: no `loose` ones), at a distance. Screen px, no lens shift.
  */
-export function frontBoxes(parts: readonly FitPart[], pitch: number, distance: number, w: number, h: number, model: ModelInBox = WHOLE_BOX): { model: Rect; all: Rect } {
+export function frontBoxes(parts: readonly FitPart[], pitch: number, distance: number, w: number, h: number, model: ModelInBox = WHOLE_BOX): { model: Rect; all: Rect; core: Rect } {
   const m = subBox(partsBox(parts.slice(0, 1), pitch, distance, w, h), model);
-  return { model: m, all: parts.length > 1 ? union(m, partsBox(parts.slice(1), pitch, distance, w, h)) : m };
+  const rest = parts.slice(1), fixed = rest.filter((p) => !p.loose);
+  const all = rest.length ? union(m, partsBox(rest, pitch, distance, w, h)) : m;
+  return { model: m, all, core: fixed.length === rest.length ? all : fixed.length ? union(m, partsBox(fixed, pitch, distance, w, h)) : m };
 }
+
+/** One axis of the lens shift: centres the span [c0, c0 + cs] in the stage span [s0, s0 + ss] with [a0, a0 + as] still inside it (a wider one is centred itself). */
+const centred = (s0: number, ss: number, c0: number, cs: number, a0: number, as: number): number => {
+  if (as >= ss) return s0 + ss / 2 - (a0 + as / 2);
+  return Math.min(s0 + ss - (a0 + as), Math.max(s0 - a0, s0 + ss / 2 - (c0 + cs / 2)));
+};
 
 /**
  * A slot's own camera for `fit=front`: its parts (its stand cylinder, then any scene props) at its pitch, the
  * nearest distance at which the model box keeps FRONT_FIT (height share, width cap, props inside `parts`), within
- * FRONT_DISTANCE; the lens shift centres the model and props on the stage. Fitted by height, not by the limiting
+ * FRONT_DISTANCE; the lens shift centres the model and the props that stay put on the stage, the `loose` ones still
+ * inside it. Fitted by height, not by the limiting
  * side, so a wide stage and a tall one draw the boss at the same share of the height.
  */
-export function frontView(parts: readonly FitPart[], pitch: number, stage: Rect, w: number, h: number, model: ModelInBox = WHOLE_BOX): RingView {
+export function frontView(parts: readonly FitPart[], pitch: number, stage: Rect, w: number, h: number, model: ModelInBox = WHOLE_BOX, capActors = false): RingView {
+  // A scene's players beside a small boss: each stays under FRONT_FIT.actor where it stands.
+  const actors = capActors ? parts.slice(1).filter((p) => p.actor) : [];
   const over = (d: number): number => {
     const b = frontBoxes(parts, pitch, d, w, h, model);
+    let tall = 0;
+    for (const a of actors) tall = Math.max(tall, partsBox([a], pitch, d, w, h).h);
     return Math.max(
       b.model.h / (FRONT_FIT.height * stage.h), b.model.w / (FRONT_FIT.width * stage.w),
       b.all.w / (FRONT_FIT.parts * stage.w), b.all.h / (FRONT_FIT.parts * stage.h),
+      tall / (FRONT_FIT.actor * stage.h),
     );
   };
   let lo = 30, hi = 60000;
@@ -444,8 +463,8 @@ export function frontView(parts: readonly FitPart[], pitch: number, stage: Rect,
     else hi = mid;
   }
   const distance = Math.min(FRONT_DISTANCE.max, Math.max(FRONT_DISTANCE.min, hi));
-  const b = frontBoxes(parts, pitch, distance, w, h, model).all;
-  return { pitch, distance, shiftX: stage.x + stage.w / 2 - (b.x + b.w / 2), shiftY: stage.y + stage.h / 2 - (b.y + b.h / 2) };
+  const { all, core } = frontBoxes(parts, pitch, distance, w, h, model);
+  return { pitch, distance, shiftX: centred(stage.x, stage.w, core.x, core.w, all.x, all.w), shiftY: centred(stage.y, stage.h, core.y, core.h, all.y, all.h) };
 }
 
 /** fit=front: a neighbour whose drawn box covers more than `from` of the stage fades, gone at `to`. Own values. */
@@ -505,6 +524,8 @@ export interface FitSlot {
   readonly model?: ModelInBox;
   /** `front`: the cylinder's place toward the viewer from the slot's axis, units (default 0, on the axis). */
   readonly z?: number;
+  /** `front`: each `actor` prop (a scene player) is kept under FRONT_FIT.actor of the stage's height (a small boss is then drawn smaller than FRONT_FIT.height). */
+  readonly capActors?: boolean;
 }
 
 /**
@@ -513,7 +534,7 @@ export interface FitSlot {
  */
 export function ringViews(fit: RingFit, slots: readonly FitSlot[], stage: Rect, w: number, h: number, fill = RING_ENVELOPE_FILL): RingView[] {
   if (fit === 'front') {
-    return slots.map((s) => frontView([{ x: 0, z: s.z ?? 0, radius: s.extent.radius, top: s.extent.top }, ...(s.props ?? [])], s.pitch, stage, w, h, s.model));
+    return slots.map((s) => frontView([{ x: 0, z: s.z ?? 0, radius: s.extent.radius, top: s.extent.top }, ...(s.props ?? [])], s.pitch, stage, w, h, s.model, s.capActors));
   }
   const all = ringEnvelope(slots.map((s) => s.extent));
   const view = ringView(all, all, RING_PITCH, stage, w, h, fill);

@@ -447,6 +447,41 @@ describe('ring camera', () => {
     expect(near.y).toBeGreaterThan(feet.y);
   });
 
+  it('fit=front centres on the props that stay put: a loose one (a move target) is kept in view without pulling the boss off centre', () => {
+    const w = 960, h = 480, stage = { x: 0, y: 0, w, h };
+    const extent = { radius: 200, top: 400 }, pitch = 1600;
+    const far = { x: 700, z: 256, radius: 64, top: 200 };
+    const view = (props: typeof far[] | (typeof far & { loose?: boolean })[]): RingView => ringViews('front', [{ extent, pitch, props }], stage, w, h)[0]!;
+    const fixed = view([far]), loose = view([{ ...far, loose: true }]);
+    // The same distance either way (both keep it in view); only the centring differs.
+    expect(loose.distance).toBeCloseTo(fixed.distance, 6);
+    const centreOf = (v: RingView): number => { const b = frontBoxes([{ x: 0, z: 0, ...extent }], pitch, v.distance, w, h).model; return b.x + b.w / 2 + v.shiftX; };
+    expect(centreOf(loose)).toBeCloseTo(w / 2, 3);
+    expect(centreOf(fixed)).toBeLessThan(w / 2 - 20);
+    const all = frontBoxes([{ x: 0, z: 0, ...extent }, far], pitch, loose.distance, w, h).all;
+    expect(all.x + loose.shiftX).toBeGreaterThanOrEqual(-1e-6);
+    expect(all.x + all.w + loose.shiftX).toBeLessThanOrEqual(w + 1e-6);
+    // A loose prop that would leave the stage pulls the view just far enough to stay inside it.
+    const edge = { x: 1400, z: 256, radius: 64, top: 200, loose: true };
+    const tight = ringViews('front', [{ extent, pitch, props: [edge] }], { x: 300, y: 0, w: w - 300, h }, w, h)[0]!;
+    const box = frontBoxes([{ x: 0, z: 0, ...extent }, edge], pitch, tight.distance, w, h).all;
+    expect(box.x + box.w + tight.shiftX).toBeLessThanOrEqual(w + 1e-6);
+    expect(box.x + tight.shiftX).toBeGreaterThanOrEqual(300 - 1e-6);
+  });
+
+  it('fit=front stands further back from a small boss with players in its scene: a player is at most FRONT_FIT.actor of the height', () => {
+    const w = 1280, h = 720, stage = { x: 0, y: 0, w, h }, pitch = 1600;
+    // A player two tiles in front of the boss's feet.
+    const player = { x: 0, z: 150 + 256, radius: 64, top: 200, actor: true };
+    const view = (top: number, capActors: boolean): RingView => ringViews('front', [{ extent: { radius: 150, top }, pitch, props: [player], capActors }], stage, w, h)[0]!;
+    const playerH = (v: RingView): number => partsBox([player], pitch, v.distance, w, h).h / h;
+    // A boss barely taller than a player: without the rule the player nearly matches it on screen.
+    expect(playerH(view(270, false))).toBeGreaterThan(FRONT_FIT.actor + 0.05);
+    expect(playerH(view(270, true))).toBeCloseTo(FRONT_FIT.actor, 2);
+    // A tall boss already keeps the player small: nothing changes.
+    expect(view(900, true).distance).toBeCloseTo(view(900, false).distance, 6);
+  });
+
   it('fits one view on the envelope of every boss, so stepping between bosses never changes the zoom', () => {
     const all = ringEnvelope(models.map((m) => m.extent));
     for (const m of models) {

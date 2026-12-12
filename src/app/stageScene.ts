@@ -668,6 +668,10 @@ export interface ScenePropExtent {
   readonly z: number;
   readonly radius: number;
   readonly top: number;
+  /** A move's target tile: an actor only passes through, so a camera keeps it in view without centring on it. */
+  readonly loose?: boolean;
+  /** A player actor's own tile. */
+  readonly actor?: boolean;
 }
 
 /**
@@ -680,8 +684,8 @@ export function sceneProps(
   s: StageScene, size: number, k: number, npcSize: (id: number) => number = () => 1, locExtent: (id: number) => { radius: number; top: number } | undefined = () => undefined,
 ): ScenePropExtent[] {
   const T = 128, out: ScenePropExtent[] = [];
-  const at = (a: SceneAt, radius: number, top: number): void => {
-    out.push({ x: a[0] * k * T, z: (size / 2 + k / 2 + a[1] * k) * T, radius, top });
+  const at = (a: SceneAt, radius: number, top: number, loose = false, actor = false): void => {
+    out.push({ x: a[0] * k * T, z: (size / 2 + k / 2 + a[1] * k) * T, radius, top, ...(loose ? { loose } : {}), ...(actor ? { actor } : {}) });
   };
   if (s.frame) {
     for (const a of s.frame) at(a, 64 * k, PLAYER_TOP * k);
@@ -689,9 +693,9 @@ export function sceneProps(
   }
   for (const a of s.actors ?? []) {
     const n = a.npc === undefined ? 1 : Math.max(1, npcSize(a.npc));
-    for (const p of a.path?.length ? a.path : [a.at]) at(p, n * 64 * k, Math.max(PLAYER_TOP, n * T) * k);
+    for (const p of a.path?.length ? a.path : [a.at]) at(p, n * 64 * k, Math.max(PLAYER_TOP, n * T) * k, false, a.player !== undefined);
   }
-  for (const st of s.steps ?? []) if (st.move) at(st.move.to, 64 * k, PLAYER_TOP * k);
+  for (const st of s.steps ?? []) if (st.move) at(st.move.to, 64 * k, PLAYER_TOP * k, true);
   for (const it of s.items ?? []) {
     const top = ((it.height ?? 96) + 64) * k, r = 32 * k * ((it.scale ?? 128) / 128);
     const o = it.orbit;
@@ -1400,9 +1404,12 @@ export function createScenePlayer(scene: StageScene, anchor: SceneAnchor, defs: 
           const p = s.projectile;
           if (p && !quiet && tick <= t + p.ticks) {
             const to = typeof p.to === 'string' ? p.to : null;
+            // An actor that moves about fires from the tile it stood on at the launch: the shot does not follow it after.
+            const mv = s.actor ? moves.get(s.actor) : undefined;
             projectiles.push({
               id: SCENE_NPC_KEY + m * SCENE_LIMITS.steps + i, spotAnimId: p.id,
-              source: s.actor ? keyOf.get(s.actor)! : null, sourceTile: s.actor ? tiles.get(s.actor)! : rawTileOf(p.from!),
+              source: s.actor && !mv ? keyOf.get(s.actor)! : null,
+              sourceTile: s.actor ? (mv ? moveAt(tiles.get(s.actor)!, mv, s.at).tile : tiles.get(s.actor)!) : rawTileOf(p.from!),
               target: to ? keyOf.get(to)! : null, targetTile: to ? tiles.get(to)! : rawTileOf(p.to as SceneAt),
               startCycle: t * C + (p.delay ?? 0), endCycle: (t + p.ticks) * C, startHeight: s.actor ? up(s.actor, p.startHeight ?? 172) : (p.startHeight ?? 172) * K,
               endHeight: to ? up(to, p.endHeight ?? 124) : (p.endHeight ?? 124) * K, slope: p.slope ?? 16, progress: 64, scale: S,

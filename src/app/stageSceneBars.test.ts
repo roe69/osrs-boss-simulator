@@ -78,3 +78,30 @@ describe("a boss with several attack seqs swings a seeded pick per attack", () =
     for (let loop = 0; loop < 10; loop++) expect(p.frame(loop * 4 + 1).boss.actionSeq!.seqId).toBe(555);
   });
 });
+
+describe('a projectile from an actor that moves about', () => {
+  const scene = parsed({
+    loop: 20,
+    actors: [{ id: 'me', player: [], at: [-3, 2] }, { id: 'still', player: [], at: [3, 2] }],
+    steps: [
+      { at: 2, actor: 'me', move: { to: [-1, 2], click: false } },
+      { at: 5, actor: 'me', projectile: { id: 15, to: 'boss', ticks: 3 } },
+      { at: 5, actor: 'still', projectile: { id: 15, to: 'boss', ticks: 3 } },
+      { at: 6, actor: 'me', move: { to: [-3, 2], click: false } },
+    ],
+  });
+
+  it('leaves from the tile it stood on at the launch and stays there while it walks on', () => {
+    const p = createScenePlayer(scene, BOSS, DEFS, 0);
+    const at = (tick: number, k: number) => p.frame(tick).projectiles[k]!;
+    const stood = p.frame(5).actors.find((a) => a.key === p.keys.get('me'))!.tile;
+    for (const tick of [5, 6, 7, 8]) {
+      expect(at(tick, 0).source).toBeNull();
+      expect(at(tick, 0).sourceTile).toEqual(stood);
+    }
+    // By tick 7 he has walked off that tile: the shot did not follow.
+    expect(p.frame(7).actors.find((a) => a.key === p.keys.get('me'))!.tile).not.toEqual(stood);
+    // An actor with no moves keeps its key as the source.
+    expect(at(5, 1).source).toBe(p.keys.get('still'));
+  });
+});

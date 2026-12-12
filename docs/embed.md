@@ -17,7 +17,9 @@ A second mode, `embed=music`, plays game music with no stage at all ("Music embe
   one boss select group is a group on the ring (wider gap between groups).
 - A slot key in `bosses` may also be `npc:<id>`: any npc from the cache, by its npc id. It stands on the ring
   as its own slot: the def's model at its def scale, idling on its stand seq, facing out, spaced by its bounding
-  cylinder measured at boot (`standingExtent`). No showcase seqs, group "More". An id with no npc def or no model
+  cylinder measured at boot (`standingExtent`). Its showcase seqs (attacks, and the death a scene plays) are those of
+  the encounter it is the boss or another form of, or its own from `src/app/stageNpcSeqs.ts` (`npcShowcase`, each
+  checked against the npc's skeleton); an npc in neither only idles. Group "More". An id with no npc def or no model
   is dropped. `npcs=<id,id,...>` adds `npc:<id>` slots after the `bosses` ones. Mixed or alone, the one camera (no `fit=front`)
   still covers every slot.
 - `fit=front`: each slot gets its own camera instead of the one camera (below). Any other value or none = the one
@@ -42,7 +44,9 @@ A second mode, `embed=music`, plays game music with no stage at all ("Music embe
 - With `fit=front` the camera is fitted to the front slot alone, at its own pitch (`ringPitch`, as its dock
   portrait), by `FRONT_FIT` (`frontView` in `src/app/ring.ts`): the drawn model is 0.55 of the stage's height,
   unless that would make it wider than 0.7 of the stage's width, at any frame aspect; with a scene set the model and
-  the scene's props stay inside 0.9 of each side. The model and props are centred on the stage. The model's box is
+  the scene's props stay inside 0.9 of each side, and a scene with players keeps each player under 0.3 of the height (a
+  boss not much taller than a player is then drawn smaller than 0.55). The model and the props that stay put are centred on the stage; a
+  `move` step's target tile (an actor only passes through it) is kept in view but does not pull the centre. The model's box is
   not its standing cylinder (loose round most models, Kree'arra's model is about half its height): at boot each
   slot is drawn alone once from its front, stand pose, and where its hull sits in the cylinder's screen box is kept
   (`measureModels` in `src/app/main.ts`; a lobby loc such as the Olm keeps the cylinder). A neighbour whose drawn
@@ -278,7 +282,8 @@ The front boss is never scaled. Orientations are JAU11 (0 south, 512 west, 1024 
 - `seq: 'attack'` on the boss is one of the front boss's showcase seqs: a boss with several (the Nightmare's melee, magic, ranged, claws) swings a seeded pick per attack (step and loop number), one with a single seq always that; a boss drawn as a loc (the Olm) plays it on The Olm stands its two claws beside the head (`lobbyLocsBeside`, each on its own def anim, turned about the head); showcase seqs and scene seqs play on the head only.
   the loc. The boss cannot fade.
 - A step's seq, spotanim, face and fade belong to the actor named; projectiles fly from it (`to` the same
-  actor = a shot that falls onto it, as Ice Barrage's 368). A seq keeps playing until another starts; the last seq
+  actor = a shot that falls onto it, as Ice Barrage's 368); from an actor with `move` steps, from the tile it stood
+  on at the launch (the shot does not follow it as it walks on). A seq keeps playing until another starts; the last seq
   of the loop before carries into the next loop until it is replaced. A spotanim plays its frames once, as the
   client's do (its seq's frameStep never replays it). Showing a hidden actor again starts it afresh (no seq,
   spotanim or fade from before its show). A seq whose last frame is held for long (a death seq) leaves the body

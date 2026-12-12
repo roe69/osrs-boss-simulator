@@ -38,6 +38,7 @@ import {
 } from './stageScene';
 import { arenaOf, arenaOffset, type StageArena } from './stageArena';
 import { npcArenaOf } from './stageNpcArenas';
+import { npcShowcase } from './stageNpcSeqs';
 import { ORBIT_DISTANCE } from '../render/camera';
 import { createBossSelect, type SelectEntry } from '../ui/screens/bossSelect';
 import { createOverlayLayer, drawOverlayText, type GroundMark } from './overlayLayer';
@@ -197,7 +198,7 @@ async function boot(): Promise<void> {
   // Embed npc slots with no def or no model are dropped (sim:ready lists what is on the ring).
   const npcInfos = embedNpcs.flatMap((id) => {
     const def = assets.npc(id);
-    return def && def.models.length && standingExtent(assets, id) ? [npcSlotInfo(id, def.name)] : [];
+    return def && def.models.length && standingExtent(assets, id) ? [npcSlotInfo(id, def.name, npcShowcase(id, ENCOUNTERS.map((e) => e.info)))] : [];
   });
   const stageInfos = [...onStage.map((e) => e.info), ...npcInfos];
   const showcase = showcaseModels(stageInfos, (id) => assets.npc(id), (info, spawn) => {
@@ -777,6 +778,7 @@ async function boot(): Promise<void> {
           extent: sceneOnly ? EMPTY_STAND : m.extent, pitch: sceneOnly ? EMPTY_PITCH : m.pitch, model: sceneOnly ? undefined : modelIn[i],
           z: sceneOnly ? ((sceneClear(m) + k) / 2) * 128 : 0,
           props: fit === 'front' && sc ? sceneProps(sc, sceneClear(m), k, (id) => assets.npc(id)?.size ?? 1, locSize) : undefined,
+          capActors: fit === 'front' && !sceneOnly,
         };
       }), stage, w, h, embed ? RING_ENVELOPE_FILL * EMBED_FILL : RING_ENVELOPE_FILL);
       views = fitFor(stageScene);

@@ -165,7 +165,7 @@ describe('stage scene placement', () => {
     };
     const p = sceneProps(s, 3, 2, (id) => (id === 5 ? 2 : 1));
     expect(p).toEqual([
-      { x: 0, z: (1.5 + 1) * 128, radius: 128, top: PLAYER_TOP * 2 },
+      { x: 0, z: (1.5 + 1) * 128, radius: 128, top: PLAYER_TOP * 2, actor: true },
       { x: 512, z: (1.5 + 1 + 2) * 128, radius: 256, top: 256 * 2 },
       { x: 768, z: (1.5 + 1 + 2) * 128, radius: 256, top: 256 * 2 },
       { x: -256, z: (1.5 + 1) * 128, radius: 64, top: 164 * 2 },
@@ -176,6 +176,12 @@ describe('stage scene placement', () => {
     expect(tall).toEqual({ x: 0, z: (1.5 + 1 + 4) * 128, radius: 600, top: 1800 });
     const small = sceneProps(s, 3, 2, () => 1, () => ({ radius: 10, top: 20 })).at(-1);
     expect(small).toEqual({ x: 0, z: (1.5 + 1 + 4) * 128, radius: 128, top: PLAYER_TOP * 2 });
+    // A move's target is a loose prop: a camera keeps it in view without centring on it.
+    const moved = sceneProps({ loop: 4, actors: [{ id: 'me', player: [1], at: [0, 0] as const }], steps: [{ at: 1, actor: 'me', move: { to: [3, 0] as const } }] }, 3, 1);
+    expect(moved).toEqual([
+      { x: 0, z: 2 * 128, radius: 64, top: PLAYER_TOP, actor: true },
+      { x: 384, z: 2 * 128, radius: 64, top: PLAYER_TOP, loose: true },
+    ]);
   });
 
   it('scales models, spotanim heights and items with the scene, never the boss', () => {
