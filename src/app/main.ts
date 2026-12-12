@@ -213,7 +213,9 @@ async function boot(): Promise<void> {
     let p = warming.get(m.info.id);
     if (p) return p;
     const seqs = m.info.showcase?.seqs ?? [];
-    p = (seqs.length ? assets.require({ seqs }, onProgress) : Promise.resolve()).then(() => {
+    // The despawn (death) seq too: a stage scene plays it as step seq 'death'.
+    const load = [...seqs, ...(m.info.showcase?.despawn !== undefined ? [m.info.showcase.despawn] : [])];
+    p = (load.length ? assets.require({ seqs: load }, onProgress) : Promise.resolve()).then(() => {
       for (const s of seqs) readySeqs.add(s);
       const loc = m.info.lobbyLocId === undefined ? undefined : assets.loc(m.info.lobbyLocId);
       const e = standingExtent(assets, m.info.lobbyNpcId, m.info.lobbyLocId, loc && lobbyLocOffset(m.spawn, loc), seqs, m.info.lobbyStand?.standSeq);
