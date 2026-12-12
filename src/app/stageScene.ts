@@ -261,6 +261,8 @@ export const SCENE_LIMITS = {
 
 /** A dropped item's resting height (units per scene scale) when it sets none; its beam starts this many cycles after it appears. */
 const DROP_REST = 24, BEAM_LAG = 6;
+/** Share of a tumble's speed the second, square-axis roll turns at (loot.ts `tumbleAt`). */
+const TUMBLE_WOBBLE = 0.41;
 /**
  * Identity kits of the cache (identkit config): male hair 0-9, beards 10-17; female hair 45-55; the female body
  * parts (torso 56, arms 61, hands 67, legs 70, feet 79; no jaw). The colour counts are the game's palettes.
@@ -1304,6 +1306,7 @@ export function createScenePlayer(scene: StageScene, anchor: SceneAnchor, defs: 
         st.look = looks.get(a.id);
         if (a.spot) st.spots.push({ spotAnimId: a.spot.id, height: up(a.id, a.spot.height), startCycle: abs(0, n) * C });
       }
+      let bossTarget: string | undefined;
       const projectiles: ProjectileView[] = [], mapAnims: MapAnimView[] = [], marks: SceneMarkView[] = [], splats: SceneSplatView[] = [];
       for (const m of [n - 1, n]) {
         if (m < 0) continue;
@@ -1311,6 +1314,9 @@ export function createScenePlayer(scene: StageScene, anchor: SceneAnchor, defs: 
           const t = abs(s.at, m);
           if (t > tick) continue;
           const thisLoop = m === n;
+          // Who the boss is attacking: the target of its latest projectile, or whoever its attack hit.
+          if (s.actor === 'boss' && typeof s.projectile?.to === 'string' && keyOf.has(s.projectile.to)) bossTarget = s.projectile.to;
+          else if (s.by === 'boss' && s.actor && s.actor !== 'boss') bossTarget = s.actor;
           // A walking actor's own attack bits, and what its attacks do (`by`), are left out.
           const quiet = (!!s.actor && s.actor !== 'boss' && walking(s.actor, t)) || (s.by !== undefined && busyBy(s.by, t));
           if (s.actor) {
@@ -1468,7 +1474,7 @@ export function createScenePlayer(scene: StageScene, anchor: SceneAnchor, defs: 
         }
         if (it.tumble) {
           const [ax, ay, az] = it.tumble.axis, len = Math.hypot(ax, ay, az);
-          o.tumble = { x: ax / len, y: ay / len, z: az / len, speed: it.tumble.speed / C };
+          o.tumble = { x: ax / len, y: ay / len, z: az / len, speed: it.tumble.speed / C, wobble: TUMBLE_WOBBLE };
         }
         if (it.hover) {
           const h = it.hover === true ? {} : it.hover;
@@ -1490,7 +1496,7 @@ export function createScenePlayer(scene: StageScene, anchor: SceneAnchor, defs: 
       const b = act.get('boss');
       last = {
         tick, actors: views, projectiles, mapAnims, locs, objs, sprites, marks, splats, ground: groundView, crowd: crowdView,
-        boss: { actionSeq: b?.seq ?? null, spotAnims: b?.spots ?? [], facing: fixed ? null : faceKey(b?.face) },
+        boss: { actionSeq: b?.seq ?? null, spotAnims: b?.spots ?? [], facing: fixed ? null : faceKey(b?.face ?? bossTarget ?? 'me') },
       };
       return last;
     },

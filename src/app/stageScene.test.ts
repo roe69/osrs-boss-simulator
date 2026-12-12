@@ -653,3 +653,22 @@ describe('stage scene clicks, overheads and scenery', () => {
     expect(sceneTile(SOUTH, [2, 1])).toEqual({ x: Math.floor(p.x), y: Math.floor(p.y), plane: 0 });
   });
 });
+
+describe('the boss faces who it attacks', () => {
+  const T0 = 50;
+  const scene: StageScene = {
+    loop: 10,
+    actors: [{ id: 'me', player: [], at: [3, 3] }, { id: 'pal', player: [], at: [-3, 3] }],
+    steps: [
+      { at: 2, actor: 'boss', seq: 'attack', projectile: { id: 1, to: 'pal', ticks: 2 } },
+      { at: 6, actor: 'boss', seq: 'attack', projectile: { id: 1, to: 'me', ticks: 2 } },
+    ],
+  };
+  const play = createScenePlayer(scene, SOUTH, DEFS, T0);
+  const keys = play.frame(T0).actors.map((a) => a.key);
+  it('turns to the player by default, then to the latest target', () => {
+    expect(play.frame(T0).boss.facing).toBe(keys[0]);
+    expect(play.frame(T0 + 3).boss.facing).toBe(keys[1]);
+    expect(play.frame(T0 + 7).boss.facing).toBe(keys[0]);
+  });
+});

@@ -60,15 +60,36 @@ export interface Tumble {
   readonly z: number;
   /** JAU11 per client cycle (2048 = a whole turn); negative turns the other way. */
   readonly speed: number;
+  /** A second roll about an axis square to the first at this share of `speed` (absent = one axis). */
+  readonly wobble?: number;
 }
 
-/** Row-major 3x3 rotation (Rodrigues) of a tumble at a client cycle, written into out[0..8]; no allocation. */
-export function tumbleAt(t: Tumble, cycle: number, out: number[] | Float32Array): void {
-  const a = (2 * Math.PI * t.speed * cycle) / 2048, c = Math.cos(a), s = Math.sin(a), k = 1 - c;
-  const { x, y, z } = t;
+const rotA = new Float64Array(9), rotB = new Float64Array(9);
+
+/** Row-major rotation about unit (x, y, z) by `a` radians (Rodrigues) into out[0..8]. */
+function axisAngle(x: number, y: number, z: number, a: number, out: number[] | Float32Array | Float64Array): void {
+  const c = Math.cos(a), s = Math.sin(a), k = 1 - c;
   out[0] = c + x * x * k; out[1] = x * y * k - z * s; out[2] = x * z * k + y * s;
   out[3] = y * x * k + z * s; out[4] = c + y * y * k; out[5] = y * z * k - x * s;
   out[6] = z * x * k - y * s; out[7] = z * y * k + x * s; out[8] = c + z * z * k;
+}
+
+/**
+ * Row-major 3x3 rotation of a tumble at a client cycle, written into out[0..8]; no allocation. With `wobble` the roll
+ * about the axis is followed by a roll about an axis square to it, so the item turns on two axes.
+ */
+export function tumbleAt(t: Tumble, cycle: number, out: number[] | Float32Array): void {
+  const a = (2 * Math.PI * t.speed * cycle) / 2048;
+  if (!t.wobble) { axisAngle(t.x, t.y, t.z, a, out); return; }
+  axisAngle(t.x, t.y, t.z, a, rotA);
+  // The square axis: the main axis crossed with up, or with right when it is nearly up.
+  let wx = t.z, wy = 0, wz = -t.x;
+  if (Math.abs(t.y) > 0.8) { wx = 0; wy = -t.z; wz = t.y; }
+  const wl = Math.hypot(wx, wy, wz) || 1;
+  axisAngle(wx / wl, wy / wl, wz / wl, a * t.wobble, rotB);
+  for (let r = 0; r < 3; r++) {
+    for (let c = 0; c < 3; c++) out[r * 3 + c] = rotB[r * 3]! * rotA[c]! + rotB[r * 3 + 1]! * rotA[3 + c]! + rotB[r * 3 + 2]! * rotA[6 + c]!;
+  }
 }
 
 export interface Bob {

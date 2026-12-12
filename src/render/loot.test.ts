@@ -27,6 +27,17 @@ describe('tumble', () => {
     expect(ax[2]).toBeCloseTo(0);
   });
 
+  it('with a wobble stays a rotation and moves its own axis (a second axis is rolling)', () => {
+    tumbleAt({ x: 0, y: 1, z: 0, speed: 16, wobble: 0.41 }, 0, m);
+    expect(m.map((v) => Math.round(v * 1e6) / 1e6)).toEqual([1, 0, 0, 0, 1, 0, 0, 0, 1]);
+    tumbleAt({ x: 0, y: 1, z: 0, speed: 16, wobble: 0.41 }, 40, m);
+    const r = apply([1, 2, 3]);
+    expect(Math.hypot(r[0]!, r[1]!, r[2]!)).toBeCloseTo(Math.hypot(1, 2, 3));
+    expect(apply([0, 1, 0])[1]).toBeLessThan(0.999);
+    tumbleAt({ x: 0.6, y: 0, z: 0.8, speed: 16, wobble: 0.41 }, 40, m);
+    expect(m[0]! * m[4]! * m[8]!).not.toBeNaN();
+  });
+
   it('turns the other way for a negative speed', () => {
     tumbleAt({ x: 0, y: 0, z: 1, speed: -8 }, 64, m);
     expect(apply([1, 0, 0])[1]).toBeCloseTo(-1);

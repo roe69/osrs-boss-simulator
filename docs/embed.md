@@ -233,6 +233,9 @@ The front boss is never scaled. Orientations are JAU11 (0 south, 512 west, 1024 
 - An npc or loc bigger than one tile stands with its footprint's centre on its `at` (a loc's size from its def,
   turned by `rotation`), to within half a tile: footprints stay on whole world tiles while the scene's axes follow
   the slot's facing.
+- The front boss (not in a `fixed` scene) faces its target: the `face` its own step set, else the actor of its latest
+  projectile (`to`) or of the step whose hit it caused (`by: 'boss'`), else the actor `me`; it turns with the game's
+  smooth turn and keeps facing while that actor moves. A hidden target leaves the boss as it stands.
 - `beside` stands the actor as the game does to work on a loc or hit an npc: on the world tile next to that prop's
   footprint (scaled with the scene, about its centre), on the side its own `at` is on, never diagonal, facing the
   footprint's centre unless `face` is set (`besideTile`). A numeric `face` is a world orientation, so it points
@@ -324,21 +327,24 @@ Floating items can appear one after another, circle a point, bob, be thrown out 
   about one item high centred on it (it follows an orbiting item) and a soft pool of light on the floor under it that
   fades as the item rises, both a little brighter at the middle and pulsing gently, drawn premultiplied over the frame so
   they keep their colour on a pale floor (fx shader mode 6, `emitBeams` in `src/render/fx.ts`, no per-frame
-  allocation). It swells over 36 cycles from the item's appearance (+ 6 cycles), or from its landing for a `drop`;
+  allocation). They are drawn with no depth test, so terrain, walls and arena relief never cut one (over a model in
+  front of it a glow reads as bloom). It swells over 36 cycles from the item's appearance (+ 6 cycles), or from its landing for a `drop`;
   sizes are `LOOT.haloRadius` / `poolRadius` per 128 of the item's scale. A scene holds up to 32 glows drawn at once.
 - Look: items are lit with `lootLight` (the icon light with the def's ambient and contrast, lifted and flatter, since
   the light is baked in model space and the item turns), are left out of the stage fog (vertex flag 2 in `aTex.w`,
   `Placement.unfogged`), and an item with a beam takes a slight pull toward the beam's hue and a lightness lift
-  (`beamTint`, `LOOT.tintAmount`). The glow dims what is behind it by at most 0.35.
+  (`beamTint`, `LOOT.tintAmount`). The glow dims what is behind it by at most 0.2.
 - `orbit`: moves the item in a circle at its `height` (`at` then only places it in the camera fit). `around` is an
   actor id, `'boss'` (the front boss's footprint centre) or a scene tile; `radius` in scene tiles (0.25..12, scaled by
   the scene scale), `periodTicks` a whole turn (2..300, negative = the other way), `phase` (0..1 turns, default the
   item's index over the item count, so a ring of items spreads evenly). The item keeps turning at its `spin`.
 - `tumble: { axis, speed }`: the item rolls in place about its own bounding-box centre (not its base) on a fixed
   axis: `axis` any non-zero [x, y, z] (normalised by the sim), `speed` a whole number of JAU11 a tick (2048 = a whole
-  turn, negative = the other way), so a host draws a different axis per item from its own seed. It replaces `spin`
-  (the vertical turn is ignored) and rides on top of `orbit` / `hover` / `drop`. The rotation matrix (Rodrigues,
-  `tumbleAt` in `render/loot.ts`) is rebuilt per frame from the elapsed cycle, into one shared array.
+  turn, negative = the other way), so a host draws a different axis per item from its own seed. A readable rate is
+  300-600 (a whole turn every 2-4 s; 24 is one turn a minute). The sim adds a second roll about an axis square to it at
+  0.41 of the speed (`TUMBLE_WOBBLE`), so the item turns on two axes. It replaces `spin` (the vertical turn is
+  ignored) and rides on top of `orbit` / `hover` / `drop`. The rotation matrix (Rodrigues, `tumbleAt` in
+  `render/loot.ts`) is rebuilt per frame from the elapsed cycle, into one shared array.
 - `hover`: bobs up and down `amp` units (0..256) every `periodTicks` (2..300), each item a different phase; `true` =
   10 units every 5 ticks. Works with or without an orbit.
 - `drop: { from, tick }`: from `tick` of the loop the item arcs out of the actor (from the point it stood at when

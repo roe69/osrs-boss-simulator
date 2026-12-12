@@ -1120,10 +1120,13 @@ const createSimRenderer = (canvas: HTMLCanvasElement, assets: Assets, initial: R
       gl.drawArrays(gl.TRIANGLES, shaftVerts, glintVerts);
     }
     if (beamVerts > 0) {
-      // Premultiplied: light added, the floor behind dimmed a little, so the colour survives a pale floor.
+      // Premultiplied: light added, the floor behind dimmed a little, so the colour survives a pale floor. No depth
+      // test: terrain, walls and the arena's relief never cut a glow (it is soft and low, so over a model it reads as bloom).
       gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
       gl.uniform1i(fxMode, 6);
+      gl.disable(gl.DEPTH_TEST);
       gl.drawArrays(gl.TRIANGLES, shaftVerts + glintVerts, beamVerts);
+      gl.enable(gl.DEPTH_TEST);
     }
     gl.disable(gl.BLEND);
     gl.enable(gl.CULL_FACE);

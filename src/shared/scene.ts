@@ -263,7 +263,7 @@ export interface ObjView {
   /** Thrown from a point (world tiles, height units) at a client cycle onto `tile`; absent before it. */
   readonly drop?: { readonly x: number; readonly y: number; readonly height: number; readonly start: number };
   /** Rolls in place about its own centre on a fixed unit axis, JAU11 per client cycle; replaces `spin`. */
-  readonly tumble?: { readonly x: number; readonly y: number; readonly z: number; readonly speed: number };
+  readonly tumble?: { readonly x: number; readonly y: number; readonly z: number; readonly speed: number; readonly wobble?: number };
   /** A light column on the item: colour 0..255, the scene's scale in world tiles, client cycle its rise starts. */
   readonly beam?: { readonly rgb: readonly [number, number, number]; readonly k: number; readonly from: number };
   /** 0..1 size of the scene about its feet while it spawns / despawns (scales the beam); absent = 1. */
