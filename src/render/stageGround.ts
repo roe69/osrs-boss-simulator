@@ -198,6 +198,15 @@ export function buildGroundPatch(
     const alpha = Math.round(255 * smooth(rim0, 1, Math.hypot((cx - hw0) / hw0, (cz - hh0) / hh0)));
     return alpha >= 250 ? [] : [{ id: l.id, shape: l.shape, rotation: l.rotation, x: cx - hw0, y: grid.heightAt(cx, cz, l.plane) - ref, z: cz - hh0, alpha }];
   });
+  // A floor decoration of an upper plane modelled wholly under its tile's height (a ship deck's planks, 10..16
+  // units down, over the sea one plane below): flattened, the lower plane's floor would cover it, so it is raised
+  // to its tile's height.
+  const sunkDecor = (l: { shape: number; plane: number }, m: LitModel): LitModel => {
+    if (l.shape !== GROUND_DECOR || l.plane === 0 || rf) return m;
+    let top = Infinity;
+    for (let v = 0; v < m.vertexCount; v++) top = Math.min(top, m.vy[v]!);
+    return top > 0 && top < Infinity ? { ...m, vy: m.vy.map((y) => y - top) } : m;
+  };
   // The game's paint order: lower planes first, then the map's own order.
   const drawn = taken.filter((l) => !isLive(l)).map((l, i) => [l, i] as const).sort((a, b) => a[0].plane - b[0].plane || a[1] - b[1]).flatMap(([l]) => {
     const m = model(l.id, l.shape, l.rotation);
@@ -216,7 +225,7 @@ export function buildGroundPatch(
   });
   const layers = paintLayers(drawn.map((e) => e.box));
   drawn.forEach(({ l, m, cx, cz }, i) => {
-    emitStatic(m, grid, l.plane, cx, cz, true, defs, out, see, GROUND.decorBias + GROUND.layerBias * layers[i]!, byId);
+    emitStatic(sunkDecor(l, m), grid, l.plane, cx, cz, true, defs, out, see, GROUND.decorBias + GROUND.layerBias * layers[i]!, byId);
   });
   out.append(see);
   const n = out.count;
