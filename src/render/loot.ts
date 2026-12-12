@@ -20,6 +20,9 @@ export const LOOT = {
   poolRadius: 84,
   poolGain: 0.9,
   poolReach: 170,
+  /** The halo stands this far (units per 128 of scale) behind the item, away from the eye; the pool floats this far over the floor. */
+  haloBack: 48,
+  poolLift: 24,
   /** Share (of 128) the item under a beam is pulled toward the beam's hue and lifted toward `tintLight` lightness. */
   tintAmount: 20,
   tintLight: 100,

@@ -1073,7 +1073,7 @@ const createSimRenderer = (canvas: HTMLCanvasElement, assets: Assets, initial: R
     }
     glintVerts = fxDyn.count - shaftVerts;
     // Loot beams last (their own mode), facing the eye like the shafts.
-    emitBeams(fxDyn, beams, beamCount, rx, rz);
+    emitBeams(fxDyn, beams, beamCount, rx, rz, view.eyeX, view.eyeZ);
     beamVerts = fxDyn.count - shaftVerts - glintVerts;
     if (fxDyn.count > 0) {
       gl.bindBuffer(gl.ARRAY_BUFFER, fxDynBuf);

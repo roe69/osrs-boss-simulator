@@ -148,17 +148,19 @@ describe('boss select stage fx', () => {
   it('builds a loot glow as a halo and a floor pool, never taller than about an item, fading with height', () => {
     const w = new FxWriter(16), list = new Float32Array(BEAM_FLOATS);
     list.set([100, 50, 200, 1, 0.5, 0, 1, 1, 3, 0]);
-    emitBeams(w, list, 1, 1, 0);
+    emitBeams(w, list, 1, 1, 0, 100, 900);
     expect(w.count).toBe(12);
     const d = w.floats();
     const top = (v: number) => at(d, v, 1);
     // Halo (first quad) stays within its radius of the item; the pool (second) lies flat just above the floor.
     for (let v = 0; v < 6; v++) expect(Math.abs(top(v) - 50)).toBeLessThanOrEqual(LOOT.haloRadius + 1e-3);
-    for (let v = 6; v < 12; v++) expect(top(v)).toBe(47);
+    for (let v = 6; v < 12; v++) expect(top(v)).toBe(50 - LOOT.poolLift);
+    // The halo stands behind the item, away from the eye (100, 900): farther than the item's z of 200.
+    for (let v = 0; v < 6; v++) expect(at(d, v, 2)).toBeCloseTo(200 - LOOT.haloBack, 6);
     const low = at(d, 6, 9);
     list[BEAM_FLOATS - 1] = 300;
     w.reset();
-    emitBeams(w, list, 1, 1, 0);
+    emitBeams(w, list, 1, 1, 0, 100, 900);
     expect(at(w.floats(), 6, 9)).toBeLessThan(low);
     expect(at(w.floats(), 0, 9)).toBeCloseTo(LOOT.haloGain, 6);
   });
