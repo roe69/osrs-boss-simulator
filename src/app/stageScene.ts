@@ -46,6 +46,11 @@ export interface SceneActor {
   readonly beside?: string;
   /** Overhead prayer icon over its head from each loop start; a step's `overhead` changes it. */
   readonly overhead?: SceneOverhead;
+  /**
+   * Hitpoints (1..9999), players only: from its first hitsplat of the loop it wears the game's health bar over its head,
+   * emptying by each splat's amount (0 at the death) and hiding 10 ticks after the last one.
+   */
+  readonly hp?: number;
   /** A player's body (see SceneLook); default the male default look. */
   readonly look?: SceneLook;
   readonly hidden?: boolean;
@@ -344,6 +349,7 @@ export function parseScene(data: unknown): { scene: StageScene } | { error: stri
     if (a.seq !== undefined && !isId(a.seq)) return err(`${w}: seq is a seq id`);
     if (a.spot !== undefined && !spotOk(a.spot)) return err(`${w}: spot is { id, height }`);
     if (a.overhead !== undefined && !isOverhead(a.overhead)) return err(`${w}: overhead is a headicon name`);
+    if (a.hp !== undefined && !(typeof a.hp === 'number' && Number.isInteger(a.hp) && a.hp >= 1 && a.hp <= 9999 && isPlayer)) return err(`${w}: hp is a player's hitpoints, 1..9999`);
     if (a.look !== undefined) {
       const l = a.look;
       const bad = isObj(l) ? Object.keys(l).find((k) => !['female', 'skin', 'hair', 'style', 'beard', ...PART_FIELDS, 'torsoColor', 'legsColor', 'feetColor'].includes(k)) : 'look';
@@ -607,6 +613,8 @@ export interface SceneAnchor {
   readonly key: ActorKey;
   /** Its first showcase seq (step seq 'attack'), -1 = none. */
   readonly attackSeq: number;
+  /** Every attack seq it has (step seq 'attack' draws one per attack, seeded); absent = only `attackSeq`. */
+  readonly attackSeqs?: readonly number[];
   /** Its despawn (death) seq (step seq 'death'), -1 or absent = none. */
   readonly deathSeq?: number;
   /**
@@ -851,6 +859,17 @@ export interface SceneSplatView {
   readonly scale: number;
 }
 
+/** A health bar over an actor (actor `hp`), the share of its hitpoints left. */
+export interface SceneBarView {
+  readonly on: ActorKey;
+  readonly ratio: number;
+  /** Drawn size, 1 = the game's 30 x 5 px bar (the scene's scale). */
+  readonly scale: number;
+}
+
+/** Ticks a health bar stays up after the last hit (the game's 6 s). */
+export const SCENE_BAR_TICKS = 10;
+
 /** One tick of the scene: views to add to the stage snapshot, and what the front boss does. */
 export interface SceneFrame {
   readonly tick: number;
@@ -863,6 +882,8 @@ export interface SceneFrame {
   readonly marks: readonly SceneMarkView[];
   /** Hitsplats still showing this tick (a frame draws those under SCENE_SPLAT_CYCLES old), oldest first. */
   readonly splats: readonly SceneSplatView[];
+  /** Health bars showing this tick. */
+  readonly bars: readonly SceneBarView[];
   /** The scene's ground patch (the same object every tick), null = none. */
   readonly ground: GroundView | null;
   /** The scene's crowd (the same object every tick), null = none. */
@@ -1020,7 +1041,7 @@ export function createScenePlayer(scene: StageScene, anchor: SceneAnchor, defs: 
    * A fixed scene: 'boss' is now this ring boss (the scene keeps its place and loop). With the engine tick, actors
    * re-placed for its size walk to their new tiles from the next tick; without it they are there at once.
    */
-  bind(boss: Pick<SceneAnchor, 'key' | 'attackSeq' | 'deathSeq'> & { readonly size?: number }, tick?: number): void;
+  bind(boss: Pick<SceneAnchor, 'key' | 'attackSeq' | 'attackSeqs' | 'deathSeq'> & { readonly size?: number }, tick?: number): void;
   /** The actor key each scene actor id draws under ('boss' = the bound boss). */
   readonly keys: ReadonlyMap<string, ActorKey>;
 } {
@@ -1173,8 +1194,17 @@ export function createScenePlayer(scene: StageScene, anchor: SceneAnchor, defs: 
     list.push({ at: s.at, to: tileOf(s.move.to), stride: s.move.run || K > 1 ? 2 : 1 });
     moves.set(s.actor, list);
   }
-  let attackSeq = anchor.attackSeq, deathSeq = anchor.deathSeq ?? -1;
-  const seqOf = (s: SceneStep): number => (s.seq === 'attack' ? attackSeq : s.seq === 'death' ? deathSeq : (s.seq as number));
+  let attackSeq = anchor.attackSeq, attackSeqs = anchor.attackSeqs, deathSeq = anchor.deathSeq ?? -1;
+  // A boss with several attack seqs swings a seeded pick of them per attack (step, loop number), never one every time.
+  const seqOf = (s: SceneStep, loop: number, idx: number): number => {
+    if (s.seq === 'death') return deathSeq;
+    if (s.seq !== 'attack') return s.seq as number;
+    if (!attackSeqs || attackSeqs.length < 2) return attackSeq;
+    let h = (Math.imul(idx + 1, 0x9e3779b1) ^ Math.imul(loop + 7, 0x85ebca6b) ^ Math.imul(s.at + 3, 0xc2b2ae35)) >>> 0;
+    h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d) >>> 0;
+    h = (h ^ (h >>> 12)) >>> 0;
+    return attackSeqs[h % attackSeqs.length]!;
+  };
   const C = CYCLES_PER_TICK;
   // A fixed scene is moved with the camera at draw time and the boss is not: facing the boss is a fixed angle toward
   // the anchor's centre (where every front boss stands), and the boss faces no scene actor.
@@ -1251,6 +1281,7 @@ export function createScenePlayer(scene: StageScene, anchor: SceneAnchor, defs: 
     bind(boss, tick) {
       keyOf.set('boss', boss.key);
       attackSeq = boss.attackSeq;
+      attackSeqs = boss.attackSeqs;
       deathSeq = boss.deathSeq ?? -1;
       if (boss.size !== undefined) {
         const before = new Map(actors.map((a) => [a.id, tick === undefined ? tiles.get(a.id)! : baseAt(a.id, tick)?.tile ?? tiles.get(a.id)!]));
@@ -1313,6 +1344,8 @@ export function createScenePlayer(scene: StageScene, anchor: SceneAnchor, defs: 
       }
       let bossTarget: string | undefined;
       const projectiles: ProjectileView[] = [], mapAnims: MapAnimView[] = [], marks: SceneMarkView[] = [], splats: SceneSplatView[] = [];
+      const hpOf = new Map(actors.filter((a) => a.hp).map((a) => [a.id, a.hp!]));
+      const dmg = new Map<string, { lost: number; last: number }>();
       for (const m of [n - 1, n]) {
         if (m < 0) continue;
         for (const { s, i } of ordered) {
@@ -1322,13 +1355,19 @@ export function createScenePlayer(scene: StageScene, anchor: SceneAnchor, defs: 
           // Who the boss is attacking: the target of its latest projectile, or whoever its attack hit.
           if (s.actor === 'boss' && typeof s.projectile?.to === 'string' && keyOf.has(s.projectile.to)) bossTarget = s.projectile.to;
           else if (s.by === 'boss' && s.actor && s.actor !== 'boss') bossTarget = s.actor;
+          if (thisLoop && s.hit && s.actor && hpOf.has(s.actor) && t >= (shownAt.get(s.actor) ?? -Infinity)) {
+            const b = dmg.get(s.actor) ?? { lost: 0, last: t };
+            b.lost += s.hit.amount;
+            b.last = t;
+            dmg.set(s.actor, b);
+          }
           // A walking actor's own attack bits, and what its attacks do (`by`), are left out.
           const quiet = (!!s.actor && s.actor !== 'boss' && walking(s.actor, t)) || (s.by !== undefined && busyBy(s.by, t));
           if (s.actor) {
             const st = stateOf(s.actor);
             // Showing an actor again starts it afresh: no seq, spotanim or fade from before.
             const fresh = t >= (shownAt.get(s.actor) ?? -Infinity);
-            if (fresh && !quiet && s.seq !== undefined && seqOf(s) >= 0) st.seq = { seqId: seqOf(s), startCycle: t * C };
+            if (fresh && !quiet && s.seq !== undefined && seqOf(s, m, i) >= 0) st.seq = { seqId: seqOf(s, m, i), startCycle: t * C };
             if (fresh && !quiet && s.spot) st.spots.push({ spotAnimId: s.spot.id, height: up(s.actor, s.spot.height), startCycle: t * C });
             if (thisLoop && s.face !== undefined) st.face = mapFace(s.face);
             if (thisLoop && s.overhead !== undefined) st.overhead = s.overhead;
@@ -1498,9 +1537,13 @@ export function createScenePlayer(scene: StageScene, anchor: SceneAnchor, defs: 
         if (o) sprites.push({ sprite: HEADICONS_PRAYER, frames: [overheadFrame(o)], frameMs: 100, once: false, startCycle: 0, tile: null, on: keyOf.get(a.id)!, scale: K });
       }
       sprites.push(...clicks);
+      const bars: SceneBarView[] = [];
+      for (const [id, d] of dmg) {
+        if (visible.get(id) && tick <= d.last + SCENE_BAR_TICKS) bars.push({ on: keyOf.get(id)!, ratio: Math.max(0, 1 - d.lost / hpOf.get(id)!), scale: K });
+      }
       const b = act.get('boss');
       last = {
-        tick, actors: views, projectiles, mapAnims, locs, objs, sprites, marks, splats, ground: groundView, crowd: crowdView,
+        tick, actors: views, projectiles, mapAnims, locs, objs, sprites, marks, splats, bars, ground: groundView, crowd: crowdView,
         boss: { actionSeq: b?.seq ?? null, spotAnims: b?.spots ?? [], facing: fixed ? null : faceKey(b?.face ?? bossTarget ?? 'me') },
       };
       return last;

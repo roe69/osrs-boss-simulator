@@ -570,8 +570,8 @@ async function boot(): Promise<void> {
     viewsKey = '';
     scenePlay = null;
   };
-  const NO_SCENE: Pick<SceneFrame, 'actors' | 'locs' | 'objs' | 'projectiles' | 'mapAnims' | 'sprites' | 'marks' | 'splats' | 'ground' | 'crowd'> = {
-    actors: [], locs: [], objs: [], projectiles: [], mapAnims: [], sprites: [], marks: [], splats: [], ground: null, crowd: null,
+  const NO_SCENE: Pick<SceneFrame, 'actors' | 'locs' | 'objs' | 'projectiles' | 'mapAnims' | 'sprites' | 'marks' | 'splats' | 'bars' | 'ground' | 'crowd'> = {
+    actors: [], locs: [], objs: [], projectiles: [], mapAnims: [], sprites: [], marks: [], splats: [], bars: [], ground: null, crowd: null,
   };
   let sceneLooked: { sf: SceneFrame; lk: PresenceLook; out: SceneFrame } | null = null;
   /** The scene's views sized about their own feet (the floor patch about its centre) and glowing as sceneLook says. */
@@ -740,6 +740,7 @@ async function boot(): Promise<void> {
   let lastFrame = performance.now();
   /** Embed: the front boss last told to the host (-1 = not ready yet). */
   let told = -1;
+  let loadingTold = false;
   // Embed preload=1 (docs/embed.md "Preload"): sim:ready waits for sim:preload's loads and for no scene still loading.
   let preloaded = !embed?.preload;
   let preloadAsked = false;
@@ -830,12 +831,20 @@ async function boot(): Promise<void> {
       toHost({ type: 'sim:selected', id: lobbyModels[front]!.info.id });
       told = front;
     }
+    // After ready: a boss swap or a scene still loading, so a host can show it is working.
+    if (embed && told >= 0) {
+      const busy = scenesLoading > 0 || soloNext >= 0;
+      if (busy !== loadingTold) {
+        loadingTold = busy;
+        toHost({ type: 'sim:loading', on: busy });
+      }
+    }
     // A scene plays in front of the front slot once the ring rests there, from that tick; none while it turns. A
     // fixed one starts at once, keeps its loop through turns and takes each new front boss as 'boss' on a rest.
     const anchorOf = (i: number): SceneAnchor => {
       const m = lobbyModels[i]!;
       return {
-        tile: m.spawn.tile, size: m.spawn.size, orientation: m.spawn.orientation, key: `n${i}`, attackSeq: m.info.showcase?.seqs[0] ?? -1, deathSeq: m.info.showcase?.despawn ?? -1, ...(!stageScene?.ground && !stageScene?.fixed && floorOf(i) ? { floor: floorOf(i)! } : {}),
+        tile: m.spawn.tile, size: m.spawn.size, orientation: m.spawn.orientation, key: `n${i}`, attackSeq: m.info.showcase?.seqs[0] ?? -1, attackSeqs: m.info.showcase?.seqs, deathSeq: m.info.showcase?.despawn ?? -1, ...(!stageScene?.ground && !stageScene?.fixed && floorOf(i) ? { floor: floorOf(i)! } : {}),
         scale: sceneScaleOf(m), clear: sceneClear(m),
       };
     };
@@ -854,7 +863,7 @@ async function boot(): Promise<void> {
         scenePlay.front = front;
         scenePlay.placed = front;
         const a = anchorOf(front);
-        scenePlay.player.bind(placed ? { key: a.key, attackSeq: a.attackSeq, deathSeq: a.deathSeq } : a, engine.world.tick);
+        scenePlay.player.bind(placed ? { key: a.key, attackSeq: a.attackSeq, attackSeqs: a.attackSeqs, deathSeq: a.deathSeq } : a, engine.world.tick);
       }
     } else if (stageScene && turn.settled) {
       if (scenePlay?.front !== front || scenePlay.empty !== fitEmpty) {
@@ -1420,10 +1429,10 @@ async function boot(): Promise<void> {
   // Scene sprites (click crosses on the floor, head icons over an actor) on the overlay layer, sized to the scene's
   // models as the game's 1x sprites are to its (SPRITE_PX_PER_UNIT); `ref` is a tile the size is measured at.
   const spriteCtx: {
-    list: SceneFrame['sprites'] | null; marks: SceneFrame['marks'] | null; splats: SceneFrame['splats'] | null; anchors: ReadonlyMap<string, ActorAnchor>; cycle: number; carry: StageCarry | undefined;
+    list: SceneFrame['sprites'] | null; marks: SceneFrame['marks'] | null; splats: SceneFrame['splats'] | null; bars: SceneFrame['bars'] | null; anchors: ReadonlyMap<string, ActorAnchor>; cycle: number; carry: StageCarry | undefined;
     ref: Tile | null;
   } = {
-    list: null, marks: null, splats: null, anchors: new Map(), cycle: 0, carry: undefined, ref: null,
+    list: null, marks: null, splats: null, bars: null, anchors: new Map(), cycle: 0, carry: undefined, ref: null,
   };
   // A fixed scene's carry this frame: its views moved from its origin slot to the camera's focus.
   // A place scene (ground.place) is laid out facing the slot's nearest cardinal way: it is turned the rest about the slot.
@@ -1514,6 +1523,17 @@ async function boot(): Promise<void> {
         g.restore();
       });
     }
+    // Health bars over the head as the game's: 30 x 5, red under the green share left.
+    for (const bar of spriteCtx.bars ?? []) {
+      const a = spriteCtx.anchors.get(bar.on);
+      if (!a?.visible) continue;
+      const k = Math.max(1, Math.round(bar.scale * zoom * 2) / 2), w = 30 * k, h = 5 * k;
+      const x = Math.round(a.head.x - w / 2), y = Math.round(a.head.y - 10 * k);
+      g.fillStyle = '#ff0000';
+      g.fillRect(x, y, w, h);
+      g.fillStyle = '#00ff00';
+      g.fillRect(x, y, Math.round(w * Math.max(0, Math.min(1, bar.ratio))), h);
+    }
     g.imageSmoothingEnabled = true;
     g.globalAlpha = 1;
   };
@@ -1552,12 +1572,13 @@ async function boot(): Promise<void> {
       spriteCtx.list = sprites;
       spriteCtx.marks = sf?.marks ?? null;
       spriteCtx.splats = sf?.splats ?? null;
+      spriteCtx.bars = sf?.bars ?? null;
       spriteCtx.anchors = res.anchors;
       spriteCtx.cycle = cycle;
       spriteCtx.carry = carry;
       spriteCtx.ref = sf?.actors[0]?.tile ?? null;
       if (embed) sendActors(now, sf && scenePlay ? scenePlay.player.keys : null, res.anchors);
-      overlayLayer.draw(snapshot, res.anchors, select ? [] : groundMarks(snapshot), !select, sprites?.length || sf?.marks.length || sf?.splats.length ? drawSceneSprites : null);
+      overlayLayer.draw(snapshot, res.anchors, select ? [] : groundMarks(snapshot), !select, sprites?.length || sf?.marks.length || sf?.splats.length || sf?.bars.length ? drawSceneSprites : null);
       ui.update({ snapshot, frame: res, now, cycle, fps: limiter.fps });
     }
     requestAnimationFrame(frame);

@@ -1095,7 +1095,7 @@ const createSimRenderer = (canvas: HTMLCanvasElement, assets: Assets, initial: R
     }
     glintVerts = fxDyn.count - shaftVerts;
     // Loot beams last (their own mode), facing the eye like the shafts.
-    emitBeams(fxDyn, beams, beamCount, rx, rz, view.eyeX, view.eyeY, view.eyeZ);
+    emitBeams(fxDyn, beams, beamCount, rx, rz, view.eyeX, view.eyeY, view.eyeZ, LOOT.pull);
     beamVerts = fxDyn.count - shaftVerts - glintVerts;
     if (fxDyn.count > 0) {
       gl.bindBuffer(gl.ARRAY_BUFFER, fxDynBuf);
@@ -1120,13 +1120,11 @@ const createSimRenderer = (canvas: HTMLCanvasElement, assets: Assets, initial: R
       gl.drawArrays(gl.TRIANGLES, shaftVerts, glintVerts);
     }
     if (beamVerts > 0) {
-      // Premultiplied: light added, the floor behind dimmed a little, so the colour survives a pale floor. No depth
-      // test: terrain, walls and the arena's relief never cut a glow (it is soft and low, so over a model it reads as bloom).
+      // Premultiplied: light added, the floor behind dimmed a little, so the colour survives a pale floor. Depth tested
+      // against models, but the corners were slid toward the eye (LOOT.pull) so terrain, walls and relief never cut it.
       gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
       gl.uniform1i(fxMode, 6);
-      gl.disable(gl.DEPTH_TEST);
       gl.drawArrays(gl.TRIANGLES, shaftVerts + glintVerts, beamVerts);
-      gl.enable(gl.DEPTH_TEST);
     }
     gl.disable(gl.BLEND);
     gl.enable(gl.CULL_FACE);

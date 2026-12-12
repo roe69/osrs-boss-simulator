@@ -242,7 +242,7 @@ export const BEAM_FLOATS = 10;
  * and tile steps cut a pool lying at the floor's own height) that fades as the item rises.
  * Normal = (across -1..1, along -1..1, seed); colour rgb and brightness in alpha (the fx shader's mode 6 shapes both).
  */
-export function emitBeams(w: FxWriter, list: Float32Array, count: number, rx: number, rz: number, ex: number, ey: number, ez: number): void {
+export function emitBeams(w: FxWriter, list: Float32Array, count: number, rx: number, rz: number, ex: number, ey: number, ez: number, pull = 0): void {
   for (let i = 0; i < count; i++) {
     const o = i * BEAM_FLOATS, k = list[o + 7]!, swell = list[o + 6]!, up = list[o + 9]!;
     const x = list[o]!, gy = list[o + 1]!, z = list[o + 2]!, seed = list[o + 8]!, r = list[o + 3]!, g = list[o + 4]!, b = list[o + 5]!;
@@ -251,7 +251,13 @@ export function emitBeams(w: FxWriter, list: Float32Array, count: number, rx: nu
     const my = gy - up, al = Math.hypot(x - ex, my - ey, z - ez) || 1, back = (LOOT.haloBack * k) / al;
     const ax = (x - ex) * back, ay = (my - ey) * back, az = (z - ez) * back;
     const ha =LOOT.haloGain * Math.min(1, swell * 2), pa = LOOT.poolGain * Math.min(1, swell * 2) / (1 + up / (LOOT.poolReach * k));
-    for (const [cx, cy] of CORNERS) w.push(x + ax + rx * hr * cx, my + ay - hr * cy, z + az + rz * hr * cx, cx, cy, seed, r, g, b, ha);
-    for (const [cx, cy] of CORNERS) w.push(x + pr * cx, gy - LOOT.poolLift, z + pr * cy, cx, cy, seed, r, g, b, pa);
+    // The glow is depth tested, so a model in front of it hides it. Each corner slides toward the eye along its own
+    // ray (the picture does not move) by pull, so terrain and relief under it never cut it.
+    const near = (px: number, py: number, pz: number, cx: number, cy: number, a: number): void => {
+      const d = Math.hypot(ex - px, ey - py, ez - pz) || 1, f = (pull * k) / d;
+      w.push(px + (ex - px) * f, py + (ey - py) * f, pz + (ez - pz) * f, cx, cy, seed, r, g, b, a);
+    };
+    for (const [cx, cy] of CORNERS) near(x + ax + rx * hr * cx, my + ay - hr * cy, z + az + rz * hr * cx, cx, cy, ha);
+    for (const [cx, cy] of CORNERS) near(x + pr * cx, gy - LOOT.poolLift, z + pr * cy, cx, cy, pa);
   }
 }

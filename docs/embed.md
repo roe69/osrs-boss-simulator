@@ -81,6 +81,7 @@ It posts to the parent with target origin `'*'` (the messages carry no private d
 | `{ type: 'sim:error', message }` | the boot load failed or the renderer could not start; no `sim:ready` will come |
 | `{ type: 'sim:ready', bosses: [ids] }` | once: the first time the ring rests, or with `preload=1` as below (the ring's slot keys in order, dropped npc ids left out) |
 | `{ type: 'sim:selected', id }` | a turn settles on a new front boss |
+| `{ type: 'sim:loading', on }` | after `sim:ready`: `on` while a solo / empty boss swap or a `sim:scene` is still loading its assets, `false` once both are in; a host can show a small busy mark meanwhile |
 | `{ type: 'sim:actors', w, h, list: [{ id, x, y }] }` | where each visible scene actor stands: `id` the scene's actor id, `x` / `y` the point on the ground under it (its feet) and `w` / `h` the stage's size, all in the frame's CSS px (a host scales by its own frame size), so it can hang a label there. Sent when the positions change (`list: []` when none is on screen), at most every 100 ms, so it follows a walk, a camera move or a resize; never for `boss`, hidden or despawned actors |
 
 ## Preload
@@ -200,6 +201,7 @@ The front boss is never scaled. Orientations are JAU11 (0 south, 512 west, 1024 
       path?: [[0, 0], [1, 0], [1, 1], [0, 1]], // walks the loop (neighbouring tiles; runs when scale > 1)
       beside?: '<loc or actor>' | 'boss', // stands next to that prop and faces it (below); not with path
       overhead?: 'melee' | 'missiles' | 'magic' | ..., // overhead prayer icon (below)
+      hp?: 99,              // a player's hitpoints: a health bar from its first hit (below)
       look?: { female?: boolean, skin?: 0..13, hair?: 0..29, style?: 0..9 | 0..10, beard?: -1..7,
              torso?, arms?, hands?, legs?, feet?, torsoColor?: 0..28, legsColor?: 0..28, feetColor?: 0..5 }, // a player's body (below)
       hidden?: true },
@@ -272,7 +274,7 @@ The front boss is never scaled. Orientations are JAU11 (0 south, 512 west, 1024 
   sprites keep their own tiles.
 - `seq: 'death'` on the boss is its despawn seq (`showcase.despawn`, mostly the boss's death animation; nothing when
   the boss has none). Like `'attack'` it is its own skeleton's, played once; the boss stands again after it.
-- `seq: 'attack'` on the boss is the front boss's first showcase seq; a boss drawn as a loc (the Olm) plays it on The Olm stands its two claws beside the head (`lobbyLocsBeside`, each on its own def anim, turned about the head); showcase seqs and scene seqs play on the head only.
+- `seq: 'attack'` on the boss is one of the front boss's showcase seqs: a boss with several (the Nightmare's melee, magic, ranged, claws) swings a seeded pick per attack (step and loop number), one with a single seq always that; a boss drawn as a loc (the Olm) plays it on The Olm stands its two claws beside the head (`lobbyLocsBeside`, each on its own def anim, turned about the head); showcase seqs and scene seqs play on the head only.
   the loc. The boss cannot fade.
 - A step's seq, spotanim, face and fade belong to the actor named; projectiles fly from it (`to` the same
   actor = a shot that falls onto it, as Ice Barrage's 368). A seq keeps playing until another starts; the last seq
@@ -286,6 +288,7 @@ The front boss is never scaled. Orientations are JAU11 (0 south, 512 west, 1024 
 - `move` also plays the game's yellow walk click cross (sprite 299, frames 0-3, 100 ms each, then gone) on the
   tile it goes to, starting 10 client cycles before the step's tick (the click comes before the step). `click: false`
   draws none.
+- `hp` (players, 1..9999): from its first `hit` step of the loop the actor wears the game's health bar (30 x 5, red under green) over its head, the green share falling by each hit's `amount` (empty at the death) and the bar hiding 10 ticks after the last one; a show step starts the count again.
 - `overhead` puts a prayer icon over the actor's head as the game draws one (the headicon sprite 440, frame by name
   as the engine's npc headicons, `OVERHEAD_FRAME`; `'missiles'` is `'ranged'`). The actor's own holds from each
   loop start; a step's `overhead` changes it to the end of the loop, `null` clears it. The boss takes none.
@@ -328,8 +331,8 @@ Floating items can appear one after another, circle a point, bob, be thrown out 
   about one item high centred on it (it follows an orbiting item) and a soft pool of light on the floor under it that
   fades as the item rises, both a little brighter at the middle and pulsing gently, drawn premultiplied over the frame so
   they keep their colour on a pale floor (fx shader mode 6, `emitBeams` in `src/render/fx.ts`, no per-frame
-  allocation). They are drawn with no depth test, so terrain, walls and arena relief never cut one (over a model in
-  front of it a glow reads as bloom). It swells over 36 cycles from the item's appearance (+ 6 cycles), or from its landing for a `drop`;
+  allocation). They are depth tested, but each corner is slid `LOOT.pull` toward the eye along its own ray (the picture does not
+  move), so terrain, walls and arena relief never cut one while a model in front of it hides it. It swells over 36 cycles from the item's appearance (+ 6 cycles), or from its landing for a `drop`;
   sizes are `LOOT.haloRadius` / `poolRadius` per 128 of the item's scale. A scene holds up to 32 glows drawn at once.
 - Look: items are lit with `lootLight` (the icon light with the def's ambient and contrast, lifted and flatter, since
   the light is baked in model space and the item turns), are left out of the stage fog (vertex flag 2 in `aTex.w`,

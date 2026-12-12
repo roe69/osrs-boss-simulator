@@ -23,6 +23,8 @@ export const LOOT = {
   /** The halo stands this far (units per 128 of scale) behind the item, away from the eye; the pool floats this far over the floor. */
   haloBack: 48,
   poolLift: 24,
+  /** The glow slides this far (units per 128 of scale) toward the eye along each corner's ray: terrain never cuts it, a model in front of it still hides it. */
+  pull: 120,
   /** Share (of 128) the item under a beam is pulled toward the beam's hue and lifted toward `tintLight` lightness. */
   tintAmount: 20,
   tintLight: 100,

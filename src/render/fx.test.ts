@@ -145,6 +145,24 @@ describe('boss select stage fx', () => {
     expect(w.count).toBeLessThanOrEqual(6 + 6 * n);
   });
 
+  it('slides every glow corner toward the eye along its own ray, so the picture stays put', () => {
+    const list = new Float32Array(BEAM_FLOATS);
+    list.set([100, 50, 200, 1, 0.5, 0, 1, 1, 3, 0]);
+    const flat = new FxWriter(16), pulled = new FxWriter(16);
+    emitBeams(flat, list, 1, 1, 0, 100, 50, 900);
+    emitBeams(pulled, list, 1, 1, 0, 100, 50, 900, LOOT.pull);
+    const a = flat.floats(), b = pulled.floats();
+    for (let v = 0; v < 12; v++) {
+      const from = [at(a, v, 0), at(a, v, 1), at(a, v, 2)], to = [at(b, v, 0), at(b, v, 1), at(b, v, 2)];
+      const d0 = Math.hypot(100 - from[0]!, 50 - from[1]!, 900 - from[2]!), d1 = Math.hypot(100 - to[0]!, 50 - to[1]!, 900 - to[2]!);
+      expect(d0 - d1).toBeCloseTo(LOOT.pull, 3);
+      // Same ray: the offset is parallel to the vector to the eye.
+      const off = [to[0]! - from[0]!, to[1]! - from[1]!, to[2]! - from[2]!], ray = [100 - from[0]!, 50 - from[1]!, 900 - from[2]!];
+      const cross = [off[1]! * ray[2]! - off[2]! * ray[1]!, off[2]! * ray[0]! - off[0]! * ray[2]!, off[0]! * ray[1]! - off[1]! * ray[0]!];
+      for (const c of cross) expect(Math.abs(c)).toBeLessThan(1e-2);
+    }
+  });
+
   it('builds a loot glow as a halo and a floor pool, never taller than about an item, fading with height', () => {
     const w = new FxWriter(16), list = new Float32Array(BEAM_FLOATS);
     list.set([100, 50, 200, 1, 0.5, 0, 1, 1, 3, 0]);
