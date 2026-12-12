@@ -39,6 +39,11 @@ export interface GroundPatch {
   readonly v: Int16Array;
   /** Transparency 0 opaque .. 255 gone. */
   readonly alpha: Uint8Array;
+  /**
+   * A patch with relief: its floor's height (units, negative = up, 0 at the reference ground) under a point in patch
+   * units about its centre, sampled across the tile as the game does; 0 off the patch. Absent on a flat patch.
+   */
+  readonly heightAt?: (x: number, z: number) => number;
 }
 
 const smooth = (a: number, b: number, t: number): number => {
@@ -181,11 +186,16 @@ export function buildGroundPatch(
   });
   out.append(see);
   const n = out.count;
+  const hw = (g.w * TILE_UNITS) / 2, hh = (g.h * TILE_UNITS) / 2;
   const p: GroundPatch = {
     count: n, x: new Float32Array(n), y: new Float32Array(n), z: new Float32Array(n), bias: new Uint8Array(n), flags: new Uint8Array(n),
     col: new Int32Array(n), tex: new Int32Array(n), u: new Int16Array(n), v: new Int16Array(n), alpha: new Uint8Array(n),
+    // What stands on a floor with relief stands on its slopes (the heights were clamped to the reference above).
+    ...(rf ? {
+      heightAt: (x: number, z: number): number =>
+        (Math.abs(x) > hw || Math.abs(z) > hh ? 0 : Math.min(0, grid.heightAt(x + hw, z + hh, g.from.plane) - ref)),
+    } : {}),
   };
-  const hw = (g.w * TILE_UNITS) / 2, hh = (g.h * TILE_UNITS) / 2;
   const r0 = Math.max(0, 1 - g.fade / (Math.min(g.w, g.h) / 2));
   for (let i = 0; i < n; i++) {
     const [x, y, z] = out.pos(i);

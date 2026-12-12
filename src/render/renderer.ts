@@ -4,7 +4,7 @@
 import {
   TILE_UNITS, carryPoint, carryTurn, transparencyAt,
   type ActorAnchor, type ActorKey, type ActorView, type Assets, type CreateRenderer, type FrameData, type FrameInput,
-  type FrameResult, type Framemap,
+  type FrameResult, type Framemap, type GroundView,
   type LocalPoint, type NpcDef, type PickResult, type RenderOptions, type Renderer, type SceneSpec, type ScreenPoint, type SeqDef,
   type SeqPlay, type Tile, type TileQuad, type WorldSnapshot,
 } from '../shared';
@@ -17,7 +17,7 @@ import {
   BEAM_FLOATS, emitBeams, emitSparkles, sparkleField, spotColor, stageFogColor, type LobbyStage,
 } from './fx';
 import { LOOT, bobAt, beamTint, dropAt, orbitAt, smooth, tumbleAt, type LootTint } from './loot';
-import { cos14, sin14 } from './trig';
+import { cos11, cos14, sin11, sin14 } from './trig';
 import { ICON_BRIGHTNESS, ICON_H, ICON_W, iconRgba, rasterIcon, stackDef } from './icon';
 import type { LitModel } from './lighting';
 import { ModelStore } from './models';
@@ -486,7 +486,33 @@ const createSimRenderer = (canvas: HTMLCanvasElement, assets: Assets, initial: R
     return p;
   };
 
-  const groundAt = (lx: number, lz: number, plane: number): number => (scene ? scene.grid.heightAt(lx, lz, plane) : 0);
+  // The stage's ground patches with relief this frame (an arena that keeps its map heights), where they are drawn:
+  // everything placed by groundAt stands on their slopes instead of the flat stage (0 off them and on a flat patch).
+  const reliefs: { heightAt: (x: number, z: number) => number; x: number; z: number; sin: number; cos: number; scale: number }[] = [];
+  const stageGroundAt = (lx: number, lz: number): number => {
+    for (const r of reliefs) {
+      const dx = lx - r.x, dz = lz - r.z;
+      const h = r.heightAt((dx * r.cos - dz * r.sin) / r.scale, (dx * r.sin + dz * r.cos) / r.scale);
+      if (h) return h * r.scale;
+    }
+    return 0;
+  };
+  const groundAt = (lx: number, lz: number, plane: number): number =>
+    (scene ? scene.grid.heightAt(lx, lz, plane) : 0) + (reliefs.length ? stageGroundAt(lx, lz) : 0);
+  const groundKey = (g: GroundView): string => `${g.from.x},${g.from.y},${g.from.plane},${g.w},${g.h},${g.fade}`
+    + (g.locs ? `:${(g.planes ?? []).join('.')}:${(g.omit ?? []).map((o) => `${o.id}@${o.x}.${o.y}`).join(',')}:${g.cut ? `${g.cut.x}.${g.cut.y}.${g.cut.view}.${g.cut.objects ? 1 : 0}.${g.cut.half ?? ''}` : ''}:${g.relief ? `${g.relief.x}.${g.relief.y}.${g.relief.plane}` : ''}` : '');
+  /** A ground view's built patch (cached, the newest few kept: a real place holds tens of thousands of vertices); null until its map squares are loaded. */
+  const patchOf = (g: GroundView): GroundPatch | null => {
+    const key = groundKey(g);
+    let patch = grounds.get(key);
+    if (!patch) {
+      const built = buildGroundPatch(g, (r) => assets.mapSquare(r), assets, (id, shape, rot) => models.loc(id, shape, rot), (id) => assets.loc(id));
+      if (!built) return null;
+      if (grounds.size >= GROUND_KEEP) grounds.delete(grounds.keys().next().value!);
+      grounds.set(key, (patch = built));
+    }
+    return patch;
+  };
 
   // A scene crowd: posed runs shared by instanced draws (crowdDraw.ts); a frame without one draws nothing of it.
   const crowdDraw = createCrowdDraw(gl, gl2, (b) => sceneLayout(gl, gl2, b), (setup) => vaos.make(setup), {
@@ -606,6 +632,15 @@ const createSimRenderer = (canvas: HTMLCanvasElement, assets: Assets, initial: R
         const [cx, cy] = carryPoint(carry, x / TILE_UNITS + bx0, z / TILE_UNITS + by0);
         return [(cx - bx0) * TILE_UNITS, (cy - by0) * TILE_UNITS];
       };
+      // Where this frame's relief patches lie (the same placement the ground loop below draws them at).
+      reliefs.length = 0;
+      for (const g of snap.grounds ?? []) {
+        const heightAt = g.relief ? patchOf(g)?.heightAt : undefined;
+        if (!heightAt) continue;
+        const [x, z] = carried(g, (g.x - bx0) * TILE_UNITS, (g.y - by0) * TILE_UNITS);
+        const o = carry?.views.has(g) ? (g.orientation + turnBy) & 2047 : g.orientation;
+        reliefs.push({ heightAt, x, z, sin: sin11(o), cos: cos11(o), scale: g.scale });
+      }
       const points = new Map<ActorKey, [number, number, number]>();
       for (const a of snap.actors) {
         const mv = motion.get(a.key);
@@ -637,16 +672,8 @@ const createSimRenderer = (canvas: HTMLCanvasElement, assets: Assets, initial: R
 
       // Ground first: its see-through rim is drawn before every other alpha face.
       for (const g of snap.grounds ?? []) {
-        const key = `${g.from.x},${g.from.y},${g.from.plane},${g.w},${g.h},${g.fade}`
-          + (g.locs ? `:${(g.planes ?? []).join('.')}:${(g.omit ?? []).map((o) => `${o.id}@${o.x}.${o.y}`).join(',')}:${g.cut ? `${g.cut.x}.${g.cut.y}.${g.cut.view}.${g.cut.objects ? 1 : 0}.${g.cut.half ?? ''}` : ''}:${g.relief ? `${g.relief.x}.${g.relief.y}.${g.relief.plane}` : ''}` : '');
-        let patch = grounds.get(key);
-        if (!patch) {
-          const built = buildGroundPatch(g, (r) => assets.mapSquare(r), assets, (id, shape, rot) => models.loc(id, shape, rot), (id) => assets.loc(id));
-          if (!built) continue;
-          // The newest few kept (a real place holds tens of thousands of vertices).
-          if (grounds.size >= GROUND_KEEP) grounds.delete(grounds.keys().next().value!);
-          grounds.set(key, (patch = built));
-        }
+        const patch = patchOf(g);
+        if (!patch) continue;
         const [x, z] = carried(g, (g.x - bx0) * TILE_UNITS, (g.y - by0) * TILE_UNITS);
         const o = carry?.views.has(g) ? (g.orientation + turnBy) & 2047 : g.orientation;
         emitGroundPatch(patch, x, z, o, g.scale, opaque, alpha, textureLayer, textureColor);
@@ -662,8 +689,7 @@ const createSimRenderer = (canvas: HTMLCanvasElement, assets: Assets, initial: R
         if (m) {
           const seqs = moveSeqs(a, def);
           // ownMoveSeq: after transformNpc the mover can hold the old form's seq until its next cycle.
-          const base = a.forceMove?.walk && seqs.walk !== -1 ? seqs.walk
-            : mv && isMoveSeq(a.baseSeq, seqs) && ownMoveSeq(mv.seq, seqs) ? mv.seq : a.baseSeq;
+          const base = mv && isMoveSeq(a.baseSeq, seqs) && ownMoveSeq(mv.seq, seqs) ? mv.seq : a.baseSeq;
           const pose = posed(m, a.actionSeq, base, frame.cycle, base !== seqs.stand, a.dead);
           const at: Placement = {
             x: p[0], y: p[1], z: p[2], orientation, pitch: 0,
@@ -721,8 +747,12 @@ const createSimRenderer = (canvas: HTMLCanvasElement, assets: Assets, initial: R
       beamCount = 0;
       for (const o of snap.objs ?? []) {
         const def = assets.obj(o.item);
-        const m = def && models.obj(o.item);
-        if (!def || !m) continue;
+        // An item drawn as an npc's model (a pet): that npc idling on its stand seq, moved and rolled like any item;
+        // the item's own model when the npc's is not there.
+        const npcDef = o.npc !== undefined ? assets.npc(o.npc) : undefined;
+        const creature = npcDef ? models.lootNpc(o.npc!) : null;
+        const m = creature ?? (def && models.obj(o.item));
+        if (!m || (!creature && !def)) continue;
         const bx = scene ? scene.grid.baseX : snap.baseX, by = scene ? scene.grid.baseY : snap.baseY;
         // Loot motion (render/loot.ts): a thrown item, a circle, a bob; world tiles in, local units out.
         let wx = o.tile.x + 0.5, wy = o.tile.y + 0.5, up = o.height, sc = o.scale;
@@ -740,25 +770,28 @@ const createSimRenderer = (canvas: HTMLCanvasElement, assets: Assets, initial: R
         }
         if (o.bob) up += bobAt(o.bob, frame.cycle);
         const [x, z] = carried(o, (wx - bx) * TILE_UNITS, (wy - by) * TILE_UNITS);
-        const gy = groundAt(x, z, o.tile.plane);
+        // A circling item keeps its ring level: the ground under the circle's centre, not under itself.
+        const [ox, oz] = o.orbit ? carried(o, (o.orbit.x - bx) * TILE_UNITS, (o.orbit.y - by) * TILE_UNITS) : [x, z];
+        const gy = groundAt(ox, oz, o.tile.plane);
         if (o.beam && beamCount < MAX_BEAMS) {
           const rise = smooth((frame.cycle - o.beam.from) / LOOT.rise) * (o.grow ?? 1);
           if (rise > 0.002) {
             const b = beamCount++ * BEAM_FLOATS;
             beams[b] = x; beams[b + 1] = gy; beams[b + 2] = z;
             beams[b + 3] = o.beam.rgb[0] / 255; beams[b + 4] = o.beam.rgb[1] / 255; beams[b + 5] = o.beam.rgb[2] / 255;
-            beams[b + 6] = rise; beams[b + 7] = o.scale / 128; beams[b + 8] = ((o.orbit?.phase ?? 0) * 17 + o.tile.x * 7 + o.tile.y * 13) % 17;
+            beams[b + 6] = rise; beams[b + 7] = creature ? 1 : o.scale / 128; beams[b + 8] = ((o.orbit?.phase ?? 0) * 17 + o.tile.x * 7 + o.tile.y * 13) % 17;
             beams[b + 9] = up;
           }
         }
         if (sc < 1) continue;
         if (o.tumble) tumbleAt(o.tumble, frame.cycle, tumbleM);
         const at: Placement = {
-          x, y: gy - up, z, orientation: o.tumble ? 0 : (o.spin * frame.cycle) % 2048, pitch: o.flat ? 0 : def.xan2d & 2047,
+          x, y: gy - up, z, orientation: o.tumble ? 0 : (o.spin * frame.cycle) % 2048, pitch: o.flat || creature ? 0 : def!.xan2d & 2047,
           tumble: o.tumble ? tumbleM : undefined,
-          scaleXZ: sc, scaleY: sc, tint: o.beam ? beamTintOf(o.beam.rgb) : null, textureColor, textureLayer, unfogged: true,
+          scaleXZ: creature ? (sc * npcDef!.widthScale) / 128 : sc, scaleY: creature ? (sc * npcDef!.heightScale) / 128 : sc,
+          tint: o.beam ? beamTintOf(o.beam.rgb) : null, textureColor, textureLayer, unfogged: true,
         };
-        emitter.emit(m, posed(m, null, -1, frame.cycle, false), at, view, opaque, alpha, null, -1);
+        emitter.emit(m, posed(m, null, creature ? npcDef!.standSeq : -1, frame.cycle, false), at, view, opaque, alpha, null, -1);
       }
 
       for (const ma of snap.mapAnims) {

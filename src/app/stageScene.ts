@@ -5,7 +5,7 @@
 
 import {
   CYCLES_PER_TICK, regionsUnder, stepDirection,
-  type ActorKey, type ActorSpotAnim, type ActorView, type AssetManifest, type CrowdView, type ForceMove, type GroundView, type HitsplatKind, type LocView, type MapAnimView,
+  type ActorKey, type ActorSpotAnim, type ActorView, type AssetManifest, type CrowdView, type GroundView, type HitsplatKind, type LocView, type MapAnimView,
   type ObjDef, type ObjView, type OverheadIcon, type PlayerAppearance, type ProjectileView, type SeqPlay, type Tile, type TransparencyFade,
 } from '../shared';
 import { landedAt } from '../render/loot';
@@ -53,13 +53,6 @@ export interface SceneActor {
   readonly hp?: number;
   /** A player's body (see SceneLook); default the male default look. */
   readonly look?: SceneLook;
-  /**
-   * An npc that circles `around` like an orbiting item (same fields, same phase rule, so it takes the slot of an item
-   * with the same orbit), upright, facing along its way and playing its walk seq. Not with `path` or `beside`.
-   */
-  readonly orbit?: { readonly around: string | SceneAt; readonly radius: number; readonly periodTicks: number; readonly phase?: number };
-  /** Drawn size, 128 = the scene's own scale (like an item's `scale`); default 128. */
-  readonly scale?: number;
   readonly hidden?: boolean;
 }
 
@@ -93,6 +86,11 @@ export type SceneOverhead = OverheadIcon | 'missiles';
 export interface SceneItem {
   readonly id: string;
   readonly item: number;
+  /**
+   * Draw this npc's model in place of the item's (a pet as its follower creature): moved, spun, rolled, sized and lit
+   * exactly like any other item, idling on its stand seq. `item` stays the fallback when the npc has no model.
+   */
+  readonly npc?: number;
   readonly at: SceneAt;
   /** Above the ground, units; default 96. */
   readonly height?: number;
@@ -370,19 +368,6 @@ export function parseScene(data: unknown): { scene: StageScene } | { error: stri
       for (const [n, f] of PART_FIELDS.entries()) if (!whole(l[f], 0, parts[n]!.length - 1)) return err(`${w}: look.${f} is 0..${parts[n]!.length - 1}`);
       for (const f of ['torsoColor', 'legsColor', 'feetColor'] as const) if (!whole(l[f], 0, LOOK_LIMITS[f])) return err(`${w}: look.${f} is 0..${LOOK_LIMITS[f]}`);
     }
-    if (a.scale !== undefined && !(Number.isInteger(a.scale) && (a.scale as number) >= 8 && (a.scale as number) <= 1024)) return err(`${w}: scale is 8..1024`);
-    if (a.orbit !== undefined) {
-      const o = a.orbit;
-      if (!isNpc || a.path !== undefined || a.beside !== undefined) return err(`${w}: orbit is for an npc with no path or beside`);
-      if (!isObj(o)) return err(`${w}: orbit is an object`);
-      const bad = Object.keys(o).find((k) => !['around', 'radius', 'periodTicks', 'phase'].includes(k));
-      if (bad) return err(`${w}: orbit has no ${bad}`);
-      if (!(isAt(o.around) || (typeof o.around === 'string' && (o.around === 'boss' || (o.around !== a.id && ids.get(o.around) === 'actor'))))) return err(`${w}: orbit.around is an earlier actor id, boss or [x, y]`);
-      const n = (v: unknown, lo: number, hi: number): boolean => typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi;
-      if (!n(o.radius, 0.25, SCENE_LIMITS.reach)) return err(`${w}: orbit.radius is 0.25..${SCENE_LIMITS.reach} tiles`);
-      if (!(Number.isInteger(o.periodTicks) && Math.abs(o.periodTicks as number) >= 2 && Math.abs(o.periodTicks as number) <= SCENE_LIMITS.loop)) return err(`${w}: orbit.periodTicks is a whole number, 2..${SCENE_LIMITS.loop} (negative turns the other way)`);
-      if (o.phase !== undefined && !n(o.phase, 0, 1)) return err(`${w}: orbit.phase is 0..1 turns`);
-    }
     if (a.path !== undefined) {
       const p = a.path;
       if (!Array.isArray(p) || p.length < 2 || p.length > SCENE_LIMITS.path || !p.every(isAt)) return err(`${w}: path is 2..${SCENE_LIMITS.path} tiles`);
@@ -399,6 +384,7 @@ export function parseScene(data: unknown): { scene: StageScene } | { error: stri
     const e = named('item', it, w);
     if (e) return err(e);
     if (!isId(it.item) || !isAt(it.at)) return err(`${w}: item id and at are required`);
+    if (it.npc !== undefined && !isId(it.npc)) return err(`${w}: npc is an npc id`);
     for (const k of ['height', 'spin', 'scale'] as const) {
       if (it[k] !== undefined && !(Number.isInteger(it[k]) && Math.abs(it[k] as number) <= 2048)) return err(`${w}: ${k} is a whole number`);
     }
@@ -514,7 +500,7 @@ export function parseScene(data: unknown): { scene: StageScene } | { error: stri
     if (a.path !== undefined) return err(`actors[${i}]: beside and path do not mix`);
   }
   for (const [i, s] of (sprites as Record<string, unknown>[]).entries()) if (s.on !== undefined && !isActor(s.on, true)) return err(`sprites[${i}]: on names no actor`);
-  const pathed = new Set((actors as Record<string, unknown>[]).filter((a) => a.path !== undefined || a.orbit !== undefined).map((a) => a.id as string));
+  const pathed = new Set((actors as Record<string, unknown>[]).filter((a) => a.path !== undefined).map((a) => a.id as string));
   const players = new Set((actors as Record<string, unknown>[]).filter((a) => a.player !== undefined).map((a) => a.id as string));
   for (const [i, s] of (steps as unknown[]).entries()) {
     const w = `steps[${i}]`;
@@ -592,7 +578,10 @@ export function sceneManifest(s: StageScene, kits: readonly number[], bas?: (wea
   }
   for (const l of s.crowd?.looks ?? []) for (const o of l.player ?? []) objs.add(o);
   for (const q of s.crowd?.emotes ?? []) seqs.add(q);
-  for (const i of s.items ?? []) objs.add(i.item);
+  for (const i of s.items ?? []) {
+    objs.add(i.item);
+    if (i.npc !== undefined) npcs.add(i.npc);
+  }
   const sprites = new Set((s.sprites ?? []).map((p) => p.sprite));
   if ((s.actors ?? []).some((a) => a.overhead)) sprites.add(HEADICONS_PRAYER);
   for (const st of s.steps ?? []) {
@@ -1452,14 +1441,6 @@ export function createScenePlayer(scene: StageScene, anchor: SceneAnchor, defs: 
       const views: ActorView[] = [];
       // Each actor's centre (world tiles) and a launch height, for orbits and drops.
       const centres = new Map<string, readonly [number, number, number]>([['boss', [cx, cy, anchor.size * 100 * 0.6]]]);
-      // An orbit's centre: a scene tile, an actor (its centre, or its own tile when hidden) or the boss's middle.
-      const orbitCentre = (ar: string | SceneAt): readonly [number, number, number] | undefined => {
-        if (Array.isArray(ar)) {
-          const p = scenePoint(anchor, ar as SceneAt, K);
-          return [p.x, p.y, 0];
-        }
-        return centres.get(ar as string) ?? (ar === 'boss' ? undefined : tileCentre(ar as string));
-      };
       for (const a of actors) {
         if (!visible.get(a.id)) continue;
         const st = act.get(a.id)!;
@@ -1498,34 +1479,21 @@ export function createScenePlayer(scene: StageScene, anchor: SceneAnchor, defs: 
             const from = at.steps.length > 1 ? at.steps[at.steps.length - 2]! : prev;
             orientation = stepDirection(tile.x - from.x, tile.y - from.y, orientation);
             mode = at.run ? 'run' : 'walk';
+            // A step drops the seq it was playing: the client holds a mover still under a seq with priority (a
+            // skilling seq), which left a walking actor stuck behind its own steps.
+            st.seq = null;
           }
         }
         const def = a.npc !== undefined ? defs.npc(a.npc) : undefined;
         const asz = def?.size ?? 1;
-        // An orbiting npc glides along the chord between this tick's and the next tick's point on its circle (the same
-        // circle and phase as an item's orbit), facing the way it goes.
-        let glide: ForceMove | undefined;
-        const ob = a.orbit && orbitCentre(a.orbit.around);
-        if (a.orbit && ob) {
-          const at = (cycle: number): { x: number; y: number } => {
-            const ang = 2 * Math.PI * ((a.orbit!.phase ?? 0) + cycle / (a.orbit!.periodTicks * C));
-            return { x: ob[0] + Math.cos(ang) * a.orbit!.radius * K - asz / 2, y: ob[1] + Math.sin(ang) * a.orbit!.radius * K - asz / 2 };
-          };
-          const from = at(tick * C), to = at((tick + 1) * C);
-          glide = { from: { ...from, plane: tile.plane }, startCycle: tick * C, endCycle: (tick + 1) * C, to, walk: true };
-          tile = prev = { x: Math.round(to.x), y: Math.round(to.y), plane: tile.plane };
-          mode = 'teleport';
-          orientation = Math.round((Math.atan2(-(to.x - from.x), -(to.y - from.y)) * 1024) / Math.PI) & 2047;
-        }
-        centres.set(a.id, [(glide?.to?.x ?? tile.x) + asz / 2, (glide?.to?.y ?? tile.y) + asz / 2, Math.max(PLAYER_TOP, asz * 100) * K * 0.6]);
+        centres.set(a.id, [tile.x + asz / 2, tile.y + asz / 2, Math.max(PLAYER_TOP, asz * 100) * K * 0.6]);
         views.push({
           key, kind: a.player ? 'player' : 'npc', ...(a.npc !== undefined ? { npcId: a.npc } : {}), ...(a.player ? { appearance: st.look ?? looks.get(a.id)! } : {}),
           name: def?.name ?? '', combatLevel: 0, size: def?.size ?? 1, prevTile: prev, tile, moveMode: mode,
           orientation, facing: mode !== 'none' ? null : faceKey(st.face), ...(steps ? { steps } : {}),
           baseSeq: a.player ? looks.get(a.id)!.standSeq : a.seq ?? def?.standSeq ?? -1,
           actionSeq: st.seq, spotAnims: st.spots, health: null, healthUntil: 0, overhead: st.overhead === 'missiles' ? 'ranged' : st.overhead,
-          dead: false, tint: null, scale: (S * (a.scale ?? 128)) / 128,
-          ...(glide ? { forceMove: glide } : {}),
+          dead: false, tint: null, scale: S,
           ...(st.fade ? { transparency: st.fade } : {}),
         });
       }
@@ -1542,6 +1510,7 @@ export function createScenePlayer(scene: StageScene, anchor: SceneAnchor, defs: 
           item: it.item, tile: rawTileOf(it.at), height: (it.height ?? (it.drop ? DROP_REST : 96)) * K, spin: (it.spin ?? 32) / C, scale: (it.scale ?? 128) * K,
         };
         if (it.flat) o.flat = true;
+        if (it.npc !== undefined) o.npc = it.npc;
         let beamFrom = since === undefined ? 0 : since + BEAM_LAG;
         if (it.drop && since !== undefined) {
           // The throw leaves where the actor stands the first time this loop's frame is built (an actor that walks does not drag it).
@@ -1556,7 +1525,12 @@ export function createScenePlayer(scene: StageScene, anchor: SceneAnchor, defs: 
           beamFrom = landedAt(o.drop);
         } else if (since !== undefined) o.since = since;
         if (it.orbit) {
-          const c = orbitCentre(it.orbit.around);
+          const ar = it.orbit.around;
+          let c: readonly [number, number, number] | undefined;
+          if (Array.isArray(ar)) {
+            const p = scenePoint(anchor, ar as SceneAt, K);
+            c = [p.x, p.y, 0];
+          } else c = centres.get(ar as string) ?? (ar === 'boss' ? undefined : tileCentre(ar as string));
           if (c) {
             const turns = it.orbit.periodTicks * C;
             o.orbit = { x: c[0], y: c[1], radius: it.orbit.radius * K, period: turns, phase: it.orbit.phase ?? i / Math.max(1, (scene.items ?? []).length) };

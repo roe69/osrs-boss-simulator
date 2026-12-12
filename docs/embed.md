@@ -206,7 +206,6 @@ The front boss is never scaled. Orientations are JAU11 (0 south, 512 west, 1024 
       beside?: '<loc or actor>' | 'boss', // stands next to that prop and faces it (below); not with path
       overhead?: 'melee' | 'missiles' | 'magic' | ..., // overhead prayer icon (below)
       hp?: 99,              // a player's hitpoints: a health bar from its first hit (below)
-      orbit?: { around, radius, periodTicks, phase?: 0 }, scale?: 128, // an npc that circles like an orbiting item (Loot, below)
       look?: { female?: boolean, skin?: 0..13, hair?: 0..29, style?: 0..9 | 0..10, beard?: -1..7,
              torso?, arms?, hands?, legs?, feet?, torsoColor?: 0..28, legsColor?: 0..28, feetColor?: 0..5 }, // a player's body (below)
       hidden?: true },
@@ -331,6 +330,10 @@ The front boss is never scaled. Orientations are JAU11 (0 south, 512 west, 1024 
 Floating items can appear one after another, circle a point, bob, be thrown out of an actor and carry a rarity glow, as a drop shown on the ground (own look; motion maths in `src/render/loot.ts`, tests `loot.test.ts`,
 `stageSceneLoot.test.ts`).
 
+- `npc: <npc id>` on an item: the item is drawn as that npc's model (its def models and recolours, idling on its
+  stand seq, lit as an item) instead of the obj's inventory model, and moves, spins, tumbles, glows and scales
+  exactly like any other item (a pet shown as its creature, not its inventory picture; `ModelStore.lootNpc`). `item`
+  stays required and is drawn when the npc has no model.
 - `appear` (tick of the loop): hidden until then (on top of `hidden` / `show` / `hide`), then it scales in over
   `LOOT.pop` (12) cycles; every loop starts hidden again. Several items with rising `appear` come one by one.
 - `beam: [r, g, b]` (0..255; the name is kept): a rarity glow in that colour on the item, no column: a soft round halo
@@ -355,12 +358,6 @@ Floating items can appear one after another, circle a point, bob, be thrown out 
   0.41 of the speed (`TUMBLE_WOBBLE`), so the item turns on two axes. It replaces `spin` (the vertical turn is
   ignored) and rides on top of `orbit` / `hover` / `drop`. The rotation matrix (Rodrigues, `tumbleAt` in
   `render/loot.ts`) is rebuilt per frame from the elapsed cycle, into one shared array.
-- An npc actor with `orbit` (same fields as an item's; `phase` defaults to 0) circles the same way in the same
-  circle, so it takes the slot of an item with the same `around`, `radius`, `periodTicks` and `phase`. It stays
-  upright, faces along its way and plays its def's walk seq. Each tick it glides along the chord between its point on
-  the circle now and a tick later (`ActorView.forceMove` with `to` and `walk`; `at` only places it in the camera fit).
-  Not with `path`, `beside` or a `move` step. `scale` (8..1024, 128 = the scene's own scale) sizes an actor like an
-  item's `scale`; the def's own resize applies on top. A walk seq the npc has is loaded with it.
 - `hover`: bobs up and down `amp` units (0..256) every `periodTicks` (2..300), each item a different phase; `true` =
   10 units every 5 ticks. Works with or without an orbit.
 - `drop: { from, tick }`: from `tick` of the loop the item arcs out of the actor (from the point it stood at when
@@ -416,7 +413,10 @@ tile past the boss's half width across the view (`ARENA_CUT_MARGIN`), so nothing
 locs (a floor laid as locs, `GROUND.flatTop`) and objects off to its sides stay. The arena keeps the map's heights
 (`relief`): the ground under the boss's footprint centre lies on the stage floor, higher ground (a bank, a raised
 platform) stands up from it, and nothing goes below it (lower ground and lower planes lie flat there, or the stage
-glass would hide them); the light is the real slopes' either way.
+glass would hide them); the light is the real slopes' either way. Everything the scene stands on that floor (actors
+as they walk, the boss, floor items, projectile ends, spotanims) takes the floor's height under its own point,
+sampled across the tile as the game does (`GroundPatch.heightAt`, the renderer's `groundAt`), so nothing sinks into
+a bank or floats over a dip; an orbiting item keeps its ring level at the height under the circle's centre.
 
 - A boss's plane can be below the players' floor: Zebak stands in his plane-0 pool while the platform the players
   fight on is plane 1 (bridge tiles over plane 0's own floor). Drawing only up to the boss's plane showed plane 0's

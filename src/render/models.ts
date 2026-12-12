@@ -208,6 +208,16 @@ export class ModelStore {
     });
   }
 
+  /** An npc's model lit as a floating item (lootLight: the light must not turn with a rolling model); embed scene items drawn as an npc. */
+  lootNpc(id: number): LitModel | null {
+    return this.memo(`ln${id}`, () => {
+      const def = this.assets.npc(id);
+      const parts = def && this.parts(def.models);
+      if (!def || !parts) return null;
+      return lightModel(mergeModels(parts), lootLight(def.ambient, def.contrast), def);
+    });
+  }
+
   /** An item's inventory model, resized and recoloured as its icon, lit for the stage (lootLight; embed scenes). */
   obj(id: number): LitModel | null {
     return this.memo(`o${id}`, () => {

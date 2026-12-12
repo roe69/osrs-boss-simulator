@@ -74,6 +74,13 @@ describe('stage scene ground', () => {
     const r = ys({ ...VIEW, relief: { x: 3213, y: 3213, plane: 0 } });
     expect(Math.min(...r)).toBe(-100);
     expect(Math.max(...r)).toBe(0);
+    // What stands on it takes the floor's height under its own point, sloped across a tile; a flat patch has none.
+    expect(buildGroundPatch(VIEW, () => sq, DEFS)!.heightAt).toBeUndefined();
+    const at = buildGroundPatch({ ...VIEW, relief: { x: 3213, y: 3213, plane: 0 } }, () => sq, DEFS)!.heightAt!;
+    expect(at(200, 0)).toBe(-100);
+    expect(at(-300, 0)).toBe(0);
+    expect(at(-64, 0)).toBeCloseTo(-50, 5);
+    expect(at(5000, 0)).toBe(0);
   });
 
   it('leaves out locs of a plane far under the reference ground, keeps a floor one storey down', () => {

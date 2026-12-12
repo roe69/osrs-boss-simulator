@@ -66,10 +66,6 @@ export interface ForceMove {
   readonly from: Tile;
   readonly startCycle: Cycle;
   readonly endCycle: Cycle;
-  /** Stage scenes only: the end point (may be fractional) instead of the actor's tile. */
-  readonly to?: { readonly x: number; readonly y: number };
-  /** Stage scenes only: the actor plays its def's walk seq while it slides. */
-  readonly walk?: true;
 }
 
 /** Share of a forced movement done at a (fractional) cycle, 0..1. */
@@ -255,6 +251,8 @@ export interface CrowdView {
 export interface ObjView {
   /** Obj id: its inventory model, recolours and resize. */
   readonly item: number;
+  /** Drawn as this npc's model (its def models and recolours, idling on its stand seq) instead of the obj's: a pet as the creature, not its inventory picture. */
+  readonly npc?: number;
   readonly tile: Tile;
   /** Above the ground, units. */
   readonly height: number;

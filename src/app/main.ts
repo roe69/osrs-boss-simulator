@@ -1676,14 +1676,10 @@ async function boot(): Promise<void> {
     try {
       await assets.require(sceneManifest(scene, me.kits.filter((k) => k >= 0), sceneBas), key ? tracked(`${key}:a`) : undefined);
       // Npc stand seqs and runtime loc models / anims come with their defs above.
-      const npcs = (scene.actors ?? []).flatMap((a) => (a.npc === undefined ? [] : [a.npc]));
+      const npcs = [...(scene.actors ?? []), ...(scene.items ?? [])].flatMap((a) => (a.npc === undefined ? [] : [a.npc]));
       const locDefs = [...(scene.locs ?? []), ...(scene.decor ?? [])].flatMap((l) => assets.loc(l.loc) ?? []);
       await assets.require({
-        seqs: [
-          ...npcs.map((id) => assets.npc(id)?.standSeq ?? -1),
-          ...(scene.actors ?? []).flatMap((a) => (a.orbit && a.npc !== undefined ? [assets.npc(a.npc)?.walkSeq ?? -1] : [])),
-          ...locDefs.map((d) => d.anim),
-        ].filter((s) => s >= 0),
+        seqs: [...npcs.map((id) => assets.npc(id)?.standSeq ?? -1), ...locDefs.map((d) => d.anim)].filter((s) => s >= 0),
         models: locDefs.flatMap((d) => d.models.map((m) => m.model)),
       }, key ? tracked(`${key}:b`) : undefined);
     } catch (e) {

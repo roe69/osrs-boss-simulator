@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CYCLES_PER_TICK } from '../shared';
 import { landedAt } from '../render/loot';
-import { createScenePlayer, parseScene, sceneProps, type SceneAnchor, type SceneDefs, type StageScene } from './stageScene';
+import { createScenePlayer, parseScene, sceneManifest, sceneProps, type SceneAnchor, type SceneDefs, type StageScene } from './stageScene';
 
 const C = CYCLES_PER_TICK;
 const DEFS: SceneDefs = {
@@ -80,6 +80,18 @@ describe('loot scene fields: parsing', () => {
   it('keeps the old item format as it was', () => {
     const s = { loop: 4, items: [{ id: 'i', item: 4151, at: [0, 0], height: 96, spin: 32, scale: 128, flat: false }] };
     expect(parseScene(s)).toEqual({ scene: s });
+  });
+
+  it('an item can be drawn as an npc (a pet as its creature): the view carries the npc and it moves like any item', () => {
+    expect(error(withItem({ npc: -1 }))).toMatch(/npc/);
+    const r = parseScene(withItem({ npc: 5893, orbit: { around: 'boss', radius: 2, periodTicks: 20 }, tumble: { axis: [0, 1, 0], speed: 400 } }));
+    if ('error' in r) throw new Error(r.error);
+    const o = createScenePlayer(r.scene, BOSS, DEFS, 0).frame(1).objs[0]!;
+    expect(o).toMatchObject({ item: 4151, npc: 5893 });
+    expect(o.orbit).toBeDefined();
+    expect(o.tumble).toBeDefined();
+    // The npc's def and model load with the scene.
+    expect(sceneManifest(r.scene, []).npcs).toContain(5893);
   });
 });
 

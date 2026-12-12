@@ -12,8 +12,7 @@ export function forcedPoint(a: ActorView, cycle: number, baseX: number, baseY: n
   const f = a.forceMove;
   if (!f) return null;
   const k = forceMoveAt(f, cycle);
-  const end = f.to ?? a.tile;
-  const x = f.from.x + (end.x - f.from.x) * k, y = f.from.y + (end.y - f.from.y) * k;
+  const x = f.from.x + (a.tile.x - f.from.x) * k, y = f.from.y + (a.tile.y - f.from.y) * k;
   return [(x - baseX) * TILE_UNITS + a.size * 64, (y - baseY) * TILE_UNITS + a.size * 64];
 }
 

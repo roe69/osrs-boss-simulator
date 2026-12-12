@@ -104,4 +104,18 @@ describe('a projectile from an actor that moves about', () => {
     // An actor with no moves keeps its key as the source.
     expect(at(5, 1).source).toBe(p.keys.get('still'));
   });
+
+  it('plays no seq on a tick it steps (a seq with priority would hold it still), and has it back once it stands', () => {
+    const s = parsed({
+      loop: 20,
+      actors: [{ id: 'me', player: [], at: [0, 0] }],
+      steps: [{ at: 1, actor: 'me', seq: 733 }, { at: 3, actor: 'me', move: { to: [1, 0], click: false } }],
+    });
+    const p = createScenePlayer(s, BOSS, DEFS, 0);
+    const me = (tick: number) => p.frame(tick).actors.find((a) => a.key === p.keys.get('me'))!;
+    expect(me(2).actionSeq?.seqId).toBe(733);
+    expect(me(3).moveMode).toBe('walk');
+    expect(me(3).actionSeq).toBeNull();
+    expect(me(4).moveMode).toBe('none');
+  });
 });
