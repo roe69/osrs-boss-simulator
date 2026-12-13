@@ -15,6 +15,7 @@ export const SIZE: Readonly<Record<number, number>> = {
   6618: 1, 9049: 5, 9425: 5, 16667: 3, 16643: 2, 9022: 5, 8633: 5, 14779: 5, 11246: 5, 16212: 3, 7858: 3,
   // Moons of Peril: 13011's def is size 1 with no stand seq; she stands on the wire id's 5 and 10999 (lobbyStand).
   13011: 5,
+  16204: 2,
 };
 
 /**
@@ -48,4 +49,5 @@ export const EXTENT: Readonly<Record<number, LobbyExtent>> = {
   9425: { radius: 333, top: 725 }, 16667: { radius: 96, top: 360 }, 16643: { radius: 69, top: 304 }, 9022: { radius: 441, top: 339 },
   8633: { radius: 372, top: 526 }, 14779: { radius: 402, top: 546 }, 11246: { radius: 559, top: 519 }, 16212: { radius: 180, top: 294 },
   7858: { radius: 241, top: 332 }, 13011: { radius: 225, top: 707 },
+  16204: { radius: 161, top: 286 },
 };

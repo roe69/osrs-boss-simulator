@@ -27,6 +27,7 @@ import { dagonhaiEncounter } from './dagonhai';
 import { demonicGorillasEncounter } from './demonic-gorillas';
 import { derangedArchaeologistEncounter } from './deranged-archaeologist';
 import { doomEncounter } from './doom';
+import { drakanEncounter } from './drakan';
 import { dreadnothEncounter } from './dreadnoth';
 import { dukeEncounter } from './duke';
 import { ezekielEncounter } from './ezekiel';
@@ -115,6 +116,6 @@ export const ENCOUNTERS: readonly Encounter[] = [
   phantomMuspahEncounter, royalTitansEncounter, nightmareEncounter, zalcanoEncounter, mimicEncounter, crystallineHunllefEncounter,
   callistoEncounter, venenatisEncounter, vetionEncounter, chaosElementalEncounter, scorpiaEncounter, chaosFanaticEncounter,
   crazyArchaeologistEncounter, revenantMaledictusEncounter, mageArenaIIEncounter, moiaEncounter, dagonhaiEncounter, gemstoneCrabEncounter,
-  wyrdEncounter, moonsEncounter,
+  wyrdEncounter, moonsEncounter, drakanEncounter,
   sandboxEncounter,
 ];

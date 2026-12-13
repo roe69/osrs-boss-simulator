@@ -252,6 +252,8 @@ export const NPC_STATS: { readonly [npcId: number]: NpcStatRow } = {
   8633: cacheRow('The Mimic', [185, 120, 120, 230, 1, 60], IMM),
   14779: cacheRow('Gemstone Crab', [1, 1, 1, 300, 1, 1], IMM),
   16212: cacheRow('Wyrd', [250, 180, 250, 1100, 250, 250], IMM),
+  // [W Lowerniel_Drakan 15416151] poison / venom 200% resistance, no elemental weakness.
+  16204: cacheRow('Lowerniel Drakan', [400, 100, 320, 3000, 320, 320], IMM),
   // Wiki levels (the infobox, not the cache): [W Archive_Guardian 15429633] flying / grounded, [W Inert_Guardian
   // 15429564] the batteries (flat armour -4), [W Kraken 15429704] (venom converts); weaknesses per Elemental_weakness
   // 15424726 (fire 80%, earth 100%, earth 50%).

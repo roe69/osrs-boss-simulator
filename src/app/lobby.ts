@@ -79,7 +79,7 @@ export const LOBBY_GROUPS: readonly LobbyGroup[] = [
     ],
     tint: [0.58, 0.32, 0.3],
   },
-  { name: 'Quest bosses', ids: ['mage-arena-ii', 'wyrd', 'mad-angel', 'vorkath', 'phantom-muspah'], tint: [0.62, 0.48, 0.6] },
+  { name: 'Quest bosses', ids: ['mage-arena-ii', 'wyrd', 'mad-angel', 'vorkath', 'phantom-muspah', 'drakan'], tint: [0.62, 0.48, 0.6] },
   { name: 'Minigames', ids: ['barrows', 'mimic', 'zalcano', 'crystalline-hunllef', 'hunllef'], tint: [0.36, 0.48, 0.62] },
   { name: 'Free-to-play bosses', ids: ['brutus', 'obor', 'bryophyta', 'scurrius'], tint: [0.5, 0.6, 0.4] },
   { name: 'Practice', ids: ['sandbox'], tint: [0.52, 0.5, 0.48] },

@@ -10,7 +10,7 @@ import {
 const GROUPS = [
   ['Chambers of Xeric', 9], ['Theatre of Blood', 6], ['Tombs of Amascut', 5], ['The Fractured Archive', 8], ['God Wars Dungeon', 5],
   ['Desert Treasure II', 4], ['Inferno and Fight Caves', 2], ['Fortis Colosseum', 2], ['Slayer bosses', 9], ['Kourend and Kebos', 5],
-  ['Varlamore', 5], ['World bosses', 10], ['Wilderness bosses', 9], ['Quest bosses', 5], ['Minigames', 5], ['Free-to-play bosses', 4],
+  ['Varlamore', 5], ['World bosses', 10], ['Wilderness bosses', 9], ['Quest bosses', 6], ['Minigames', 5], ['Free-to-play bosses', 4],
   ['Practice', 1],
 ] as const;
 const SPECS = GROUPS.map(([name, count]) => ({ count, label: estimateLabel(name) }));
