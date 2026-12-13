@@ -6,7 +6,7 @@ import { createCollisionMap } from './collision';
 import { createEngine } from './engine';
 import { JAD_COMBAT, loadout, pk, scripted, spawnAt } from './enginetest';
 import type { CatalogueItem } from './items/catalogue';
-import { ammoMismatch, attackSeqFor, createItemTables, HAND_INDEX, shotFor, weaponExtra } from './items/table';
+import { ammoMismatch, attackSeqFor, createItemTables, HAND_INDEX, shotFor, weaponBasOf, weaponExtra } from './items/table';
 import { NO_ASSETS, wornBonuses, type PlayerInternal } from './state';
 import { obligatorMax, obligatorRolls, specMax, weaponHits } from './weaponhits';
 
@@ -204,5 +204,37 @@ describe('every weapon gets an attack seq, a shot when ranged and per-style seqs
     }
     expect(weaponExtra(11959).area).toBe(true);
     expect(shotFor(weaponExtra(11959), undefined)?.projectile).toBe(1272);
+  });
+});
+
+describe('movement sets (BAS) as the recordings\' appearance lines send them', () => {
+  const set = (id: number) => {
+    const b = weaponExtra(id).bas;
+    return [b.ready, b.turn, b.walk, b.walkBack, b.walkLeft, b.walkRight, b.run];
+  };
+  it("Tumeken's shadow: toa_sot_ready and the zamorakian spear moves", () => {
+    tables();
+    expect(set(27275)).toEqual([9494, 1702, 1703, 1704, 1706, 1705, 1707]);
+  });
+  it('scythe, godswords, the ds ready swords, chinchompas', () => {
+    tables();
+    expect(set(22325)).toEqual([8057, 823, 819, 820, 821, 822, 824]);
+    // BGS by its 2h interface row, SGS by its hand row.
+    expect(set(11804)).toEqual([7053, 7044, 7052, 7052, 7048, 7047, 7043]);
+    expect(set(11806)).toEqual([7053, 7044, 7052, 7052, 7048, 7047, 7043]);
+    expect(set(26219)[0]).toBe(809);
+    expect(set(23995)[0]).toBe(809);
+    expect(set(11959)).toEqual([3175, 3177, 3177, 3177, 3177, 3177, 3178]);
+    expect(set(4151)).toEqual([808, 823, 1660, 1660, 1660, 1660, 1661]);
+    expect(set(12899)).toEqual([813, 1209, 1205, 1206, 1207, 1208, 1210]);
+    expect(set(20997)).toEqual([808, 823, 819, 820, 821, 822, 824]);
+  });
+  it('with no item index (the stage embed), by the cache name and combat interface', () => {
+    createItemTables();
+    const b = (id: number, name: string, op94: number) => Object.values(weaponBasOf(id, name, op94));
+    expect(b(11804, 'Bandos godsword', 61)).toEqual([7053, 7044, 7052, 7052, 7048, 7047, 7043]);
+    expect(b(4153, 'Granite maul', 0)[0]).toBe(1662);
+    expect(b(26219, "Osmumten's fang", 25)[0]).toBe(809);
+    expect(b(27275, "Tumeken's shadow", 1)[0]).toBe(9494);
   });
 });

@@ -6,7 +6,8 @@
 
 import type { EquipSlot, ItemTables, MeleeType, WeaponStyle } from '../../shared';
 import { createItemCatalogue, type CatalogueEntry, type CatalogueIndex, type CatalogueItem, type ItemCatalogue } from './catalogue';
-import { ammoShot, categoryRows, thrownShot, WEAPON_RULES, type WeaponKit } from './weapons';
+import { ammoShot, categoryRows, thrownShot, WEAPON_BAS, WEAPON_RULES, type WeaponKit } from './weapons';
+import { weaponCategory } from './facts';
 
 type Row = readonly [id: number, name: string, slot: EquipSlot, twoHanded: boolean, b: readonly number[]];
 
@@ -352,6 +353,9 @@ export const BAS = {
   crossbow: bas(4591, 823, 4226, 4227, 821, 822, 4228),
   staff: bas(813, 1209, 1205, 1206, 1207, 1208, 1210),
   whip: bas(808, 823, 1660, 1660, 1660, 1660, 1661),
+  // Tumeken's shadow: toa_sot_ready + the zamorakian spear moves, for male and female players alike (1276 appearance
+  // lines, rev 239-242). The later human_toa_shadow_* seqs (15307-15318) are not in the sim's cache.
+  shadow: bas(9494, 1702, 1703, 1704, 1706, 1705, 1707),
 } as const;
 
 // Attack sounds: the synth sent on the attack tick (recordings, same tick as the attack seq or the projectile):
@@ -401,15 +405,16 @@ const XBOW = { attackSeq: 7552, ammo: 'bolt', attackSound: snd(2695, 20), bas: B
 // player's seqs in 80 / 82 recordings with the scythe worn (recording index, inv 94 slot 3 = 22325). The others are the
 // cache seq names for that interface (390 human_sword_slash, 386 human_sword_stab, 393 human_axe_chop, 7045
 // dh_sword_update_slash, 401 human_blunt_pound; blocks 388 human_sword_def, 397 human_axe_block): UNVERIFIED
-// against a recording, as are the BAS (human) and the attack sound (the punch's 2566).
+// against a recording, as are the BAS (human; the scythe's and 2h swords' are recorded) and the attack sound (the
+// punch's 2566).
 const melee = (attackSeq: number, blockSeq: number): WeaponExtra => ({ attackSeq, ammo: 'none', attackSound: snd(2566), bas: BAS.human, blockSeq });
 const MELEE_EXTRA: { readonly [category: string]: WeaponExtra } = {
-  scythe: melee(8056, 435),
+  scythe: { ...melee(8056, 435), bas: WEAPON_BAS.scythe },
   slash_sword: melee(390, 388),
   stab_sword: melee(386, 388),
   claw: melee(393, 397),
   axe: melee(393, 397),
-  '2h_sword': melee(7045, SEQ_BLOCK_UNARMED),
+  '2h_sword': { ...melee(7045, SEQ_BLOCK_UNARMED), bas: WEAPON_BAS.twoHand },
   blunt: melee(401, SEQ_BLOCK_UNARMED),
   spiked: melee(401, SEQ_BLOCK_UNARMED),
   obligator: melee(401, SEQ_BLOCK_UNARMED),
@@ -478,7 +483,7 @@ const WEAPONS: { readonly [id: number]: HandWeapon } = {
   27275: {
     speed: 5, range: 7, op94: 1,
     extra: {
-      attackSeq: 9493, ammo: 'none', staffMax: (m) => Math.floor(m / 3) + 1, attackSound: snd(6410), bas: BAS.staff, blockSeq: SEQ_BLOCK_BOOK, hitDelayExtra: 1, impactSound: 1460,
+      attackSeq: 9493, ammo: 'none', staffMax: (m) => Math.floor(m / 3) + 1, attackSound: snd(6410), bas: BAS.shadow, blockSeq: SEQ_BLOCK_BOOK, hitDelayExtra: 1, impactSound: 1460,
       shot: { flight: { start: 56, base: 16, perTile: 10, slope: 32, progress: 64, startHeight: 250, endHeight: 124 }, projectile: 2126, launch: { id: 2125, height: 92 }, impact: { id: 2127, height: 124 } },
     },
   },
@@ -510,7 +515,7 @@ const WEAPONS: { readonly [id: number]: HandWeapon } = {
       },
     },
   },
-  23995: { speed: 4, range: 1, op94: 21, extra: MELEE_EXTRA.slash_sword! },
+  23995: { speed: 4, range: 1, op94: 21, extra: { ...MELEE_EXTRA.slash_sword!, bas: WEAPON_BAS.dsReady } },
   11806: {
     speed: 6, range: 1, op94: 61, specCost: 50,
     extra: {
@@ -699,11 +704,11 @@ function categoryExtra(category: string): WeaponExtra | undefined {
   const row = rows[category];
   const own = CATEGORY_EXTRA[category];
   if (!row) return own;
-  if (own) return { ...own, styleSeqs: category === 'bow' || category === 'crossbow' || category === 'scythe' ? [] : row.styleSeqs };
+  if (own) return { ...own, bas: row.bas ?? own.bas, styleSeqs: category === 'bow' || category === 'crossbow' || category === 'scythe' ? [] : row.styleSeqs };
   return { attackSeq: row.styleSeqs[0]!, styleSeqs: row.styleSeqs, ammo: row.ammo ?? 'none', attackSound: snd(row.sound), bas: row.bas ?? BAS.human, blockSeq: row.block };
 }
 
-function buildExtra(e: CatalogueEntry): WeaponExtra {
+function buildExtra(e: Pick<CatalogueEntry, 'name' | 'weaponCategory' | 'ammo'>): WeaponExtra {
   const cat = e.weaponCategory ?? '';
   let base = categoryExtra(cat) ?? UNARMED.extra;
   if (cat === 'bow' && e.ammo === 'none') base = WEAPONS[25865]!.extra!; // crystal bows fire their own arrow
@@ -746,18 +751,33 @@ export function weaponExtra(id: number | undefined): WeaponExtra {
   if (!e || e.equipSlot !== 'weapon') return UNARMED.extra;
   let x = builtExtra.get(e.id);
   if (!x) {
-    // Ornament, charge and recolour copies of a hand row take its extra (Abyssal whip (or), Holy sanguinesti staff).
-    if (!handByBase) {
-      handByBase = new Map();
-      for (const [wid, w] of Object.entries(WEAPONS)) {
-        const n = active.name(Number(wid));
-        if (w.extra && n && !handByBase.has(weaponBaseName(n))) handByBase.set(weaponBaseName(n), w.extra);
-      }
-    }
-    x = handByBase.get(weaponBaseName(e.name)) ?? buildExtra(e);
+    x = handRowByName(e.name) ?? buildExtra(e);
     builtExtra.set(e.id, x);
   }
   return x;
+}
+
+/** Ornament, charge and recolour copies of a hand row take its extra (Abyssal whip (or), Holy sanguinesti staff). */
+function handRowByName(name: string): WeaponExtra | undefined {
+  if (!handByBase) {
+    handByBase = new Map();
+    for (const [wid, w] of Object.entries(WEAPONS)) {
+      const n = active.name(Number(wid));
+      if (w.extra && n && !handByBase.has(weaponBaseName(n))) handByBase.set(weaponBaseName(n), w.extra);
+    }
+  }
+  return handByBase.get(weaponBaseName(name));
+}
+
+/**
+ * A worn weapon's movement set when the tables may lack it (the stage embed loads no item index): its row when they
+ * have one, else as weaponExtra would build it from its cache name and combat interface (obj op 94).
+ */
+export function weaponBasOf(id: number, name: string, op94: number): Bas {
+  if (active.entry(id) || WEAPONS[id]) return weaponExtra(id).bas;
+  let x = builtExtra.get(id);
+  if (!x) builtExtra.set(id, (x = handRowByName(name) ?? buildExtra({ name, weaponCategory: weaponCategory(name, op94), ammo: null })));
+  return x.bas;
 }
 
 /** Attack seq of a style button (WeaponExtra.styleSeqs, else attackSeq). */

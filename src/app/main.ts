@@ -12,7 +12,7 @@ import {
 import addon from 'sim:addon';
 import { createAssets, loadItemIndex, synthesizeSound } from '../cache';
 import { createAudio } from '../audio';
-import { buildCollision, createCollisionMap, createEngine, createInputQueue, createItemTables, createTickClock, KIT_WEARPOS, weaponExtra } from '../engine';
+import { buildCollision, createCollisionMap, createEngine, createInputQueue, createItemTables, createTickClock, KIT_WEARPOS, weaponBasOf, weaponExtra } from '../engine';
 import { createFrameLimiter, createRenderer, NO_WEBGL, locExtent, standingExtent, yawToward, type SimSceneSpec } from '../render';
 import { createSettingsStore, createUi } from '../ui';
 import { ENCOUNTERS } from '../content';
@@ -271,7 +271,11 @@ async function boot(): Promise<void> {
     if (!locSizes.has(id)) locSizes.set(id, locExtent(assets, id));
     return locSizes.get(id);
   };
-  const sceneBas = (id: number) => weaponExtra(id).bas;
+  // The embed has no item index: a weapon with no row moves by its cache name and combat interface (obj op 94).
+  const sceneBas = (id: number) => {
+    const o = assets.obj(id);
+    return o?.wearPos1 === 3 ? weaponBasOf(id, o.name, 'category' in o && typeof o.category === 'number' ? o.category : -1) : weaponExtra(id).bas;
+  };
   const sceneDefs: SceneDefs = { obj: (id) => assets.obj(id), npc: (id) => assets.npc(id), loc: (id) => assets.loc(id), kits: me.kits, kitWearPos: KIT_WEARPOS, bas: sceneBas, seq: (id) => assets.seq(id) };
   // Embed fit=front: each slot's own camera, so its scene is scaled against that slot alone; otherwise one camera
   // framed on the tallest boss, and the scene with it.
@@ -1906,15 +1910,15 @@ async function boot(): Promise<void> {
     });
   }
 
-  /** A scene's models, seqs and defs (the first require brings the npc and loc defs the second one reads). */
+  /** A scene's models, seqs and defs (the first require brings the npc, loc and obj defs the second one reads). */
   async function loadSceneAssets(scene: StageScene, key?: string): Promise<void> {
     try {
       await assets.require(sceneManifest(scene, me.kits.filter((k) => k >= 0), sceneBas), key ? tracked(`${key}:a`) : undefined);
-      // Npc stand seqs and runtime loc models / anims come with their defs above.
+      // Npc stand seqs, runtime loc models / anims and the worn weapons' movement sets come with their defs above.
       const npcs = [...(scene.actors ?? []), ...(scene.items ?? [])].flatMap((a) => (a.npc === undefined ? [] : [a.npc]));
       const locDefs = [...(scene.locs ?? []), ...(scene.decor ?? [])].flatMap((l) => assets.loc(l.loc) ?? []);
       await assets.require({
-        seqs: [...npcs.map((id) => assets.npc(id)?.standSeq ?? -1), ...locDefs.map((d) => d.anim)].filter((s) => s >= 0),
+        seqs: [...npcs.map((id) => assets.npc(id)?.standSeq ?? -1), ...locDefs.map((d) => d.anim), ...(sceneManifest(scene, [], sceneBas).seqs ?? [])].filter((s) => s >= 0),
         models: locDefs.flatMap((d) => d.models.map((m) => m.model)),
       }, key ? tracked(`${key}:b`) : undefined);
     } catch (e) {

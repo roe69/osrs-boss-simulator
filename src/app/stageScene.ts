@@ -35,7 +35,7 @@ export interface SceneActor {
   readonly at: SceneAt;
   /** 'viewer' (default), 'boss', another actor's id, or an orientation JAU11 (0 south, 512 west...). */
   readonly face?: string | number;
-  /** Seq looped while it stands (a player's stand seq, an npc's base seq). */
+  /** Seq looped while it stands (a player's stand seq, an npc's base seq); a player's default is his weapon's ready seq. */
   readonly seq?: number;
   /** Spotanim played on it at every loop start. */
   readonly spot?: SceneSpot;
@@ -675,7 +675,7 @@ export function sceneManifest(s: StageScene, kits: readonly number[], bas?: (wea
   if (bas) {
     for (const o of objs) {
       const b = bas(o);
-      if (b) for (const q of [b.turn, b.walk, b.walkBack, b.walkLeft, b.walkRight, b.run]) if (q >= 0) seqs.add(q);
+      if (b) for (const q of [b.ready ?? -1, b.turn, b.walk, b.walkBack, b.walkLeft, b.walkRight, b.run]) if (q >= 0) seqs.add(q);
     }
   }
   const g = s.ground;
@@ -1052,6 +1052,8 @@ export function playsOverStep(d: SeqMoveRule | undefined, startedOnStep: boolean
 
 /** A weapon's movement seqs, as the engine's weapon data names them. */
 export interface SceneBas {
+  /** Its stand seq; absent = the default human one. */
+  readonly ready?: number;
   readonly turn: number;
   readonly walk: number;
   readonly walkBack: number;
@@ -1063,8 +1065,11 @@ export interface SceneBas {
 /** Equipment slot name by wear position (the worn record keys; any unique key draws the same). */
 const SLOT_OF_WEARPOS = ['head', 'cape', 'amulet', 'weapon', 'body', 'shield', 'arms', 'legs', 'hair', 'hands', 'feet', 'jaw', 'ring', 'ammo'];
 
-/** A player's look in these items: each in the slot of its wearPos1, the kits under any of their wear positions dropped. */
-export function sceneAppearance(items: readonly number[], defs: SceneDefs, stand: number, look?: SceneLook): PlayerAppearance {
+/**
+ * A player's look in these items: each in the slot of its wearPos1, the kits under any of their wear positions dropped.
+ * `stand` = a seq looped in place of the weapon's ready seq (a skilling loop); undefined = the weapon's.
+ */
+export function sceneAppearance(items: readonly number[], defs: SceneDefs, stand: number | undefined, look?: SceneLook): PlayerAppearance {
   const worn: Record<string, number> = {};
   const covered = new Set<number>();
   let weapon: number | undefined;
@@ -1076,7 +1081,7 @@ export function sceneAppearance(items: readonly number[], defs: SceneDefs, stand
     if (pos === 3) weapon = id;
     for (const w of [d!.wearPos1, d!.wearPos2, d!.wearPos3]) if (w >= 0) covered.add(w);
   }
-  // Walking and running as the game does with that weapon (its BAS); standing stays `stand`.
+  // Standing, turning, walking and running as the game does with that weapon (its BAS), as the fights do.
   const b = weapon !== undefined ? defs.bas?.(weapon) : undefined;
   // The body kits by part (hair, jaw, torso, arms, hands, legs, feet): the default male ones, or the look's.
   let kits = defs.kits;
@@ -1095,7 +1100,7 @@ export function sceneAppearance(items: readonly number[], defs: SceneDefs, stand
     kits: kits.map((k, i) => (covered.has(defs.kitWearPos[i]!) ? -1 : k)),
     worn: worn as PlayerAppearance['worn'],
     colors: [look?.hair ?? 0, look?.torsoColor ?? 0, look?.legsColor ?? 0, look?.feetColor ?? 0, look?.skin ?? 0],
-    standSeq: stand, walkSeq: b?.walk ?? PLAYER_SEQS.walk, runSeq: b?.run ?? PLAYER_SEQS.run, turnSeq: b?.turn ?? PLAYER_SEQS.turn,
+    standSeq: stand ?? b?.ready ?? PLAYER_SEQS.stand, walkSeq: b?.walk ?? PLAYER_SEQS.walk, runSeq: b?.run ?? PLAYER_SEQS.run, turnSeq: b?.turn ?? PLAYER_SEQS.turn,
     walkBackSeq: b?.walkBack ?? PLAYER_SEQS.back, walkLeftSeq: b?.walkLeft ?? PLAYER_SEQS.left, walkRightSeq: b?.walkRight ?? PLAYER_SEQS.right,
   };
 }
@@ -1400,12 +1405,12 @@ export function createScenePlayer(scene: StageScene, anchor: SceneAnchor, defs: 
   besideBoss(anchor.size);
   tiles.set('boss', anchor.tile);
   const looks = new Map<string, PlayerAppearance>();
-  for (const a of actors) if (a.player) looks.set(a.id, sceneAppearance(a.player, defs, a.seq ?? PLAYER_SEQS.stand, a.look));
-  // Gear switches: each `wear` step's look, built once.
-  const stand = new Map(actors.map((a) => [a.id, a.seq ?? PLAYER_SEQS.stand]));
+  for (const a of actors) if (a.player) looks.set(a.id, sceneAppearance(a.player, defs, a.seq, a.look));
+  // Gear switches: each `wear` step's look, built once (its stance the new weapon's unless the actor loops its own seq).
+  const stand = new Map(actors.map((a) => [a.id, a.seq]));
   const bodies = new Map(actors.filter((a) => a.look).map((a) => [a.id, a.look]));
   const wearLooks = new Map<SceneStep, PlayerAppearance>();
-  for (const s of steps) if (s.wear && s.actor) wearLooks.set(s, sceneAppearance(s.wear, defs, stand.get(s.actor) ?? PLAYER_SEQS.stand, bodies.get(s.actor)));
+  for (const s of steps) if (s.wear && s.actor) wearLooks.set(s, sceneAppearance(s.wear, defs, stand.get(s.actor), bodies.get(s.actor)));
   // A tile an actor walks to: an npc bigger than a tile names it as it names `at` (its footprint's SW tile).
   const walkTile = (id: string, at: SceneAt): Tile => {
     const f = feet.get(id);
@@ -1528,7 +1533,7 @@ export function createScenePlayer(scene: StageScene, anchor: SceneAnchor, defs: 
       count: n, x, y, plane: anchor.tile.plane, orientation, look, emote, rate, rest: Math.round((cr.rest ?? 0.4) * 256), phase,
       live: Math.ceil((cr.live ?? 1) * cr.looks.length),
       ...(near && scene.camera ? { grow: { from: (t0 - start + (scene.camera.start ?? 0)) * CYCLES_PER_TICK, cycles: scene.camera.ticks * CYCLES_PER_TICK } } : {}),
-      looks: cr.looks.map((l) => sceneAppearance(l.player ?? [], defs, PLAYER_SEQS.stand, l.look)), emotes: cr.emotes,
+      looks: cr.looks.map((l) => sceneAppearance(l.player ?? [], defs, undefined, l.look)), emotes: cr.emotes,
       period: (cr.period ?? 8) * CYCLES_PER_TICK, start: (t0 - start) * CYCLES_PER_TICK, scale: S,
     };
   })() : null;
@@ -1806,7 +1811,7 @@ export function createScenePlayer(scene: StageScene, anchor: SceneAnchor, defs: 
           key, kind: a.player ? 'player' : 'npc', ...(a.npc !== undefined ? { npcId: a.npc } : {}), ...(a.player ? { appearance: st.look ?? looks.get(a.id)! } : {}),
           name: def?.name ?? '', combatLevel: 0, size: def?.size ?? 1, prevTile: prev, tile, moveMode: mode,
           orientation, facing: mode === 'walk' || mode === 'run' ? null : faceKey(st.face), ...(steps ? { steps } : {}), ...(force ? { forceMove: force } : {}),
-          baseSeq: a.player ? looks.get(a.id)!.standSeq : a.seq ?? def?.standSeq ?? -1,
+          baseSeq: a.player ? (st.look ?? looks.get(a.id)!).standSeq : a.seq ?? def?.standSeq ?? -1,
           actionSeq: st.seq, spotAnims: st.spots, health: null, healthUntil: 0, overhead: st.overhead === 'missiles' ? 'ranged' : st.overhead,
           dead: false, tint: null, scale: S,
           ...(st.fade ? { transparency: st.fade } : {}),

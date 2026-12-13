@@ -266,7 +266,7 @@ The front boss is never scaled. Orientations are JAU11 (0 south, 512 west, 1024 
   carry?: false,            // true = takes over from a shown scene on the same ground in place ("Carry over")
   actors?: [                // up to 32
     { id: 'me', player: [1163, 1127, 1079], at: [0, 0], face?: 'viewer' | 'boss' | '<actor>' | 0..2047,
-      seq?: 808,            // looped while it stands (a player's stand seq, an npc's base seq)
+      seq?: 808,            // looped while it stands (an npc's base seq; a player's default = his weapon's stand)
       spot?: { id, height },// played at every loop start
       path?: [[0, 0], [1, 0], [1, 1], [0, 1]], // walks the loop (neighbouring tiles; runs when scale > 1)
       beside?: '<loc or actor>' | 'boss', // stands next to that prop and faces it (below); not with path
@@ -331,8 +331,10 @@ The front boss is never scaled. Orientations are JAU11 (0 south, 512 west, 1024 
 - An item is its inventory model with the obj's resize: `scale: 128` is the size the game draws it on the ground.
   `flat: true` lays it as a ground item (no tilt); without it the model is tilted as its inventory icon (`xan2d`).
 - A player wears each item in the slot of its `wearPos1`; the body kits its items cover are dropped, as the
-  client does. It stands on 808 (or its `seq`) and walks and runs on its weapon's seqs (the sim's weapon data,
-  `SceneDefs.bas`), the default human ones (819 walk, 824 run) without one.
+  client does. It stands, turns, walks and runs on the seqs of the weapon it wears at that tick (its movement set,
+  the sim's weapon data `SceneDefs.bas`, as in a fight; Tumeken's shadow stands on 9494), the default human ones
+  (808 stand, 819 walk, 824 run) without one; a `seq` replaces only the stand (a skilling loop). The embed loads no
+  item index, so a weapon with no row of its own takes its cache name's and combat interface's set (`weaponBasOf`).
 - `look` gives a player a body: `female` the female kits (hair style 45-55, torso 56, arms 61, hands 67, legs 70,
   feet 79, no beard; the worn items use their female models), `skin` 0..13 and `hair` 0..29 index the game's body colour
   palettes (0 = the colour the kits carry; the repaint covers the whole body, worn items included, as the client's
@@ -371,7 +373,8 @@ The front boss is never scaled. Orientations are JAU11 (0 south, 512 west, 1024 
   as the engine's npc headicons, `OVERHEAD_FRAME`; `'missiles'` is `'ranged'`). The actor's own holds from each
   loop start; a step's `overhead` changes it to the end of the loop, `null` clears it. The boss takes none.
 - `wear` dresses a player actor in these items from the step's tick to the end of the loop, all at once on the tick
-  as a gear switch is in the game (no seq), by the same rules as `player`; every loop opens on the actor's own
+  as a gear switch is in the game (no seq), by the same rules as `player` (its stance is the new weapon's from that
+  tick); every loop opens on the actor's own
   `player` items again, so a scene that switches back says so with another `wear`.
 - `hit` shows a hitsplat on the actor (a scene actor or `'boss'`) from the step's tick: the local player's splats,
   `block` (sprite 1358, the blue 0 of a hit prayer or armour stopped) or `damage` (1359, red), and the others of

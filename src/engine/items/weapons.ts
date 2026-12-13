@@ -22,21 +22,24 @@ const snd = (id: number, delay = 0) => ({ id, delay });
 const SHOVE: SpecDef = { name: 'Shove', accuracy: 1, damage: 1, shove: true, anim: { seq: 1064, delay: 0 } };
 
 // Movement sets, cache seq families (gameval AnimationID); the walk fills the back / side slots where the family
-// has none, as live does for the bludgeon, elder maul and ballista.
+// has none, as live does for the bludgeon, elder maul and ballista. "rec" = the recordings' appearance [bas] lines.
 export const WEAPON_BAS = {
-  twoHand: bas(7053, 7044, 7052, 7052, 7048, 7047, 7043), // dh_sword_update_*; walk back UNVERIFIED
+  twoHand: bas(7053, 7044, 7052, 7052, 7048, 7047, 7043), // dh_sword_update_* (rec: BGS, SGS)
+  scythe: bas(8057, 823, 819, 820, 821, 822, 824), // scythe_of_vitur_ready + the human moves (rec)
+  dsReady: bas(809, 823, 819, 820, 821, 822, 824), // human_ds_ready + the human moves (rec: rapier, fang, Saeldor)
   zspear: bas(1713, 1702, 1703, 1704, 1706, 1705, 1707), // human_zamorakspear_*
   bludgeon: bas(1652, 823, 3293, 3293, 3293, 3293, 2847),
+  granite: bas(1662, 823, 1663, 1663, 1663, 1663, 1664), // rec: granite maul (or)
   elderMaul: bas(7518, 823, 7520, 7520, 7520, 7520, 7519),
   soulreaper: bas(10169, 10169, 10170, 10170, 10170, 10170, 11170), // turn + run: 5/5 files, UNVERIFIED
   venator: bas(9857, 9863, 9859, 9859, 9861, 9862, 9860),
-  chinchompa: bas(3175, 823, 3177, 3177, 3177, 3177, 3178),
+  chinchompa: bas(3175, 3177, 3177, 3177, 3177, 3177, 3178), // rec
   ballista: bas(7220, 823, 7223, 7223, 7223, 7223, 7221),
   obligator: bas(15118, 823, 15119, 15120, 15119, 15119, 15121),
   ascension: bas(15110, 823, 15111, 15111, 15111, 15111, 15112),
   hallowedFlail: bas(14248, 14258, 14245, 820, 821, 822, 14246), // rec: 2/2 BMR files
   banner: bas(1421, 1426, 1422, 1423, 1424, 1425, 1427),
-  tome: bas(15135, 823, 15136, 15137, 15136, 15136, 15138),
+  tome: bas(15135, 15136, 15136, 15137, 15136, 15136, 15138), // rec (its _female set 15142-15145 too)
   whip: bas(808, 823, 1660, 1660, 1660, 1660, 1661), // slayer_abyssal_whip_walk / _run (table.ts BAS.whip, rec)
 } as const;
 
@@ -222,11 +225,15 @@ export const WEAPON_RULES: readonly WeaponRule[] = [
     }),
   },
   {
-    // cache: human_zamorakspear_* (the Sunspear renders as bas.zamorakian_spear in 16/17 files).
+    // cache: human_zamorakspear_* (the Sunspear renders as bas.zamorakian_spear in 16/17 files); the hasta moves
+    // with the staff set (rec).
     // Shove [W Dragon_spear]: a push and a stun (not modelled, bosses ignore it), refused on a target over 1x1.
     name: /^Zamorakian (hasta|spear)/i,
-    extra: () => ({ styleSeqs: [1711, 1712, 1710, 1711], blockSeq: 1709, bas: WEAPON_BAS.zspear, spec: SHOVE }),
+    extra: (_b, k, name) => ({ styleSeqs: [1711, 1712, 1710, 1711], blockSeq: 1709, bas: /hasta/i.test(name) ? k.staff : WEAPON_BAS.zspear, spec: SHOVE }),
   },
+  { name: /^Sunspear/i, extra: () => ({ bas: WEAPON_BAS.zspear }) }, // rec
+  { name: /^Keris partisan/i, extra: (_b, k) => ({ bas: k.staff }) }, // rec
+  { name: /^(Saradomin|Guthix|Zamorak) staff$/i, extra: (_b, k) => ({ bas: k.human }) }, // rec
   { name: /^Dragon spear/i, extra: () => ({ spec: SHOVE }) },
   {
     // rec: 7516 on Pound / Pummel (165/7) -> synth 3454 (268/10), 7517 on Block (309/5). Pulverize: 1.25x
@@ -260,12 +267,13 @@ export const WEAPON_RULES: readonly WeaponRule[] = [
       spec: { name: 'Disrupt', accuracy: 1, damage: 1, alwaysHit: [0.5, 1.5], hitStyle: 'magic', anim: { seq: 11275, delay: 0 }, targetGfx: { id: 2834, height: 0 } },
     }),
   },
+  { name: /^Ghrazi rapier/i, extra: () => ({ bas: WEAPON_BAS.dsReady }) },
   {
     // rec: 9471 human_osmumtens_fang -> 2549 (2486/37), defend 388 (88/9); Eviscerate 1.5x accuracy, full max
     // (wiki), seq 11222 (rec 36/8) + spotanim 2833.
     name: /^Osmumten's fang/i,
     extra: () => ({
-      styleSeqs: [9471, 9471, 9471, 9471], passive: 'fang',
+      styleSeqs: [9471, 9471, 9471, 9471], passive: 'fang', bas: WEAPON_BAS.dsReady,
       spec: { name: 'Eviscerate', accuracy: 1.5, damage: 1, fangFull: true, anim: { seq: 11222, delay: 0 }, gfx: { id: 2833, height: 0, delay: 0 } },
     }),
   },
@@ -342,7 +350,7 @@ export const WEAPON_RULES: readonly WeaponRule[] = [
     // Quick Smash [W Granite_maul]: no accuracy or damage bonus, fires at once and keeps the attack delay; seq 1667,
     // spot 340 at 96, synth 2715 (UNVERIFIED). Energy per id from the cache (60 / 50).
     name: /^Granite maul/i,
-    extra: () => ({ spec: { name: 'Quick Smash', accuracy: 1, damage: 1, instant: true, anim: { seq: 1667, delay: 0 }, gfx: { id: 340, height: 96, delay: 0 }, sounds: [snd(2715)] } }),
+    extra: () => ({ bas: WEAPON_BAS.granite, spec: { name: 'Quick Smash', accuracy: 1, damage: 1, instant: true, anim: { seq: 1667, delay: 0 }, gfx: { id: 340, height: 96, delay: 0 }, sounds: [snd(2715)] } }),
   },
   {
     // Sever [W Dragon_scimitar]: 1.25x accuracy against slash; the prayer block is PvP only. Seq 1872, spot 347,
