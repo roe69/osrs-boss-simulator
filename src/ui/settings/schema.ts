@@ -10,6 +10,8 @@ export type RowKind =
   | { readonly kind: 'number'; readonly min: number; readonly max: number; readonly step: number }
   | { readonly kind: 'color' }
   | { readonly kind: 'colors' }
+  /** A button showing a key (KeyboardEvent.code, '' = none) that captures the next key press. */
+  | { readonly kind: 'key' }
   /** A button that resets the path (state the player sets elsewhere, such as Alt + drag positions). */
   | { readonly kind: 'reset'; readonly button: string };
 
@@ -34,6 +36,7 @@ const range = (path: string, label: string, min: number, max: number, step: numb
 });
 const num = (path: string, label: string, min: number, max: number, step = 1): SettingRow => ({ kind: 'number', path, label, min, max, step });
 const color = (path: string, label: string): SettingRow => ({ kind: 'color', path, label });
+const key = (path: string, label: string): SettingRow => ({ kind: 'key', path, label });
 function choice(path: string, label: string, choices: readonly (readonly [string | number, string])[], help?: string): SettingRow {
   return { kind: 'choice', path, label, help, choices: choices.map(([value, l]) => ({ value, label: l })) };
 }
@@ -155,6 +158,21 @@ export const PLUGIN_GROUPS: readonly RowGroup[] = [
       color('plugins.groundMarkers.color', 'Tile color'),
       range('plugins.groundMarkers.borderWidth', 'Border width', 0.5, 5, 0.5),
       num('plugins.groundMarkers.fillOpacity', 'Fill opacity (0-255)', 0, 255),
+    ],
+  },
+  {
+    title: 'Key Remapping',
+    toggle: 'plugins.keyRemapping.on',
+    help: 'A key press acts as the key it replaces. The simulator has no chat typing, so the remaps apply whenever the plugin is on.',
+    rows: [
+      toggle('plugins.keyRemapping.remapCamera', 'Remap camera'),
+      key('plugins.keyRemapping.up', 'Camera up key'),
+      key('plugins.keyRemapping.down', 'Camera down key'),
+      key('plugins.keyRemapping.left', 'Camera left key'),
+      key('plugins.keyRemapping.right', 'Camera right key'),
+      toggle('plugins.keyRemapping.remapFKeys', 'Remap F-keys'),
+      ...Array.from({ length: 12 }, (_, i) => key(`plugins.keyRemapping.f${i + 1}`, `F${i + 1}`)),
+      key('plugins.keyRemapping.esc', 'ESC'),
     ],
   },
   {

@@ -218,6 +218,12 @@ What each plugin holds (defaults):
 - Defence Tracker [on]: Show over the npc [on]; Show infobox [on]. The npc's Defence level as current/spawn (-drain)
   above its health bar, and an infobox, only while a drain (Dragon warhammer, Bandos godsword, Arclight...) holds it down.
 - Ground Markers [on]: Tile color yellow; Border width 2; Fill opacity 50. Shift+Right-click a tile to mark it.
+- Key Remapping [off]: Remap camera [on] with Camera up / down / left / right key W / S / A / D; Remap F-keys [off]
+  with F1..F12 on 1 2 3 4 5 6 7 8 9 0 - = and ESC on Esc. A button per key captures the next press (Backspace
+  clears). A pressed source key acts as the key it replaces, before the keybinds (Shift+1 acts as Shift+F1); text
+  fields keep their keys, and the camera keys are not remapped in a replay (the arrows step it). There is no
+  chat typing here, so the remaps apply whenever the plugin is on. RuneLite's Space and Control remaps are left
+  out (no dialogs, no Ctrl+Click remap).
 - Mouse Tooltips [on]: what a left click does, in a box under the cursor.
 - Tick Counter [on]: Show Infobox [on]; Show Above Head [off]; Cycle Length 4; Colors: all #d2bea0, 1 #d2bea0,
   2 #d4a84b, 3 #dc8c33, 4 #d67c7c.

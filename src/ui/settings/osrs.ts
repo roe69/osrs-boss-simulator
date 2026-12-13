@@ -114,7 +114,7 @@ export const OSRS_CATEGORIES: readonly OsrsCategory[] = [
     id: 'controls',
     title: 'Controls',
     sections: [
-      { title: 'Control Options', rows: [...plugin('antiDrag'), ...plugin('camera')] },
+      { title: 'Control Options', rows: [...plugin('antiDrag'), ...plugin('camera'), ...plugin('keyRemapping')] },
       {
         title: 'Keybinds',
         rows: [

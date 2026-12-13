@@ -14,7 +14,7 @@ import type { HudEnv } from './env';
 import { inside } from './layout';
 import {
   choiceLabel, createKeyCapture, dragHit, drawButton, drawCheckbox, drawDropdownBox, drawDropdownList, drawSlider, drawSwatch, drawText, dropdownItems,
-  hitAt, insetBox, isDefault, keyText, pressHit, readValue, sliderFraction, sliderTrack, TEXT, valueText, writeValue,
+  hitAt, insetBox, isDefault, keyCodeText, keyText, pressHit, readValue, sliderFraction, sliderTrack, TEXT, valueText, writeValue,
   type Dropdown, type Hit, type SettingsHooks,
 } from './settingsUi';
 
@@ -118,6 +118,7 @@ function rowHits(row: OsrsRow, list: Rect, y: number): Hit[] {
     case 'colors':
       return [0, 1, 2, 3, 4].map((i) => ({ rect: { x: R - 96 + i * 20, y: y + 4, w: 16, h: 16 }, kind: 'color' as const, label: `${row.label} ${i}`, row, index: i }));
     case 'keybind':
+    case 'key':
       return [{ rect: { x: R - 100, y: y + 2, w: 100, h: 20 }, kind: 'keybind', label: row.label, row }];
   }
 }
@@ -181,6 +182,7 @@ export function createSettingsWindow(env: HudEnv, hooks: SettingsWindowHooks = {
 
   const act = (h: Hit, x: number): void => {
     if (h.kind === 'keybind' && h.row?.kind === 'keybind') return capture.start(h.row.action);
+    if (h.kind === 'keybind' && h.row?.kind === 'key') return capture.startPath(h.row.path);
     const r = pressHit(h, x, store, hooks);
     drag = r.drag ?? null;
     drop = r.dropdown ?? null;
@@ -414,6 +416,12 @@ export function createSettingsWindow(env: HudEnv, hooks: SettingsWindowHooks = {
       case 'keybind':
         insetBox(ctx, h.rect, over(h.rect) || capture.waiting === r.action);
         drawText(ctx, env, keyText(store, r.action, capture.waiting), h.rect.x + h.rect.w / 2, h.rect.y + 15, capture.waiting === r.action ? TEXT.yellow : TEXT.white, 'p12', 'center');
+        return;
+      case 'key': {
+        const waiting = capture.waitingPath === r.path;
+        insetBox(ctx, h.rect, over(h.rect) || waiting);
+        drawText(ctx, env, keyCodeText(v, waiting), h.rect.x + h.rect.w / 2, h.rect.y + 15, waiting ? TEXT.yellow : TEXT.white, 'p12', 'center');
+      }
     }
   };
 

@@ -3,6 +3,7 @@
 // List logic is pure and tested in pluginList.ts.
 
 import type { SettingsStore, SimAddon } from '../../shared';
+import type { SettingsHooks } from '../hud/settingsUi';
 import { pluginGroups } from '../settings/schema';
 import { h, readSetting, writeSetting } from './dom';
 import {
@@ -29,7 +30,7 @@ function switchFor(entry: PluginEntry, store: SettingsStore): { el: HTMLInputEle
   return { el, sync: () => void (el.checked = readSetting(store, path) === true) };
 }
 
-export function createPluginPanel(store: SettingsStore, addon: SimAddon | null, onClose: () => void, extras: PluginExtras = {}): PluginPanel {
+export function createPluginPanel(store: SettingsStore, addon: SimAddon | null, onClose: () => void, extras: PluginExtras = {}, hooks?: SettingsHooks): PluginPanel {
   const entries = pluginEntries(pluginGroups(addon), new Set(Object.keys(extras)));
   let view: PanelView = LIST_VIEW;
   let sync: () => void = () => undefined;
@@ -74,7 +75,7 @@ export function createPluginPanel(store: SettingsStore, addon: SimAddon | null, 
     const syncs: (() => void)[] = [];
     const sw = switchFor(e, store);
     if (sw) syncs.push(sw.sync);
-    const rows = e.group.rows.map((r) => rowView(r, store));
+    const rows = e.group.rows.map((r) => rowView(r, store, hooks));
     syncs.push(...rows.map((r) => r.sync));
     const reset = h('button', {
       class: 'rl-pp-reset', text: 'Reset', title: 'Reset this plugin\'s settings to their defaults (the on / off switch stays)',

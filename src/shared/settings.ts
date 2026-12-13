@@ -90,7 +90,22 @@ export interface Settings {
     readonly xpDrops: { readonly on: boolean; readonly predictedHit: boolean; readonly group: boolean; readonly icons: boolean; readonly speed: number };
     /** RuneLite Mouse Tooltips: the top menu entry in a box under the cursor. */
     readonly mouseTooltips: { readonly on: boolean };
+    /** RuneLite Key Remapping: KeyboardEvent.code per key ('' = none); a pressed source acts as the key it replaces. */
+    readonly keyRemapping: KeyRemapping;
   };
+}
+
+export interface KeyRemapping {
+  readonly on: boolean;
+  readonly remapCamera: boolean;
+  readonly up: string;
+  readonly down: string;
+  readonly left: string;
+  readonly right: string;
+  readonly remapFKeys: boolean;
+  readonly f1: string; readonly f2: string; readonly f3: string; readonly f4: string; readonly f5: string; readonly f6: string;
+  readonly f7: string; readonly f8: string; readonly f9: string; readonly f10: string; readonly f11: string; readonly f12: string;
+  readonly esc: string;
 }
 
 /** Outline style of a tile indicator. */
@@ -178,6 +193,12 @@ export const DEFAULT_SETTINGS: Settings = {
     npcHighlight: { on: true, trueTile: true },
     xpDrops: { on: true, predictedHit: true, group: true, icons: true, speed: 44 },
     mouseTooltips: { on: true },
+    // KeyRemappingConfig defaults: plugin off, camera on WASD, F1..F12 on 1..0 - =, Esc on Esc.
+    keyRemapping: {
+      on: false, remapCamera: true, up: 'KeyW', down: 'KeyS', left: 'KeyA', right: 'KeyD', remapFKeys: false,
+      f1: 'Digit1', f2: 'Digit2', f3: 'Digit3', f4: 'Digit4', f5: 'Digit5', f6: 'Digit6',
+      f7: 'Digit7', f8: 'Digit8', f9: 'Digit9', f10: 'Digit0', f11: 'Minus', f12: 'Equal', esc: 'Escape',
+    },
   },
 };
 

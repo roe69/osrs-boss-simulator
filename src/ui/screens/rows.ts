@@ -2,7 +2,7 @@
 // never rebuilt). Each row has a "Reset to default" button shown only when the value differs.
 
 import { KEY_ACTIONS, type KeyAction, type SettingsStore } from '../../shared';
-import { createKeyCapture, keyText, type SettingsHooks } from '../hud/settingsUi';
+import { createKeyCapture, keyCodeText, keyText, type SettingsHooks } from '../hud/settingsUi';
 import { rebind } from '../input/keys';
 import { ACTION_LABEL } from '../settings/osrs';
 import type { RowGroup, SettingRow } from '../settings/schema';
@@ -22,7 +22,7 @@ function formatValue(row: SettingRow, v: unknown): string {
   return v.toFixed(2);
 }
 
-function control(row: SettingRow, store: SettingsStore): { el: HTMLElement; sync(): void } {
+function control(row: SettingRow, store: SettingsStore, hooks?: SettingsHooks): { el: HTMLElement; sync(): void } {
   const get = (): unknown => readSetting(store, row.path);
   const set = (v: unknown): void => writeSetting(store, row.path, v);
   switch (row.kind) {
@@ -76,6 +76,26 @@ function control(row: SettingRow, store: SettingsStore): { el: HTMLElement; sync
       );
       return { el: h('span', { class: 'ctl' }, ...inputs), sync: () => inputs.forEach((inp, i) => (inp.value = (get() as string[])[i] ?? '#ffffff')) };
     }
+    case 'key': {
+      let waiting = false;
+      const b = h('button', {
+        title: 'Click, then press a key (Backspace clears, Escape cancels)',
+        style: 'min-width:90px',
+        onclick: () => {
+          if (!hooks?.captureKey) return;
+          b.blur(); // Enter or Space goes to the capture, not to a second click
+          waiting = true;
+          sync();
+          hooks.captureKey((chord) => {
+            waiting = false;
+            if (chord !== null) set(chord === 'Backspace' ? '' : (chord.split('+').at(-1) ?? ''));
+            sync();
+          });
+        },
+      });
+      const sync = (): void => void (b.textContent = keyCodeText(get(), waiting));
+      return { el: b, sync };
+    }
     case 'reset': {
       const b = h('button', { text: row.button, onclick: () => store.reset(row.path) });
       return { el: b, sync: () => void (b.disabled = !isChanged(store, row.path)) };
@@ -83,8 +103,8 @@ function control(row: SettingRow, store: SettingsStore): { el: HTMLElement; sync
   }
 }
 
-export function rowView(row: SettingRow, store: SettingsStore): { el: HTMLElement; sync(): void; label: string } {
-  const c = control(row, store);
+export function rowView(row: SettingRow, store: SettingsStore, hooks?: SettingsHooks): { el: HTMLElement; sync(): void; label: string } {
+  const c = control(row, store, hooks);
   const reset = h('button', { class: 'reset', title: 'Reset to default', text: 'Reset', onclick: () => store.reset(row.path) });
   const el = h('div', { class: 'rl-row', title: row.help }, h('label', { text: row.label }), h('span', { class: 'ctl' }, c.el, reset));
   return {
@@ -98,12 +118,12 @@ export function rowView(row: SettingRow, store: SettingsStore): { el: HTMLElemen
 }
 
 /** Groups with headings; a plugin group's heading carries its on/off toggle. */
-export function renderGroups(groups: readonly RowGroup[], store: SettingsStore): RowsView {
+export function renderGroups(groups: readonly RowGroup[], store: SettingsStore, hooks?: SettingsHooks): RowsView {
   const syncs: (() => void)[] = [];
   const filters: ((q: (label: string) => boolean) => void)[] = [];
   const el = h('div');
   for (const g of groups) {
-    const rows = g.rows.map((r) => rowView(r, store));
+    const rows = g.rows.map((r) => rowView(r, store, hooks));
     let head: HTMLElement = h('h3', { text: g.title });
     if (g.toggle) {
       const t = rowView({ kind: 'toggle', path: g.toggle, label: g.title }, store);
