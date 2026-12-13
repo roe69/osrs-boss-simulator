@@ -1208,14 +1208,17 @@ export function createFight(ctx: EncounterContext): DrakanInstance {
         return;
       }
       const me = { ...n.tile, size: SIZE };
-      const reach = c.world.inMeleeRange(me, { ...p.tile, size: 1 });
+      const you = { ...p.tile, size: 1 };
+      // A player under him is in reach too: his attacks go on (a jab hits them there, JAB_TILES); stepping toward a tile
+      // under his footprint does nothing, so he would never attack again.
+      const reach = c.world.inMeleeRange(me, you) || c.world.distance(me, you) === 0;
       if (!reach) {
         if (script) return;
         // A melee turn one step out steps in and stabs (melee()); otherwise he runs at the player (A t1223, t1275).
-        if (!(c.now >= nextAttack && meleeNext(n) && c.world.distance(me, { ...p.tile, size: 1 }) <= 2)) {
+        if (!(c.now >= nextAttack && meleeNext(n) && c.world.distance(me, you) <= 2)) {
           c.face(n, PLAYER);
-          c.stepToward(n, p.tile);
-          c.stepToward(n, p.tile);
+          // Two steps a tick, the second only while still out of reach: never onto the player.
+          for (let i = 0; i < 2 && !c.world.inMeleeRange({ ...n.tile, size: SIZE }, you); i++) c.stepToward(n, p.tile);
           return;
         }
       }

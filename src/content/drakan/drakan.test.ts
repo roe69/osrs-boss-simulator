@@ -365,6 +365,33 @@ describe('Lowerniel Drakan phase 1 and dodges (A, B, C: 7 attempts, 466 combo do
     expect(bossOf(r).tile).toEqual(SW8);
   });
 
+  it('runs at the player two tiles a tick but stops beside them, never on them', () => {
+    const r = start();
+    const c = r.ctx();
+    // From (15,8) he reaches (7,8) at 2 a tick: one more step puts him beside (5,8), a second would stand on it.
+    c.placePlayer(tile(5, 8));
+    const p = { ...tile(5, 8), size: 1 };
+    for (let t = 1; t <= 6; t++) {
+      top(r);
+      r.tick();
+      expect(r.engine.world.distance({ ...bossOf(r).tile, size: 2 }, p)).toBeGreaterThan(0);
+    }
+    expect(bossOf(r).tile).toEqual(tile(6, 8));
+  });
+
+  it('still attacks a player standing under him', () => {
+    const r = start();
+    const c = r.ctx();
+    const seqs = seqSpy(r);
+    for (let t = 1; t <= 12; t++) {
+      top(r);
+      // From tick 3 on, the player stands on his own south-west tile.
+      if (t >= 3) c.placePlayer(bossOf(r).tile);
+      r.tick();
+    }
+    expect(seqs.length).toBeGreaterThan(0);
+  });
+
   it('takes one chase step to stand side-on to the player on the wide stab\'s tick, striking from there', () => {
     // Tell at (13,8) facing west; on the stab's tick the player is off to his north-west, out of reach.
     const r2 = start();
