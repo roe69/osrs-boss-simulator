@@ -39,46 +39,70 @@ Tiles below are local to the roof: x - 2496, y - 7830, plane 3 of map square 101
 
 ## 2. Phase 1 (3000 to 2100)
 
-- Melee 14309 lands on its tick: 0-3 through Protect from Melee (244 of 244), 29 the most unprayed (A, B).
-  He steps in and stabs the same tick when a step puts him beside the player (A t1211, t1460, t1550).
-- Clock: five ticks from a melee to his next attack (17 of 21 gaps in A; four in the rest). A combo, stab or swipe
-  holds his next attack 9 ticks from its first tell.
+- Attack order (A, B, C: 7 attempts, `ROTATION`): his first tell 5 ticks after he appears (7 of 7), then a fixed list
+  per hp band, read at every pick, a new band starting at its first entry. From 2700 up: C3, C3, M, C3S, M, M, then
+  C3, C3, C3, M, C3S, M, M repeating (exact in 5 of 7; A1 and B2, untouched at 3000 on the second pick, swung a melee
+  there). Below 2700: C3S, M, C4, M, M, C4, M, stab, M, C4 (7 of 7). Below 2400: swipe, M, stab, M, swipe, M, swipe or
+  stab (5 : 3), C2, M (7 of 7). C3 = three jabs (first two alternate), C3S = two alternating jabs round a spin 2nd or
+  3rd, C4 = four moves (spin 2nd or 3rd), C2 = two fast jabs, M = melee.
+- Melee 14309 lands on its tick: through Protect from Melee 0 (a miss) or 2-3, never 1 (293 swings: 123 / 76 / 94);
+  unprayed 29, 29, 0 (A). He steps in and stabs the same tick when a step puts him beside the player (A t1211, t1460).
+- Clock (phase 1, ticks from a sequence's last move to his next attack; a sequence = a combo, or a stab or swipe with
+  its follow-up jab): clean (nothing landed) 4 (20 of 24), 5 for 4 moves with the spin 2nd (3 of 3); landed 7 (29 of 32
+  three jabs, 26 of 34 stab or swipe), 8 for 4 moves with the spin 3rd (6 of 10), 9 with it 2nd (13 of 14). After a
+  melee 5 (129 of 131), 4 at a clean streak of 3-5 sequences (9 of 9), 3 at 6+ (2 of 2); a clean combo taking the
+  streak to 3+ comes back in 3 (4 of 6). The streak is the game's varp 5623 (+1 clean, 0 on a hit).
 - Combo: tell 14317 on one or two ticks, then ready 14319 with the glow, then one move a tick. The calls are spotanims on
   his arms, one per move, a left-arm one for a right jab (mirrored), sent at cycles 0 / 20 / 40 (slow, A t1193),
   15 / 30 / 45 (mid, t1247; a fourth move adds 0, t1341), 0 / 15 with a single tell and the glow at 30 (fast, t1501),
-  or 0 / 7 / 15 for three moves on one tell (phase 3, A t2385).
+  or 0 / 7 / 15 for three moves on one tell (phase 3, A t2385). Phase 1: three jabs slow (44 of 56) and 3-move spin
+  combos slow (33 of 33), 4-move combos mid (33 of 33).
 - Slow call particles (3919 / 3920 / 3921-3928) only in phase 1, on a combo after a melee, stab or swipe or with a spin;
   every other combo has the fast ones (268 of 268).
 - Sounds, all sent with the first tell at his tile: one per call at its cycle (11756 left arm, 11753 right arm, 11754
   a spin, 3 cycles early with the fast spin particles) and 11757 at the glow's cycle (60, or 30 with one tell).
 - Jab: the two tiles in front of him and two more beyond them on the jabbing hand's lane (facing west the right hand is
-  the north lane), from his footprint after that tick's step (every jab of A's final attempt).
-- Steps: on every tell, ready and jab tick he turns to the player (cardinal) and steps a tile forward when the player is
-  two rows ahead, runs two with three or more (A t1197, t1272, t1301, t1320, t1451, t1494); never on a spin, and not
-  after a last spin. One more such step after the last jab.
+  the north lane), from his footprint after that tick's step (778 of 778 jabs); a player under him is hit too (3 of 3).
+- Facing: he turns to the player (cardinal) on tell and ready ticks only; the ready tick's facing holds through every
+  move (316 of 321 combos).
+- Steps on tell, ready and jab ticks, by the player's tile at the tick start: 1 row ahead none (418 of 418), 2 one
+  (205 of 205), 3-4 two (149 of 150), one more sideways when the player is off both his lanes (8 of 8, two sideways
+  only), none level with or under him (4 of 4); never on a spin (114 of 114), and not after a last spin. One more such
+  step after the last jab.
+- On every jab, spin, stab and swipe tick his footprint blocks the player's path (loc 49584 added and removed that
+  tick, 975 of 975).
 - Spin 14325: 55 tiles round him (by facing, `SPIN_RING`), dust at 15 cycles, the hit a tick later (A t1305).
 - Wide stab: tell 14327, stab 14329 four ticks on: a line along the tell's facing, the three tiles in front at 10 cycles
-  and three behind from his own back row at 17. He steps a tile sideways first when the player is off his lanes
-  (A t1361, t1977), faces the player's side (20 of 28) and fades to 122 from 7 cycles, back the next tick (28 of 28).
+  and three behind from his own back row at 17. On the stab's tick he takes one chase step (any of 8 ways) to stand
+  side-on to a player out of his reach (15 of 34, none when already side-on), strikes from there (34 of 34), faces the
+  player's side (20 of 28) and fades to 122 from 7 cycles, back the next tick (28 of 28).
 - Swipe: tell 14333, swipe 14335 five ticks on: 22 tiles round the tell's front half (`SWIPE_TILES`). In its last two
-  ticks he steps after a player who left his reach and turns to them (cardinal); the tiles stay round the tell's front.
+  ticks he chase-steps after a player who left his reach (22 of 33) and turns to them (cardinal); the tiles stay round
+  the tell's front, drawn from where he ends (33 of 33). Neither can be dodged; both read the tick-start tile.
 - After a stab or swipe: one tell tick, ready, then one jab (calls at 0); in phases 2-3 two jabs of one hand (calls 0 /
   10, tell at 10), the tell 2 ticks after a stab (10 of 10), 1 after a swipe (8 of 8). Their call and ready sounds go
   with the stab's or swipe's tell (A t1357, t1426); the follow-up's own tell sends none (56 of 56).
 - His hits heal him by half (A: 13 -> 6, 15 -> 7, 3 -> 1); the blood strike volley does not. The player's hits are capped
-  at 26-28 (W).
+  at 24-28 (435 phase 1 hits: 24-28 each 28-49 times, none above 28; W says 26-28).
 - A player's miss: a wing spotanim (3882-3884) on him at 15 cycles and a fade to 122 over 3 cycles, back the next tick
   (224 of 224).
 
 ## 3. Dodges (the game's exact moves)
 
-- From the ready tick on, a walk click in a combo is a dodge, run on the next jab tick: a tile away a strafe (14239,
-  8 cycles), two or more a roll of two (14238, 15 cycles) (A t1196, t1302). A click during the tells walks as usual
-  (W: clicking before the red highlight gets you hit).
-- He reads the player's tile from before a dodge made at a jab tick's start (A t1241: no step).
-- Through a wave: a click rolls three tiles along the click's main axis (3 -> 25 cycles, 175 of 175) when a wave's next
-  step crosses the player (A t1625..1668; a click with no wave coming walks, t1645).
-- In a lunge: clicks from the tick after the images roll up to three tiles toward the click (A t2066, t2078, t2086).
+A, B, C: 466 combo dodges, 162 wave rolls, 17 lunge rolls. A dodge happens on the tick its click is processed; no click
+is kept for later. A click logged a tick before its dodge (combos 51 of 466, waves 25 of 191, lunges 1 of 17) is the
+same lateness as plain walks (25 of 138 moved a tick late). Every other click is an ordinary walk that tick.
+- Combo: only on a jab tick, after his step: a click on the other lane's tile 2 or 3 rows out (`frameTile(sw, f, 2|3,
+  other lane)`), 1 tile away a strafe (14239, 0..8 cycles, 321), 2 a roll (14238, 0..15, 145), landing on the clicked
+  tile (466 of 466); the jab misses. A struck tile (112 of 112), any other tile, 3+ tiles away (33 of 37) or a blocked
+  dodge tile (3 of 3, back to the roof edge) walks and is hit from the tile the tick began on. Ready, tell and spin
+  ticks walk at once (ready 23 of 23 processed that tick, spins 0 exact moves in 114); no dodge on a stab or swipe.
+- Wave: a click whose main axis is a head-on wave's (toward it or away), its front 1-5 tiles from the player at the
+  tick start in one of its live lanes (156 of 167 such clicks rolled), rolls 3 tiles on that axis (3..25 cycles, 162 of
+  162); 6+ tiles, no such wave or equal x and y offsets run (81 of 83).
+- Lunge: only on the strike tick, a click 2+ tiles sideways of the lunge and more sideways than along it rolls onto that
+  tile (3..25 cycles, 17 of 17, up to 6 tiles out); a click inside the strip (10 of 10), along the lunge or on the
+  diagonal walks and is hit.
 
 ## 4. Phase 2 (2100 to 900)
 
@@ -146,9 +170,21 @@ the recording tick for tick. Phase 2 (t1603..1745: opening, two wave windows, st
 and his window lengths, return tiles, combo hands and lunge directions: his seqs, every wave lane of every tick (the
 lane that hit at t1669 included), the struck tiles and his return tiles match.
 
+A's phase 1 is also re-driven with the player's recorded walk clicks (`recordedClicks.ts`; a click is sent on the tick
+its effect shows, 18 a tick late; 19 with no visible effect left out): all 44 strafes and rolls land on their ticks and
+tiles, the 10 jabs that landed are the sim's, and every clicked tick ends on the recorded tile. The rotation, unscripted
+and fed each attempt's recorded hp, gives every phase 1 pick of A2, B1, B3, B4 and C in order, and of A1 and B2 from
+their first pick below 2700 (`recordedPicks.ts`).
+
 ## 8. UNVERIFIED and not modelled
 
-- Phase 1 attack choice (weights fitted to A and B) and the melee clock's four-tick gaps (4 of 21).
+- Phase 1: the opening when he is untouched at 3000 on his second pick (A1, B2 swung a melee); whether a band can come
+  back above its edge; X's swipe or stab (5 : 3, cause unknown); which three-jab combos call mid (12 of 56); the hit
+  gap of 3-move spin combos (7, 8 or 9); the streak's cut on a clean gap past 3 (5 samples) and on anything in phases
+  2-3; unprayed melee range (two 29s).
+- Dodges: which of two dodge clicks in one tick wins (the sim takes the first); a lunge roll's reach (6 the most
+  recorded) and the "more sideways than along" part (3 refusals); whether a dodge onto a blocked tile other than the
+  roof edge is refused; a wave's hit cooldown (no second hit within 2 ticks in 11 of 12).
 - Above 1500 in phase 2 which units come in which order (only "two melees before every fast combo" holds); whether the
   lists loop when a band lasts longer than recorded.
 - The punish after phase 2's first window: 155 (W), never recorded clean.

@@ -3,9 +3,10 @@
 import { describe, expect, it } from 'vitest';
 import type { CombatEvent, EncounterContext, NpcState, Tile, TickReport } from '../../shared';
 import {
-  BLINK_TILE, BOLT_PROJ, HIT, NPC, PLAYER_CAP, PUNISH, SEQ, SPOT, STAB_DELAY, STRIKE, SWIPE_DELAY, WAVE_PROJ, WAVES, X0, Y0, tile,
+  BLINK_TILE, BOLT_PROJ, HIT, NPC, PLAYER_CAP, PUNISH, SEQ, SPOT, STAB_BACK, STAB_DELAY, STAB_FRONT, STRIKE, SWIPE_DELAY, WAVE_PROJ,
+  WAVES, X0, Y0, tile,
 } from './data';
-import { DIRS, jabTiles, type Attack } from './fight';
+import { DIRS, frameTile, handLane, jabTiles, type Attack } from './fight';
 import { bossOf, start, walk, type Run } from './testutil';
 
 type Hit = Extract<CombatEvent, { kind: 'hit' }>;
@@ -59,28 +60,32 @@ describe('Lowerniel Drakan', () => {
     expect(r.inst().phase).toBe(1);
   });
 
-  it('turns a click from his glow on into a one-tile strafe that dodges the jab (A t1196)', () => {
+  it('turns a click on the jab tick onto the other lane\'s tile a row out into a strafe that dodges the jab (A t1196)', () => {
     const r = start();
     r.ctx().placePlayer(tile(12, 8));
     r.inst().script = new Map([[2, { attack: { kind: 'combo', moves: ['R'], tempo: 'slow', facing: 512 } as Attack, at: tile(13, 8) }]]);
     const ticks: TickReport[] = [];
-    for (let t = 1; t <= 6; t++) ticks[t] = r.tick(t === 4 ? [walk(tile(11, 8).x, tile(11, 8).y)] : []);
+    for (let t = 1; t <= 6; t++) ticks[t] = r.tick(t === 5 ? [walk(tile(11, 8).x, tile(11, 8).y)] : []);
     expect(r.engine.world.player.tile).toEqual(tile(11, 8));
     expect(hits(ticks[5]!, 'Drakan jab')).toHaveLength(0);
     expect(r.engine.snapshot().actors.find((a) => a.key.startsWith('p'))?.actionSeq?.seqId).toBe(SEQ.strafe);
   });
 
-  it('rolls two tiles for a click two away and walks normally for a click during the tells', () => {
+  it('walks a click during the tells, and steps a tile sideways after a player off his lanes', () => {
     const r = start();
     r.ctx().placePlayer(tile(12, 8));
     r.inst().script = new Map([[2, { attack: { kind: 'combo', moves: ['R', 'L'], tempo: 'slow', facing: 512 } as Attack, at: tile(13, 8) }]]);
     r.tick();
     r.tick([walk(tile(12, 7).x, tile(12, 7).y)]); // tick 2: a tell, so a plain walk
     expect(r.engine.world.player.tile).toEqual(tile(12, 7));
+    // Tick 3: the player one row ahead and off his lanes, so he steps a tile south only.
     r.tick();
-    r.tick([walk(tile(10, 7).x, tile(10, 7).y)]); // tick 4: ready, dodged on tick 5
+    expect(bossOf(r).tile).toEqual(tile(13, 7));
     r.tick();
+    // Tick 5 (right jab, his south lane is the other one): a roll two tiles out along it.
+    r.tick([walk(tile(10, 7).x, tile(10, 7).y)]);
     expect(r.engine.world.player.tile).toEqual(tile(10, 7));
+    expect(r.engine.snapshot().actors.find((a) => a.key.startsWith('p'))?.actionSeq?.seqId).toBe(SEQ.roll);
   });
 
   it('strikes a spin ring and lands it a tick later on a player left in it (A t1220 / t1305)', () => {
@@ -128,7 +133,7 @@ describe('Lowerniel Drakan', () => {
     expect(heal && heal.kind === 'heal' && heal.amount).toBe(Math.floor(h.damage / 2));
   });
 
-  it('caps the player hits at 26-28', () => {
+  it('caps the player hits at 24-28', () => {
     const r = start();
     const b = bossOf(r);
     const ctl = r.inst().controller(b)!;
@@ -139,7 +144,7 @@ describe('Lowerniel Drakan', () => {
     }
   });
 
-  it('swings melee every 5 ticks in phase 1 when not using a special (A 17 of 21 gaps)', () => {
+  it('swings melee 5 ticks before his next attack in phase 1 while every sequence lands', () => {
     const r = start({}, 3);
     const seqs = seqSpy(r);
     for (let t = 1; t <= 160; t++) {
@@ -271,6 +276,159 @@ function rotation(hp: number, ticks: number): { order: string[]; seqs: [number, 
   }
   return { order: units(seqs), seqs };
 }
+
+const SW8 = tile(8, 8);
+
+/** A one-jab combo by `hand` with him on local (8,8), the player on his front row's lane 0 for facing `f`; `click` on the jab tick (5). */
+function jabClick(f: number, hand: 'L' | 'R', click: (sw: Tile) => Tile, block = false) {
+  const r = start();
+  const c = r.ctx();
+  const front = frameTile(SW8, f, 1, 0);
+  c.placePlayer(front);
+  r.inst().script = new Map([[2, { attack: { kind: 'combo', moves: [hand], tempo: 'slow' } as Attack, at: SW8 }]]);
+  const moves: number[] = [];
+  const real = c.forceMovePlayer.bind(c);
+  c.forceMovePlayer = (t, d, n, o) => {
+    moves.push(o?.seq ?? -1);
+    real(t, d, n, o);
+  };
+  const to = click(SW8);
+  let rep!: TickReport;
+  for (let t = 1; t <= 5; t++) {
+    top(r);
+    if (t === 5 && block) c.setBlocked(to, true);
+    rep = r.tick(t === 5 ? [walk(to.x, to.y)] : []);
+  }
+  return { r, moves, jab: hits(rep, 'Drakan jab').length, at: r.engine.world.player.tile, front, to };
+}
+
+describe('Lowerniel Drakan phase 1 and dodges (A, B, C: 7 attempts, 466 combo dodges)', () => {
+  it('dodges a jab only by a click on the other lane\'s tiles 2 and 3 rows out, landing on it, for each hand and facing', () => {
+    for (const f of [512, 1536, 0, 1024]) {
+      for (const hand of ['L', 'R'] as const) {
+        const o = 1 - handLane(f, hand), h = 1 - o;
+        // 1 tile away: a strafe; 2: a roll; both land on the click and the jab misses.
+        for (const [row, seq] of [[2, SEQ.strafe], [3, SEQ.roll]] as const) {
+          const d = jabClick(f, hand, (sw) => frameTile(sw, f, row, o));
+          expect([d.moves, d.jab, d.at], `f ${f} ${hand} row ${row}`).toEqual([[seq], 0, d.to]);
+        }
+        // A struck tile, a tile beside the lanes, a tile 4 rows out: a plain walk, hit from the tile the tick began on.
+        for (const [row, lane] of [[2, h], [2, 2], [4, o]] as const) {
+          const d = jabClick(f, hand, (sw) => frameTile(sw, f, row, lane));
+          expect([d.moves, d.jab], `f ${f} ${hand} ${row},${lane}`).toEqual([[], 1]);
+          expect(d.at).not.toEqual(d.front);
+        }
+      }
+    }
+  });
+
+  it('gives no dodge onto a blocked dodge tile (B t30971, C t73: back to the roof edge)', () => {
+    const d = jabClick(512, 'R', (sw) => frameTile(sw, 512, 2, 0), true);
+    expect([d.moves, d.jab]).toEqual([[], 1]);
+  });
+
+  it('walks a click on the ready tick and on a spin tick at once, never keeping it for a later jab', () => {
+    for (const [moves, tick] of [[['R', 'L'], 4], [['S', 'L'], 5]] as const) {
+      const r = start();
+      const c = r.ctx();
+      c.placePlayer(tile(7, 8));
+      r.inst().script = new Map([[2, { attack: { kind: 'combo', moves: [...moves], tempo: 'slow' } as Attack, at: SW8 }]]);
+      const forced: number[] = [];
+      const real = c.forceMovePlayer.bind(c);
+      c.forceMovePlayer = (t, d, n, o) => {
+        forced.push(c.now);
+        real(t, d, n, o);
+      };
+      for (let t = 1; t <= 7; t++) {
+        top(r);
+        r.tick(t === tick ? [walk(tile(6, 9).x, tile(6, 9).y)] : []);
+        if (t === tick) expect(r.engine.world.player.tile, `click on tick ${tick}`).not.toEqual(tile(7, 8));
+      }
+      expect(forced).toEqual([]);
+    }
+  });
+
+  it('keeps the ready tick\'s facing through his jabs, stepping only toward a player ahead of it', () => {
+    const r = start();
+    const c = r.ctx();
+    c.placePlayer(tile(7, 8));
+    r.inst().script = new Map([[2, { attack: { kind: 'combo', moves: ['R', 'L'], tempo: 'slow' } as Attack, at: SW8 }]]);
+    const key = (t: Tile) => `${t.x},${t.y}`;
+    for (let t = 1; t <= 6; t++) {
+      top(r);
+      // Jab ticks: the player north of him (level with his front: no step, no turn).
+      if (t >= 5) c.placePlayer(tile(8, 10));
+      r.tick();
+      if (t === 5) expect(r.inst().struck.map(key).sort()).toEqual(jabTiles(SW8, 512, 'R').map(key).sort());
+      if (t === 6) expect(r.inst().struck.map(key).sort()).toEqual(jabTiles(SW8, 512, 'L').map(key).sort());
+    }
+    expect(bossOf(r).tile).toEqual(SW8);
+  });
+
+  it('takes one chase step to stand side-on to the player on the wide stab\'s tick, striking from there', () => {
+    // Tell at (13,8) facing west; on the stab's tick the player is off to his north-west, out of reach.
+    const r2 = start();
+    const c = r2.ctx();
+    c.placePlayer(tile(12, 8));
+    r2.inst().script = new Map([[2, { attack: { kind: 'stab', facing: 512, hand: 'L' } as Attack, at: tile(13, 8) }]]);
+    for (let t = 1; t <= 2 + STAB_DELAY; t++) {
+      top(r2);
+      if (t === 2 + STAB_DELAY) c.placePlayer(tile(11, 11));
+      r2.tick();
+    }
+    const at = bossOf(r2).tile;
+    expect(at).toEqual(tile(12, 9));
+    const key = (t: Tile) => `${t.x},${t.y}`;
+    const want = [...STAB_FRONT, ...STAB_BACK].map(([a, l]) => key(frameTile(at, 512, a, l))).sort();
+    expect([...new Set(r2.inst().struck.map(key))].sort()).toEqual(want);
+  });
+
+  it('swings melee for 0 under Protect from Melee on a miss and 2 or 3 on a hit, never 1', () => {
+    const r = start({}, 11);
+    const c = r.ctx();
+    c.placePlayer(tile(7, 8));
+    r.inst().script = new Map(Array.from({ length: 60 }, (_, i) => [2 + 5 * i, { attack: { kind: 'melee' } as Attack, at: SW8 }]));
+    const got = new Set<number>();
+    for (let t = 1; t <= 300; t++) {
+      top(r);
+      (r.engine.world.player.prayers as Set<string>).add('protect_from_melee');
+      for (const h of hits(r.tick(), 'Drakan melee')) got.add(h.damage);
+    }
+    expect([...got].sort()).toEqual([0, 2, 3]);
+  });
+
+  /**
+   * Unscripted from the start with him on (8,8): the player beside him to his west on the second tell and ready ticks
+   * (so he faces west) and behind him otherwise (`clean`: out of every jab and spin ring), or always west (every move
+   * lands). Returns the ticks his attacks start on (first tells and melees).
+   */
+  function opening(clean: boolean, ticks: number): number[] {
+    const r = start();
+    const c = r.ctx();
+    c.moveNpc(bossOf(r), SW8, 'teleport');
+    const seqs = seqSpy(r);
+    let tell = -9;
+    for (let t = 1; t <= ticks; t++) {
+      top(r);
+      const b = bossOf(r);
+      const west = !clean || t === tell + 1 || t === tell + 2;
+      c.placePlayer(west ? { ...b.tile, x: b.tile.x - 1 } : { ...b.tile, x: b.tile.x + 2 });
+      r.tick();
+      if (seqs.some(([tt, s]) => tt === c.now && s === SEQ.tell) && !seqs.some(([tt, s]) => tt === c.now - 1 && s === SEQ.tell)) tell = c.now;
+    }
+    return seqs.filter(([t, s]) => s === SEQ.melee || (s === SEQ.tell && !seqs.some(([tt, ss]) => tt === t - 1 && ss === SEQ.tell))).map(([t]) => t);
+  }
+
+  it('opens 5 ticks in, then comes back 4 ticks after a clean combo, 3 at a clean streak of 3, melee 5 then 4 ticks apart', () => {
+    // open list: C3 (5..10), C3 (14..19), M 23, C3S (28..33, streak 3), M 36, M 40, C3 44.
+    expect(opening(true, 46)).toEqual([5, 14, 23, 28, 36, 40, 44]);
+  });
+
+  it('comes back 7 ticks after a combo that landed, melee 5 ticks before the next', () => {
+    // C3 (5..10) +7, C3 (17..22) +7, M 29, C3S 34.
+    expect(opening(false, 36)).toEqual([5, 17, 29, 34]);
+  });
+});
 
 describe('Lowerniel Drakan phases 2 and 3 (recorded rules)', () => {
   it('runs his phase 2 list above 1500: three melees and a bolt, two melees and a fast combo, melee every 3 ticks', () => {
@@ -451,15 +609,23 @@ describe('Lowerniel Drakan phases 2 and 3 (recorded rules)', () => {
         if (p.spotAnimId === WAVE_PROJ.hit) lanes.push(`${c.now}:${p.sourceTile.x - X0}`);
         real(p);
       };
+      const rolls: number[] = [];
+      const force = c.forceMovePlayer.bind(c);
+      c.forceMovePlayer = (t, d, n, o) => {
+        rolls.push(c.now);
+        force(t, d, n, o);
+      };
       r.tick();
       r.inst().practice!('waves', c);
       const reports: TickReport[] = [];
+      let at24 = at;
       for (let t = 2; t <= 25; t++) {
         top(r);
         if (t === 24) c.placePlayer(at);
         reports[t] = r.tick(t === 24 && click ? [walk(click.x, click.y)] : []);
+        if (t === 24) at24 = r.engine.world.player.tile;
       }
-      return { reports, lanes, r };
+      return { reports, lanes, r, rolls, at24 };
     }
     const waveHits = (rep: TickReport) => hits(rep, 'Blood wave').length;
 
@@ -487,6 +653,21 @@ describe('Lowerniel Drakan phases 2 and 3 (recorded rules)', () => {
       expect(r.engine.world.player.tile).toEqual(tile(5, 10));
       expect([waveHits(reports[24]!), waveHits(reports[25]!)]).toEqual([0, 0]);
     });
+
+    it('rolls away from a head-on wave too, 3 tiles on the click\'s main axis', () => {
+      const { reports, r } = wave(tile(5, 9), tile(5, 4));
+      expect(r.engine.world.player.tile).toEqual(tile(5, 6));
+      expect(waveHits(reports[24]!)).toBe(0);
+    });
+
+    it('runs, not rolls, for a wave 6+ tiles off, a click across the wave\'s axis or with equal x and y offsets (81 of 83)', () => {
+      // Fronts at the tick start: the north wave's at 11, the south one's (just out) at -1; (5,5) is 6 from both.
+      for (const [at, click] of [[tile(5, 5), tile(5, 8)],[tile(5, 7), tile(9, 7)], [tile(5, 7), tile(7, 9)]] as const) {
+        const { rolls, at24 } = wave(at, click);
+        expect(rolls, `${at.x - X0},${at.y - Y0}`).toEqual([]);
+        expect(at24).not.toEqual(at);
+      }
+    });
   });
 
   it('pops a flood pool on the first hit: one hit, nothing for standing on (B t31437, C t414)', () => {
@@ -511,8 +692,11 @@ describe('Lowerniel Drakan phases 2 and 3 (recorded rules)', () => {
   });
 
   describe('a lunge (A, B, C: 40 lunges)', () => {
-    /** Phase 3 from tick 2, the player on local (8,8); at the image tick + 1 moved a tile east; `then` at T + 2. */
-    function lunge(then?: (r: Run, striker: NpcState, anchor: Tile) => void) {
+    /**
+     * Phase 3 from tick 2, the player on local (8,8); at the image tick + 1 moved a tile east; `then` before T + 2,
+     * `click` (offset along / across the lunge from the anchor) sent on T + 2; `early`: a click 3 tiles north sent on T + 1.
+     */
+    function lunge(then?: (r: Run, striker: NpcState, anchor: Tile) => void, click?: readonly [number, number], early = false) {
       const r = start({}, 5);
       const c = r.ctx();
       const spots: [number, number, number][] = [];
@@ -536,13 +720,17 @@ describe('Lowerniel Drakan phases 2 and 3 (recorded rules)', () => {
       const atT = { shown, spots: spots.filter(([i]) => shown.some((n) => n.index === i)) };
       top(r);
       c.placePlayer(P1);
-      r.tick();
+      r.tick(early ? [walk(P1.x, P1.y + 3)] : []);
+      const forcedEarly = r.engine.snapshot().actors.find((a) => a.key.startsWith('p'))?.actionSeq?.seqId === SEQ.roll;
       const striker = imgs().find((n) => !shown.includes(n))!;
       const from = striker.tile;
       then?.(r, striker, P1);
       top(r);
-      const rep = r.tick();
-      return { r, T, P, P1, atT, striker, from, rep };
+      // Along = from the anchor toward the striker; across = a quarter turn of it.
+      const ax = Math.sign(from.x - P1.x), ay = Math.sign(from.y - P1.y);
+      const to = click ? { ...P1, x: P1.x + ax * click[0] - ay * click[1], y: P1.y + ay * click[0] + ax * click[1] } : null;
+      const rep = r.tick(to ? [walk(to.x, to.y)] : []);
+      return { r, T, P, P1, atT, striker, from, rep, to, forcedEarly };
     }
 
     it('shows three images sweeping 90 degrees round the player, wings by the turn, and two arm holders beside the last', () => {
@@ -581,13 +769,27 @@ describe('Lowerniel Drakan phases 2 and 3 (recorded rules)', () => {
       expect(hits(rep, 'Drakan lunge')).toHaveLength(1);
     });
 
-    it('misses a player who rolls out of the strip (17 of 17)', () => {
-      const { rep, r } = lunge((rr, s, P1) => {
-        const across = s.tile.x === P1.x ? { ...P1, x: P1.x + 3 } : { ...P1, y: P1.y + 3 };
-        rr.tick([walk(across.x, across.y)]);
-      });
-      expect(r.engine.world.player.tile).not.toEqual(tile(9, 8));
-      expect(hits(rep, 'Drakan lunge')).toHaveLength(0);
+    it('rolls a click on the strike tick 2+ tiles sideways onto the clicked tile, missing the player (17 of 17)', () => {
+      for (const off of [[0, 3], [1, -2], [0, 2]] as const) {
+        const { rep, r, to } = lunge(undefined, off);
+        expect(r.engine.world.player.tile, `${off}`).toEqual(to);
+        expect(r.engine.snapshot().actors.find((a) => a.key.startsWith('p'))?.actionSeq?.seqId).toBe(SEQ.roll);
+        expect(hits(rep, 'Drakan lunge')).toHaveLength(0);
+      }
+    });
+
+    it('walks and hits for a click along the lunge, on the diagonal or one tile sideways (A t2176, B t34827, C t895)', () => {
+      for (const off of [[3, 0], [-2, -2], [0, 1]] as const) {
+        const { rep, r } = lunge(undefined, off);
+        expect(r.engine.snapshot().actors.find((a) => a.key.startsWith('p'))?.actionSeq?.seqId, `${off}`).not.toBe(SEQ.roll);
+        expect(hits(rep, 'Drakan lunge')).toHaveLength(1);
+      }
+    });
+
+    it('walks a click on the tick before the strike (no buffering)', () => {
+      const { forcedEarly, r, P1 } = lunge(undefined, undefined, true);
+      expect(forcedEarly).toBe(false);
+      expect(r.engine.world.player.tile).not.toEqual(P1);
     });
   });
 

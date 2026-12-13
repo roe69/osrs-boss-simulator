@@ -1,19 +1,19 @@
 // Lowerniel Drakan (docs/bosses/drakan.md): phase 1 spear combos, wide stab and swipe; phase 2 blood waves from twelve
 // portals, blood strikes and magic; phase 3 blood pools, lightning and afterimage lunges, then the last stand.
-// The player's dodges are the game's exact moves: a click in a combo strafes a tile or rolls two, a click through a
-// wave or a lunge rolls three (A t1196, t1302, t1625, t2066).
+// The player's dodges are the game's exact moves on the tick of the click (data.ts DODGE): a jab's two dodge tiles, a
+// roll through a head-on wave, a roll sideways out of a lunge; every other click walks.
 
 import type {
   ActorRef, EncounterContext, EncounterInstance, HitSpec, InputPacket, NpcController, NpcState, Prayer, Tile,
 } from '../../shared';
 import { Collision } from '../../shared';
 import {
-  ATTACK, BAND, BLINK, BLINK_TILE, BOLT, BOLT_FLIGHT, BOLT_PROJ_OFFSET, BOLT_SPAWN, DEATH, DRAKAN_START, DUST_DELAY, FADE,
-  FLOOD, FOLLOW_AFTER, HAZARD_AREA, HEAL_SHARE, HIT, JAB_TILES, LIGHTNING, LUNGE, NPC, PHASE2, PHASE2_HP, PHASE3_HP,
-  PLAYER_CAP, PLAYER_START, POOL, PORTAL_BATCH, PORTALS, PUNISH, ROTATION, SEQ, SIZE, SOUND, SPIN_CALL_FAST,
-  SPIN_CALL_SLOW, SPIN_RING, SPIN_SOUND_EARLY, SPOT, STAB_BACK, STAB_DELAY, STAB_FRONT, STRIKE, SWIPE_DELAY, SWIPE_TILES,
-  TEMPO, WAVE, WAVE_FLIGHT, WAVE_PROJ, WAVE_ROWS, WAVE_SHORT, WAVE_WINDOW, WAVES, WINDOW_HP, drakanSpawn, local, tile,
-  type RotEntry, type Tempo,
+  ATTACK, BAND, BLINK, BLINK_TILE, BOLT, BOLT_FLIGHT, BOLT_PROJ_OFFSET, BOLT_SPAWN, DEATH, DODGE, DRAKAN_START, DUST_DELAY,
+  FADE, FLOOD, FOLLOW_AFTER, HAZARD_AREA, HEAL_SHARE, HIT, JAB_TILES, LIGHTNING, LUNGE, NPC, P1_CLOCK, PHASE2, PHASE2_HP,
+  PHASE3_HP, PLAYER_CAP, PLAYER_START, POOL, PORTAL_BATCH, PORTALS, PUNISH, ROTATION, ROTATION_RANK, ROTATION_THEN, SEQ,
+  SIZE, SOUND, SPIN_CALL_FAST, SPIN_CALL_SLOW, SPIN_RING, SPIN_SOUND_EARLY, SPOT, STAB_BACK, STAB_DELAY, STAB_FRONT,
+  STRIKE, SWIPE_DELAY, SWIPE_TILES, TEMPO, WAVE, WAVE_FLIGHT, WAVE_PROJ, WAVE_ROWS, WAVE_SHORT, WAVE_WINDOW, WAVES,
+  WINDOW_HP, X_SWIPE, drakanSpawn, local, tile, type RotEntry, type RotKey, type Tempo,
 } from './data';
 
 const PLAYER: ActorRef = { kind: 'player', pid: 0 };
@@ -111,6 +111,33 @@ const laneRow = (side: 'N' | 'S' | 'E', t: Tile): [number, number] => {
 };
 const laneTile = (side: 'N' | 'S' | 'E', lane: number, row: number): Tile => (side === 'E' ? tile(row, lane) : tile(lane, row));
 
+/** Where he is in his attack lists (data.ts ROTATION): list, unit, entry. */
+export interface RotState { key: RotKey; u: number; i: number }
+
+/** The list his phase, stage and hp call for. */
+export function rotationBand(phase: 1 | 2 | 3, stage: Stage, hp: number): RotKey {
+  if (stage === 'final') return 'final';
+  if (phase === 1) return hp < BAND.three ? 'band3' : hp < BAND.two ? 'band2' : 'open';
+  return hp < BAND.low ? 'low' : hp < BAND.mid ? 'midFirst' : 'high';
+}
+
+/** His next entry: the band is read when a unit starts and only moves to a higher list, which starts at its top. */
+export function nextRotEntry(rot: RotState, want: RotKey): RotEntry {
+  if (rot.i === 0 && ROTATION_RANK[want] > ROTATION_RANK[rot.key]) Object.assign(rot, { key: want, u: 0 });
+  const list = ROTATION[rot.key];
+  const e = list[rot.u]![rot.i]!;
+  rot.i++;
+  if (rot.i >= list[rot.u]!.length) {
+    rot.i = 0;
+    rot.u++;
+    if (rot.u >= list.length) Object.assign(rot, { key: ROTATION_THEN[rot.key] ?? rot.key, u: 0 });
+  }
+  return e;
+}
+
+/** One attack sequence (a combo, or a stab or swipe with its follow-up): whether any of it landed. */
+interface Sequence { hit: boolean }
+
 export function createFight(ctx: EncounterContext): DrakanInstance {
   const rng = ctx.world.rng;
   const between = (r: readonly number[]): number => r[0]! + rng.int(r[1]! - r[0]!);
@@ -120,13 +147,16 @@ export function createFight(ctx: EncounterContext): DrakanInstance {
   let phase: 1 | 2 | 3 = 1;
   let stage: Stage = 'fight';
   let hpKeep = boss.hp;
-  let nextAttack = ctx.now + 2;
-  let meleeLeft = 0;
+  let nextAttack = ctx.now + ATTACK.open;
   /** The kind of his last attack (picks the combo call particles in phase 1). */
   let lastKind: Attack['kind'] | null = null;
-  /** Phase 2-3 attack list (ROTATION): list, unit, entry; the next entry once peeked. */
-  let rot: { key: keyof typeof ROTATION; u: number; i: number } = { key: 'high', u: 0, i: 0 };
+  /** His attack lists (ROTATION); the next entry once peeked. */
+  const rot: RotState = { key: 'open', u: 0, i: 0 };
   let queued: RotEntry | null = null;
+  /** Phase 1: the last sequence's end, settled into his next attack once its last hit is read (P1_CLOCK). */
+  let clock: { last: number; seq: Sequence; moves: readonly Move[] } | null = null;
+  /** Clean sequences in a row (the game's varp 5623; A, B, C). */
+  let streak = 0;
   /** Boss events by tick (combo moves, strikes, phase changes), run in his npc tick. */
   let bossQ: { at: number; fn: (n: NpcState, c: EncounterContext) => void }[] = [];
   /** World events by tick, run at the tick's start; `afterQ` after the player's move (lunges read where they end up). */
@@ -145,14 +175,14 @@ export function createFight(ctx: EncounterContext): DrakanInstance {
   let ended = false;
   /** Where the player stood at this tick's start (before any dodge or walk). */
   let startTile = ctx.world.player.tile;
-  /** Combo dodge window: walk clicks are taken as dodges through `until`; `pending` waits for the next strike tick. */
-  let dodge: { until: number; strikes: Set<number>; range: number; cycles: number; axis: boolean } | null = null;
-  let pending: Tile | null = null;
+  /** This tick's jab and its two dodge tiles (DODGE.safe rows on the other lane, after his step). */
+  let jabDodge: { at: number; tiles: readonly Tile[] } | null = null;
+  /** The lunge striking at `at`, along (dx, dy). */
+  let lungeRoll: { at: number; dx: number; dy: number } | null = null;
   let dodgedAt = -1;
-  /** Where the player stood before a dodge run at this tick's start: he reads that tile, the game moves the player after him. */
-  let dodgeFrom: Tile | null = null;
-  const seen = (c: EncounterContext): Tile => (dodgedAt === c.now && dodgeFrom ? dodgeFrom : c.world.player.tile);
   let rolledAt = -1;
+  /** His footprint, blocked to the player's path on his strike ticks (A, B, C: loc 49584 added and removed each, 975 of 975). */
+  let blocked: Tile[] = [];
   /** The combo after blood strikes: whether any jab landed (a clean one arms the punish) and its last jab tick. */
   let punishCombo: { hit: boolean; end: number } | null = null;
   let punish = 0;
@@ -176,14 +206,29 @@ export function createFight(ctx: EncounterContext): DrakanInstance {
     }
   };
 
-  /** A struck-tile hit, read on the player's tile after this tick's dodges (A t1196: the jab missed the strafe). */
-  const tileHit = (c: EncounterContext, tiles: readonly Tile[], spec: Omit<HitSpec, 'source' | 'target' | 'prayerTick' | 'applyTick'>, later = 0) => {
+  /**
+   * A struck-tile hit, read on the player's tile after this tick's dodges and before walking (A t1196: the jab missed
+   * the strafe); a landed one marks `seq`.
+   */
+  const tileHit = (c: EncounterContext, tiles: readonly Tile[], spec: Omit<HitSpec, 'source' | 'target' | 'prayerTick' | 'applyTick'>, later = 0, seq?: Sequence) => {
     const set = new Set(tiles.map((t) => key(t.x, t.y)));
     const when = c.now + later;
     c.queueHitIf({ ...spec, source: bossRef(), target: PLAYER, prayerTick: when, applyTick: when }, () => {
       const p = c.world.player.tile;
-      return !set.has(key(p.x, p.y));
+      if (!set.has(key(p.x, p.y))) return true;
+      if (seq) seq.hit = true;
+      return false;
     });
+  };
+
+  const footprint = (m: NpcState): Tile[] => [0, 1].flatMap((dx) => [0, 1].map((dy) => ({ ...m.tile, x: m.tile.x + dx, y: m.tile.y + dy })));
+  /** Block his footprint to the player's path this tick (not a tile the player stands on); freed after the player moves. */
+  const blockUnder = (m: NpcState, c: EncounterContext) => {
+    for (const t of footprint(m)) {
+      if (same(t, c.world.player.tile) || blocked.some((b) => same(b, t))) continue;
+      c.setBlocked(t, true);
+      blocked.push(t);
+    }
   };
 
   /** A roof hazard's hit (no source npc, so no heal); `cancel` decides at `at` after that tick's dodges. */
@@ -198,49 +243,37 @@ export function createFight(ctx: EncounterContext): DrakanInstance {
 
   // ---- dodges ----
 
-  /** Move the player toward `to`: up to `range` tiles, straight line steps over walkable tiles. */
-  const dodgeTo = (c: EncounterContext, to: Tile, range: number, cycles: number, axis: boolean) => {
-    const p = c.world.player.tile;
-    let dx = to.x - p.x, dy = to.y - p.y;
-    if (axis) {
-      if (Math.abs(dx) >= Math.abs(dy)) dy = 0;
-      else dx = 0;
-      dx = Math.sign(dx) * range;
-      dy = Math.sign(dy) * range;
-    }
-    let cur = p;
-    for (let i = 0; i < range && (cur.x !== p.x + dx || cur.y !== p.y + dy); i++) {
-      const sx = Math.sign(p.x + dx - cur.x), sy = Math.sign(p.y + dy - cur.y);
-      if (!c.world.collision.canStep({ x: cur.x, y: cur.y, plane: cur.plane, size: 1 }, sx, sy)) break;
-      cur = { x: cur.x + sx, y: cur.y + sy, plane: cur.plane };
-    }
-    if (cur.x === p.x && cur.y === p.y) return;
-    const dist = Math.max(Math.abs(cur.x - p.x), Math.abs(cur.y - p.y));
-    const seq = dist === 1 ? SEQ.strafe : SEQ.roll;
-    // A wave or lunge roll starts 3 cycles in and ends at 25 (A t1625: 175 of 175); combo dodges start at once.
-    const delay = cycles === 25 && dist > 1 ? 3 : 0;
-    c.forceMovePlayer(cur, delay, (dist === 1 ? 8 : cycles) - delay, { seq, lockUntil: c.now });
-    dodgeFrom = p;
+  /** The player's exact move onto `to` from `delay` to `end` cycles (strafe 14239 or roll 14238). */
+  const dodge = (c: EncounterContext, to: Tile, seq: number, delay: number, end: number) => {
+    c.forceMovePlayer(to, delay, end - delay, { seq, lockUntil: c.now });
     dodgedAt = c.now;
-    if (dist > 1) rolledAt = c.now;
+    if (seq === SEQ.roll) rolledAt = c.now;
+  };
+  const walkable = (c: EncounterContext, t: Tile): boolean => (c.world.collision.flags(t.x, t.y, t.plane) & Collision.BlockMovementFull) === 0;
+  const cheb = (a: Tile, b: Tile): number => Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y));
+
+  /** A combo dodge: on a jab tick a click on one of its two dodge tiles 1 or 2 tiles away (DODGE; A t1196, t1302). */
+  const comboDodge = (c: EncounterContext, to: Tile): boolean => {
+    if (jabDodge?.at !== c.now || !jabDodge.tiles.some((t) => same(t, to)) || !walkable(c, to)) return false;
+    const d = cheb(c.world.player.tile, to);
+    if (d !== 1 && d !== 2) return false;
+    dodge(c, to, d === 1 ? SEQ.strafe : SEQ.roll, 0, d === 1 ? DODGE.strafe : DODGE.roll);
+    return true;
   };
 
-  const runPending = (c: EncounterContext) => {
-    if (!dodge || !pending || dodgedAt === c.now || !dodge.strikes.has(c.now)) return;
-    dodgeTo(c, pending, dodge.range, dodge.cycles, dodge.axis);
-    pending = null;
+  /** A lunge roll: on the strike tick a click far enough sideways of the lunge rolls onto it (DODGE.lunge). */
+  const lungeDodge = (c: EncounterContext, to: Tile): boolean => {
+    if (lungeRoll?.at !== c.now || !walkable(c, to)) return false;
+    const p = c.world.player.tile;
+    const rx = to.x - p.x, ry = to.y - p.y;
+    const along = Math.abs(rx * lungeRoll.dx + ry * lungeRoll.dy), side = Math.abs(rx * lungeRoll.dy - ry * lungeRoll.dx);
+    if (side < DODGE.lunge.side || side <= along || cheb(p, to) > DODGE.lunge.reach) return false;
+    dodge(c, to, SEQ.roll, DODGE.lunge.delay, DODGE.lunge.end);
+    return true;
   };
 
   // ---- combos ----
 
-  /** Walk his SW tile `tiles` forward (stepToward stops once the target is under his own footprint). */
-  const advance = (m: NpcState, c: EncounterContext, f: number, tiles: number) => {
-    const [sx, sy] = step(f);
-    let to = m.tile;
-    for (let i = 0; i < tiles && c.world.collision.canStep({ ...to, size: SIZE }, sx, sy); i++) to = { ...to, x: to.x + sx, y: to.y + sy };
-    if (to !== m.tile) c.moveNpc(m, to, tiles > 1 ? 'run' : 'walk');
-    c.faceAngle(m, f, true);
-  };
 
   const callSpot = (move: Move, fast: boolean, slow: boolean): number[] => {
     if (move === 'S') return [...(fast ? SPIN_CALL_FAST : SPIN_CALL_SLOW)];
@@ -261,18 +294,34 @@ export function createFight(ctx: EncounterContext): DrakanInstance {
   };
 
   /**
-   * Each tick of a combo he turns to the player (cardinal) and closes in: steps forward with the player 2 rows ahead,
-   * runs two with 3+ (A t1197, t1272, t1301, t1320, t1451, t1494), never on a spin or after a last spin (t1273, t1274).
+   * His combo step toward the player's tile at the tick start (A, B, C: 321 combos): forward min(2, ahead - 1) (1 ahead
+   * none 418 of 418, 2 one 205 of 205, 3-4 two 149 of 150), plus a tile sideways when the player is off both his lanes
+   * (8 of 8); none with the player level with or under him; never on a spin or after a last spin (A t1273, t1274).
    */
-  const close = (m: NpcState, c: EncounterContext, f?: number): number => {
-    const face = f ?? facingToward(m.tile, seen(c));
-    const ahead = aheadOf(m.tile, face, seen(c));
-    if (ahead >= 2) advance(m, c, face, Math.min(2, ahead - 1));
-    else c.faceAngle(m, face, true);
-    return face;
+  const close = (m: NpcState, c: EncounterContext, face: number) => {
+    const p = c.world.player.tile;
+    const ahead = aheadOf(m.tile, face, p);
+    if (ahead >= 1) {
+      const ew = face === 512 || face === 1536;
+      const lat = ew ? p.y - m.tile.y : p.x - m.tile.x;
+      const side = lat < 0 ? -1 : lat > 1 ? 1 : 0;
+      const [fx, fy] = step(face);
+      const [sx, sy] = ew ? [0, side] : [side, 0];
+      let to = m.tile, n = 0, fwd = Math.min(2, ahead - 1);
+      const go = (dx: number, dy: number): boolean => {
+        if (!c.world.collision.canStep({ ...to, size: SIZE }, dx, dy)) return false;
+        to = { ...to, x: to.x + dx, y: to.y + dy };
+        n++;
+        return true;
+      };
+      if (side !== 0 && (fwd > 0 ? go(fx + sx, fy + sy) : go(sx, sy)) && fwd > 0) fwd--;
+      while (fwd > 0 && go(fx, fy)) fwd--;
+      if (n > 0) c.moveNpc(m, to, n > 1 ? 'run' : 'walk');
+    }
+    c.faceAngle(m, face, true);
   };
 
-  const startCombo = (n: NpcState, c: EncounterContext, a: Extract<Attack, { kind: 'combo' }>, f: number) => {
+  const startCombo = (n: NpcState, c: EncounterContext, a: Extract<Attack, { kind: 'combo' }>, f: number, seq: Sequence = { hit: false }) => {
     const T = c.now;
     const tempo = TEMPO[a.tempo];
     // The slow call particles: phase 1 combos after a melee, stab or swipe, or with a spin (A: 268 of 268).
@@ -285,9 +334,12 @@ export function createFight(ctx: EncounterContext): DrakanInstance {
       a.moves.forEach((mv, j) => c.soundAt(n.tile, callSound(mv), 15, Math.max(0, plan.at[j]! - (mv === 'S' && fastIds ? SPIN_SOUND_EARLY : 0))));
       c.soundAt(n.tile, SOUND.ready, 15, tempo.tellTicks * 30);
     }
+    // He turns to the player on tell and ready ticks only; the ready tick's facing holds through every move (A, B, C:
+    // 316 of 321 combos).
+    let lock = f;
     for (let i = 0; i < tempo.tellTicks; i++) {
       atB(T + i, (m, cc) => {
-        close(m, cc, i === 0 ? f : undefined);
+        close(m, cc, i === 0 ? f : facingToward(m.tile, cc.world.player.tile));
         cc.playSeq({ kind: 'npc', index: m.index }, SEQ.tell, plan.tellDelay[i] ?? 0);
         a.moves.forEach((mv, j) => {
           const cyc = plan.at[j]! - i * 30;
@@ -302,51 +354,69 @@ export function createFight(ctx: EncounterContext): DrakanInstance {
     }
     const R = T + tempo.tellTicks;
     atB(R, (m, cc) => {
-      close(m, cc);
+      lock = facingToward(m.tile, cc.world.player.tile);
+      close(m, cc, lock);
       cc.playSeq({ kind: 'npc', index: m.index }, SEQ.ready);
       if (tempo.tellTicks > 1 || a.tempo === 'follow') {
         cc.spotAnim({ kind: 'npc', index: m.index }, SPOT.ready, 0);
         cc.spotAnim({ kind: 'npc', index: m.index }, SPOT.glow, 0);
       }
     });
-    const jabTicks = new Set<number>();
     a.moves.forEach((mv, j) => {
-      const t = R + 1 + j;
-      if (mv !== 'S') jabTicks.add(t);
-      atB(t, (m, cc) => {
+      atB(R + 1 + j, (m, cc) => {
         const ref: ActorRef = { kind: 'npc', index: m.index };
         if (mv === 'S') {
-          const face = facingToward(m.tile, seen(cc));
-          cc.faceAngle(m, face, true);
+          // A spin never moves him (114 of 114).
+          cc.faceAngle(m, lock, true);
           cc.playSeq(ref, SEQ.spin);
           cc.spotAnim(ref, SPOT.spin, 0);
-          const ring = (SPIN_RING[face] ?? SPIN_RING[512]!).map(([dx, dy]) => ({ x: m.tile.x + dx, y: m.tile.y + dy, plane: m.tile.plane }));
+          const ring = (SPIN_RING[lock] ?? SPIN_RING[512]!).map(([dx, dy]) => ({ x: m.tile.x + dx, y: m.tile.y + dy, plane: m.tile.plane }));
           mark(cc, ring, DUST_DELAY.spin);
-          tileHit(cc, ring, { style: 'melee', meleeType: 'slash', maxHit: HIT.spin.max, minHit: HIT.spin.min, accuracy: 'always', blockedByPrayer: false, capped: true, label: 'Drakan spin' }, 1);
+          tileHit(cc, ring, { style: 'melee', meleeType: 'slash', maxHit: HIT.spin.max, minHit: HIT.spin.min, accuracy: 'always', blockedByPrayer: false, capped: true, label: 'Drakan spin' }, 1, seq);
+          blockUnder(m, cc);
           return;
         }
-        const face = close(m, cc);
+        close(m, cc, lock);
         cc.playSeq(ref, mv === 'L' ? SEQ.jabLeft : SEQ.jabRight);
         cc.spotAnim(ref, mv === 'L' ? SPOT.jabLeft : SPOT.jabRight, 0);
-        const tiles = jabTiles(m.tile, face, mv);
+        const tiles = jabTiles(m.tile, lock, mv);
         mark(cc, tiles, DUST_DELAY.strike);
-        tileHit(cc, tiles, {
+        // A player under him is hit too (B t31995, t32092, t33983).
+        tileHit(cc, [...tiles, ...footprint(m)], {
           style: 'melee', meleeType: 'stab', maxHit: HIT.jab.max, minHit: HIT.jab.min, prayed: { minHit: HIT.jab.min, maxHit: HIT.jab.prayedMax },
           accuracy: 'always', blockedByPrayer: true, capped: true, label: 'Drakan jab',
-        });
+        }, 0, seq);
+        const other = 1 - handLane(lock, mv);
+        jabDodge = { at: cc.now, tiles: DODGE.safe.map((r) => frameTile(m.tile, lock, r, other)) };
+        blockUnder(m, cc);
       });
     });
     const last = R + a.moves.length;
     // One more step after a last jab, then the chase (A t1199, t1208; none after a last spin, t1274).
     atB(last + 1, (m, cc) => {
-      if (a.moves[a.moves.length - 1] !== 'S') close(m, cc);
+      if (a.moves[a.moves.length - 1] !== 'S') close(m, cc, lock);
       cc.face(m, PLAYER);
     });
-    // Clicks from the ready glow on are dodges (W: "focus on the red visual highlight"; A t1240 -> 1241).
-    dodge = { until: last, strikes: jabTicks, range: 2, cycles: 15, axis: false };
-    pending = null;
-    nextAttack = T + ATTACK.afterCombo + Math.max(0, a.moves.length - 3);
+    if (phase === 1) {
+      // Settled once a last spin's hit is read (P1_CLOCK; every gap is 3 or more).
+      clock = { last, seq, moves: a.moves };
+      nextAttack = Number.MAX_SAFE_INTEGER;
+    } else {
+      nextAttack = T + ATTACK.afterCombo + Math.max(0, a.moves.length - 3);
+    }
     return last;
+  };
+
+  /** Phase 1: his next attack from the last sequence's outcome and the clean streak (P1_CLOCK). */
+  const settle = () => {
+    const s = clock!;
+    clock = null;
+    streak = s.seq.hit ? 0 : streak + 1;
+    const four = s.moves.length === 4, spin2 = s.moves.indexOf('S') === 1;
+    const gap = s.seq.hit
+      ? (four ? (spin2 ? P1_CLOCK.hitSpin2 : P1_CLOCK.hitSpin3) : P1_CLOCK.hit)
+      : (four && spin2 ? P1_CLOCK.cleanSpin2 : P1_CLOCK.clean) - (streak >= P1_CLOCK.streak[0]! ? 1 : 0);
+    nextAttack = s.last + gap;
   };
 
   // ---- other attacks ----
@@ -371,7 +441,7 @@ export function createFight(ctx: EncounterContext): DrakanInstance {
   };
 
   const meleeGap = (n: NpcState): number => {
-    if (phase === 1) return ATTACK.melee;
+    if (phase === 1) return P1_CLOCK.melee - P1_CLOCK.streak.filter((s) => streak >= s).length;
     if (stage === 'final') return between(ATTACK.meleeFinal);
     return n.hp > BAND.mid ? ATTACK.meleeHigh : ATTACK.meleeLow;
   };
@@ -383,7 +453,7 @@ export function createFight(ctx: EncounterContext): DrakanInstance {
     c.playSeq({ kind: 'npc', index: n.index }, SEQ.melee);
     c.queueHit({
       source: { kind: 'npc', index: n.index }, target: PLAYER, style: 'melee', meleeType: 'stab', maxHit: HIT.melee.max,
-      prayed: { minHit: 0, maxHit: HIT.melee.prayedMax }, prayerTick: c.now, applyTick: c.now, accuracy: 'roll', blockedByPrayer: true,
+      prayed: { minHit: HIT.melee.prayedMin, maxHit: HIT.melee.prayedMax }, prayerTick: c.now, applyTick: c.now, accuracy: 'roll', blockedByPrayer: true,
       capped: true, label: 'Drakan melee',
     });
     nextAttack = c.now + meleeGap(n);
@@ -432,27 +502,23 @@ export function createFight(ctx: EncounterContext): DrakanInstance {
     const follow = TEMPO.follow;
     moves.forEach((mv, j) => c.soundAt(n.tile, callSound(mv), 15, (followAt - T) * 30 + follow.calls[j]!));
     c.soundAt(n.tile, SOUND.ready, 15, (followAt + 1 - T) * 30);
-    // The swipe follows a player who stepped away in its last two ticks and turns to them (A t1490, t1520, t1580).
+    const seq: Sequence = { hit: false };
+    // One chase step to stand side-on to the player, any of 8 ways: on the stab's tick (15 of 34, none when already
+    // side-on), the swipe's last two ticks (22 of 33); the tiles are drawn from where he ends (A, B, C: 34 + 33 of 34 + 33).
     const chase = (m: NpcState, cc: EncounterContext) => {
       const p = cc.world.player.tile;
       const under = p.x >= m.tile.x && p.x < m.tile.x + SIZE && p.y >= m.tile.y && p.y < m.tile.y + SIZE;
-      if (kind === 'swipe' && !under && !cc.world.inMeleeRange({ ...m.tile, size: SIZE }, { ...cc.world.player.tile, size: 1 })) stepIn(m, cc);
+      if (!under && !cc.world.inMeleeRange({ ...m.tile, size: SIZE }, { ...cc.world.player.tile, size: 1 })) stepIn(m, cc);
     };
     atB(hitAt - 1, (m, cc) => {
-      chase(m, cc);
+      if (kind === 'swipe') chase(m, cc);
       cc.spotAnim(ref(m), SPOT.glow, 0);
     });
     atB(hitAt, (m, cc) => {
+      chase(m, cc);
+      blockUnder(m, cc);
       if (kind === 'stab') {
-        // He steps a tile toward a player off his lanes (A t1361, t1977), then stabs along the tell's facing.
         const p = cc.world.player.tile;
-        const lat = f === 512 || f === 1536 ? p.y - m.tile.y : p.x - m.tile.x;
-        if (lat < 0 || lat > 1) {
-          const d = Math.sign(lat), ew = f === 512 || f === 1536;
-          if (cc.world.collision.canStep({ ...m.tile, size: SIZE }, ew ? 0 : d, ew ? d : 0)) {
-            cc.moveNpc(m, ew ? { ...m.tile, y: m.tile.y + d } : { ...m.tile, x: m.tile.x + d }, 'walk');
-          }
-        }
         // He faces the player's side as he stabs; the line stays on the tell's facing (A t1361: 20 of 28).
         cc.faceAngle(m, facingToward(m.tile, p), true);
         cc.playSeq(ref(m), SEQ.stab);
@@ -463,21 +529,20 @@ export function createFight(ctx: EncounterContext): DrakanInstance {
         mark(cc, front, DUST_DELAY.strike);
         mark(cc, back, DUST_DELAY.back);
         const spec = { style: 'melee' as const, meleeType: 'stab' as const, maxHit: HIT.stab.max, minHit: HIT.stab.min, accuracy: 'always' as const, blockedByPrayer: false, capped: true, label: 'Drakan wide stab' };
-        tileHit(cc, front, spec);
-        tileHit(cc, back, spec);
+        tileHit(cc, front, spec, 0, seq);
+        tileHit(cc, back, spec, 0, seq);
       } else {
         // Its tiles stay round the tell's front even when he turned to the player (A t1491: tell south, swipe faces west).
-        chase(m, cc);
         cc.faceAngle(m, facingToward(m.tile, cc.world.player.tile), true);
         cc.playSeq(ref(m), SEQ.swipe);
         const tiles = SWIPE_TILES.map(([a, l]) => frameTile(m.tile, f, a, l));
         mark(cc, tiles, DUST_DELAY.strike);
-        tileHit(cc, tiles, { style: 'melee', meleeType: 'slash', maxHit: HIT.swipe.max, minHit: HIT.swipe.min, accuracy: 'always', blockedByPrayer: false, capped: true, label: 'Drakan swipe' });
+        tileHit(cc, tiles, { style: 'melee', meleeType: 'slash', maxHit: HIT.swipe.max, minHit: HIT.swipe.min, accuracy: 'always', blockedByPrayer: false, capped: true, label: 'Drakan swipe' }, 0, seq);
       }
     });
     atB(followAt, (m, cc) => {
       const f2 = facingToward(m.tile, cc.world.player.tile);
-      startCombo(m, cc, { kind: 'combo', moves, tempo: 'follow', follow: true }, f2);
+      startCombo(m, cc, { kind: 'combo', moves, tempo: 'follow', follow: true }, f2, seq);
     });
     nextAttack = followAt + ATTACK.afterCombo;
   };
@@ -486,33 +551,14 @@ export function createFight(ctx: EncounterContext): DrakanInstance {
 
   const jabs = (k: number): Move[] => Array.from({ length: k }, () => (rng.int(1) === 0 ? 'L' : 'R'));
   const other = (m: Move): Move => (m === 'L' ? 'R' : 'L');
-  const withSpin = (moves: Move[]): Move[] => {
-    const at = 1 + rng.int(Math.min(1, moves.length - 1));
-    return [...moves.slice(0, at), 'S', ...moves.slice(at)];
-  };
-  /** Four moves, hands alternating round a spin 2nd or 3rd (A, B, C: LSRL / RSLR / LRSL / RLSR, 36 of 36). */
-  const spinCombo = (at: 1 | 2): Move[] => {
+  /**
+   * Hands alternating round a spin 2nd or 3rd (A, B, C: 3 moves LSR / RLS / LRS / RSL 33 of 33, 4 moves LSRL / RSLR /
+   * LRSL / RLSR 36 of 36).
+   */
+  const spinCombo = (at: 1 | 2, n: 3 | 4): Move[] => {
     const a: Move = rng.int(1) === 0 ? 'L' : 'R';
-    const hands = [a, other(a), a];
+    const hands = [a, other(a), a].slice(0, n - 1);
     return [...hands.slice(0, at), 'S', ...hands.slice(at)];
-  };
-
-  /** The next entry of his phase 2-3 list; a band is read when a unit starts and only ever moves down. */
-  const RANK = { high: 0, midFirst: 1, mid: 1, low: 2, final: 3 } as const;
-  const nextEntry = (hp: number): RotEntry => {
-    if (rot.i === 0) {
-      const want = stage === 'final' ? 'final' : hp < BAND.low ? 'low' : hp < BAND.mid ? 'midFirst' : 'high';
-      if (RANK[want] > RANK[rot.key]) rot = { key: want, u: 0, i: 0 };
-    }
-    const list = ROTATION[rot.key];
-    const e = list[rot.u]![rot.i]!;
-    rot.i++;
-    if (rot.i >= list[rot.u]!.length) {
-      rot.i = 0;
-      rot.u++;
-      if (rot.u >= list.length) rot = { key: rot.key === 'midFirst' ? 'mid' : rot.key, u: 0, i: 0 };
-    }
-    return e;
   };
 
   const entryAttack = (e: RotEntry): Attack => {
@@ -522,47 +568,36 @@ export function createFight(ctx: EncounterContext): DrakanInstance {
       case 'C2': return { kind: 'combo', moves: jabs(2), tempo: 'fast' };
       case 'C3': {
         const a: Move = rng.int(1) === 0 ? 'L' : 'R';
-        return { kind: 'combo', moves: [a, other(a), ...jabs(1)], tempo: 'mid' };
+        return { kind: 'combo', moves: [a, other(a), ...jabs(1)], tempo: phase === 1 ? 'slow' : 'mid' };
       }
+      case 'C3S': return { kind: 'combo', moves: spinCombo(rng.int(1) === 0 ? 1 : 2, 3), tempo: 'slow' };
+      case 'ST': return { kind: 'stab' };
+      case 'SW': return { kind: 'swipe' };
+      case 'X': return { kind: rng.int(X_SWIPE[1] - 1) < X_SWIPE[0] ? 'swipe' : 'stab' };
       case 'C3f': {
         const a: Move = rng.int(1) === 0 ? 'L' : 'R';
         return { kind: 'combo', moves: [a, other(a), ...jabs(1)], tempo: 'fast3' };
       }
-      case 'C4a': return { kind: 'combo', moves: spinCombo(1), tempo: 'mid' };
-      case 'C4b': return { kind: 'combo', moves: spinCombo(2), tempo: 'mid' };
-      case 'C4': return { kind: 'combo', moves: spinCombo(rng.int(1) === 0 ? 1 : 2), tempo: 'mid' };
+      case 'C4a': return { kind: 'combo', moves: spinCombo(1, 4), tempo: 'mid' };
+      case 'C4b': return { kind: 'combo', moves: spinCombo(2, 4), tempo: 'mid' };
+      case 'C4': return { kind: 'combo', moves: spinCombo(rng.int(1) === 0 ? 1 : 2, 4), tempo: 'mid' };
       default: return { kind: rng.int(1) === 0 ? 'stab' : 'swipe' };
     }
   };
 
-  /** Phase 2-3: the next melee is due (he steps in for it rather than running). */
+  const nextEntry = (n: NpcState): RotEntry => nextRotEntry(rot, rotationBand(phase, stage, n.hp));
+
+  /** The next entry is a melee (he steps in for it rather than running). */
   const meleeNext = (n: NpcState): boolean => {
-    if (phase === 1) return meleeLeft > 0;
-    queued ??= nextEntry(n.hp);
+    queued ??= nextEntry(n);
     return queued === 'M';
   };
 
-  /**
-   * His pick. Phase 1 (UNVERIFIED weights, fitted to A and B): one or two melee swings between specials; above 2700
-   * plain three-jab combos, below it spins, wide stabs and swipes. Phases 2-3: the recorded lists (ROTATION).
-   */
+  /** His pick: the recorded lists by hp band (ROTATION). */
   const pick = (n: NpcState): Attack => {
-    if (phase > 1) {
-      const e = queued ?? nextEntry(n.hp);
-      queued = null;
-      return entryAttack(e);
-    }
-    if (meleeLeft > 0) {
-      meleeLeft--;
-      return { kind: 'melee' };
-    }
-    meleeLeft = 1 + (rng.int(9) < 3 ? 1 : 0);
-    const r = rng.int(99);
-    if (n.hp > 2700) return r < 30 ? { kind: 'combo', moves: withSpin(jabs(2 + rng.int(1))), tempo: 'mid' } : { kind: 'combo', moves: jabs(3), tempo: rng.int(1) ? 'slow' : 'mid' };
-    if (r < 30) return { kind: 'swipe' };
-    if (r < 50) return { kind: 'stab' };
-    if (r < 80) return { kind: 'combo', moves: withSpin(jabs(2 + rng.int(1))), tempo: 'mid' };
-    return { kind: 'combo', moves: jabs(2), tempo: 'fast' };
+    const e = queued ?? nextEntry(n);
+    queued = null;
+    return entryAttack(e);
   };
 
   const perform = (n: NpcState, c: EncounterContext, a: Attack) => {
@@ -583,7 +618,6 @@ export function createFight(ctx: EncounterContext): DrakanInstance {
     c.spotAnim(ref, SPOT.phaseOut, 0);
     if (sound) c.soundAt(n.tile, SOUND.ready, 15, 6);
     bossQ = [];
-    dodge = null;
     atW(c.now + 1, (cc) => {
       if (boss !== n || n.dead) return;
       hpKeep = n.hp;
@@ -702,7 +736,7 @@ export function createFight(ctx: EncounterContext): DrakanInstance {
       stillUntil = cc.now;
       if (phase === 3) {
         stage = 'final';
-        rot = { key: 'final', u: 0, i: 0 };
+        Object.assign(rot, { key: 'final', u: 0, i: 0 });
         queued = null;
         nextAttack = cc.now + BLINK.firstP3;
       } else {
@@ -719,7 +753,6 @@ export function createFight(ctx: EncounterContext): DrakanInstance {
     stage = 'waves';
     const t0 = c.now;
     bossQ = [];
-    dodge = null;
     c.playSeq({ kind: 'npc', index: n.index }, SEQ.obliterate, 32);
     c.soundAt(n.tile, SOUND.obliterate, 5, 47);
     c.soundAt(tile(14, 8), SOUND.open1, 15, 65);
@@ -899,20 +932,30 @@ export function createFight(ctx: EncounterContext): DrakanInstance {
     }
   };
 
-  /** True when a wave's next step crosses the player's tile: a click then rolls (A t1630 vs t1645). */
-  const waveThreat = (c: EncounterContext): boolean => {
-    const lp = local(c.world.player.tile);
-    return waves.some((w) => {
-      const k = c.now + 1 - w.start;
-      if (k < 0 || k >= WAVE.steps) return false;
-      const rows = WAVE_ROWS[w.side];
-      const dir = w.side === 'N' || w.side === 'E' ? -1 : 1;
-      const to = rows[k]!, from = to - dir * WAVE.stride;
-      const r = w.side === 'E' ? lp[0] : lp[1];
-      const lane = w.side === 'E' ? lp[1] : lp[0];
-      const [lo, hi] = w.side === 'E' ? WAVE.spanE : WAVE.span;
-      return lane >= lo && lane <= hi && Math.abs(r - (from + to) / 2) <= WAVE.stride + 1;
+  /**
+   * A wave roll (DODGE.wave): a click whose main axis is a head-on wave's, its front (this tick's start row) 1-5 tiles
+   * from the player in one of its live lanes, rolls 3 tiles along that axis toward the click (A t1630 vs t1645).
+   */
+  const waveDodge = (c: EncounterContext, to: Tile): boolean => {
+    const p = c.world.player.tile;
+    const dx = to.x - p.x, dy = to.y - p.y;
+    if (Math.abs(dx) === Math.abs(dy)) return false;
+    const xAxis = Math.abs(dx) > Math.abs(dy);
+    const headOn = waves.some((w) => {
+      const k = c.now - w.start;
+      if ((w.side === 'E') !== xAxis || k < 0 || k >= WAVE.steps) return false;
+      const { from, dir } = waveStep(w.side, k);
+      const [lane, row] = laneRow(w.side, p);
+      const d = (row - from) * dir;
+      return d >= DODGE.wave.near[0]! && d <= DODGE.wave.near[1]! && laneLive(w, k, lane);
     });
+    if (!headOn) return false;
+    const sx = xAxis ? Math.sign(dx) : 0, sy = xAxis ? 0 : Math.sign(dy);
+    let cur = p;
+    for (let i = 0; i < DODGE.wave.tiles && c.world.collision.canStep({ ...cur, size: 1 }, sx, sy); i++) cur = { ...cur, x: cur.x + sx, y: cur.y + sy };
+    if (same(cur, p)) return false;
+    dodge(c, cur, SEQ.roll, DODGE.wave.delay, DODGE.wave.end);
+    return true;
   };
 
   // ---- pools (the phase 2 flood and phase 3's) ----
@@ -1031,6 +1074,8 @@ export function createFight(ctx: EncounterContext): DrakanInstance {
       const anchor = cc.world.player.tile;
       const from = { x: anchor.x + fx * LUNGE.strikeRange, y: anchor.y + fy * LUNGE.strikeRange, plane: anchor.plane };
       const striker = spawnImage(cc, from, anchor);
+      // Only a click processed on the strike tick rolls (DODGE.lunge: 17 of 17).
+      lungeRoll = { at: T + 2, dx: fx, dy: fy };
       atW(T + 2, (c2) => {
         const ref: ActorRef = { kind: 'npc', index: striker.index };
         c2.spotAnim(ref, SPOT.lunge, 0);
@@ -1051,9 +1096,6 @@ export function createFight(ctx: EncounterContext): DrakanInstance {
         atW(T + 5, (c3) => c3.despawnNpc(striker));
       });
     });
-    // Clicks from the tick after the images roll (W: "click 2-5 tiles away"; A t2066: up to 3 tiles, 25 cycles).
-    dodge = { until: T + 2, strikes: new Set([T + 2]), range: 3, cycles: 25, axis: false };
-    pending = null;
   };
 
   // ---- phase 3 hazards ----
@@ -1142,10 +1184,11 @@ export function createFight(ctx: EncounterContext): DrakanInstance {
         outAfterStrikes(n, c);
         return;
       }
+      if (clock && c.now >= clock.last + 2) settle();
       runDue(n, c);
       if (boss !== n || c.now <= stillUntil) return;
       if (stage !== 'fight' && stage !== 'final') return;
-      if (bossQ.length > 0 || (dodge && c.now <= dodge.until)) return;
+      if (bossQ.length > 0) return;
       const p = c.world.player;
       if (p.dead) return;
       // A phase opens at his next attack slot, never mid-attack (A, B, C: 7 phase 2s, 5 phase 3s).
@@ -1198,7 +1241,6 @@ export function createFight(ctx: EncounterContext): DrakanInstance {
       worldQ = [];
       afterQ = [];
       waves.length = 0;
-      dodge = null;
       outAt = -1;
       // Killed in a strikes window: nothing he left on the roof outlives him.
       for (const o of [...portals, ...images]) if (c.world.npc(o.index) === o) c.despawnNpc(o);
@@ -1223,29 +1265,16 @@ export function createFight(ctx: EncounterContext): DrakanInstance {
       const due = worldQ.filter((e) => e.at <= c.now);
       worldQ = worldQ.filter((e) => e.at > c.now);
       for (const e of due) e.fn(c);
-      if (dodge && c.now > dodge.until) {
-        dodge = null;
-        pending = null;
-      }
-      runPending(c);
       waveHitsNow(c);
       poolHits(c);
       hazardTick(c);
     },
     onPacket(packet: InputPacket, c) {
       if (packet.kind !== 'walk' || stage === 'dead') return false;
+      // One dodge a tick; any other click is an ordinary walk on the tick it comes (no buffering, DODGE).
+      if (dodgedAt === c.now) return false;
       const to = { x: packet.x, y: packet.y, plane: c.world.player.tile.plane };
-      if (stage === 'waves' && waveThreat(c) && dodgedAt !== c.now) {
-        dodgeTo(c, to, WAVE.stride, 25, true);
-        return true;
-      }
-      if (!dodge || c.now > dodge.until) return false;
-      // A click before his glow walks as usual (W: clicking before it leads to taking hits).
-      const firstStrike = Math.min(...dodge.strikes, dodge.until);
-      if (c.now < firstStrike - 1) return false;
-      pending = to;
-      runPending(c);
-      return true;
+      return comboDodge(c, to) || lungeDodge(c, to) || waveDodge(c, to);
     },
     onPlayerAttack(target, c, _spell, launch) {
       if (!boss || target.index !== boss.index || !launch) return;
@@ -1267,6 +1296,8 @@ export function createFight(ctx: EncounterContext): DrakanInstance {
       }
     },
     afterPlayer(c) {
+      for (const t of blocked) c.setBlocked(t, false);
+      blocked = [];
       if (stage === 'dead') return;
       waveHitsAfter(c);
       drawWaves(c);
@@ -1277,6 +1308,7 @@ export function createFight(ctx: EncounterContext): DrakanInstance {
     status: (c) => (c.world.player.dead ? 'lost' : ended ? 'won' : 'running'),
     practice(id, c) {
       if (!boss || stage !== 'fight') return;
+      clock = null;
       if (id === 'waves' && phase === 1) {
         c.setNpcHp(boss, PHASE2_HP - 1);
         nextAttack = c.now;
@@ -1284,7 +1316,6 @@ export function createFight(ctx: EncounterContext): DrakanInstance {
         phase = 2;
         c.setNpcHp(boss, PHASE3_HP - 1);
         bossQ = [];
-        dodge = null;
         nextAttack = c.now;
       }
     },

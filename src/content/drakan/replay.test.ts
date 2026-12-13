@@ -7,14 +7,17 @@
 import { describe, expect, it } from 'vitest';
 import type { InputPacket, NpcState } from '../../shared';
 import { X0, Y0, tile } from './data';
-import type { Attack, Move, ScriptEntry } from './fight';
+import { nextRotEntry, rotationBand, type Attack, type Move, type RotState, type ScriptEntry } from './fight';
 import { ATTACKS, BOSS_TILES, PLAYER_TILES, SEQS, STRUCK, TICKS } from './recorded';
+import { CLICKS, ENDS, EXACT, JAB_HITS, JAB_TICKS } from './recordedClicks';
+import { PICKS } from './recordedPicks';
 import { PHASE2, PHASE3, type RecordedWindow } from './recorded23';
 import { start, walk } from './testutil';
 
 const BOSS_SEQS = new Set([14309, 14317, 14319, 14321, 14323, 14325, 14327, 14329, 14333, 14335]);
 
-function replay() {
+/** `clicks`: the recorded walk clicks of each tick sent as walk packets (recordedClicks.ts). */
+function replay(clicks = false) {
   const r = start();
   const script = new Map<number, { attack: Attack; at: ReturnType<typeof tile> }>();
   const k0 = 1; // recorded tick k runs as sim tick k + k0 (sim tick 0 is the setup)
@@ -36,18 +39,31 @@ function replay() {
     if (a.kind === 'npc' && boss && a.index === boss.index && BOSS_SEQS.has(s)) seqs.push([ctx.now - k0, s]);
     playSeq(a, s, d);
   };
+  const exact: string[] = [];
+  const ends = new Map<number, string>();
+  const jabHits: number[] = [];
+  const forceMove = ctx.forceMovePlayer.bind(ctx);
+  ctx.forceMovePlayer = (t, d, n, o) => {
+    exact.push(`${ctx.now - k0}:${o?.seq}:${t.x - X0},${t.y - Y0}`);
+    forceMove(t, d, n, o);
+  };
   for (let k = 0; k < TICKS; k++) {
     const pt = PLAYER_TILES.find((p) => p[0] === k);
     if (pt) ctx.placePlayer(tile(pt[1], pt[2]));
     Object.assign(r.engine.world.player.skills.hitpoints, { current: 99 });
     boss = r.inst().boss;
-    r.tick();
+    const cl = clicks ? CLICKS.find((c) => c[0] === k) : undefined;
+    const packets: InputPacket[] = [];
+    for (let i = 1; cl && i < cl.length; i += 2) packets.push(walk(tile(cl[i]!, cl[i + 1]!).x, tile(cl[i]!, cl[i + 1]!).y));
+    const rep = r.tick(packets);
+    if (rep.events.some((e) => e.kind === 'hit' && e.label === 'Drakan jab' && e.damage > 0)) jabHits.push(k);
+    if (cl) ends.set(k, `${r.engine.world.player.tile.x - X0},${r.engine.world.player.tile.y - Y0}`);
     boss = r.inst().boss;
     const s = r.inst().struck.map((t) => `${t.x - X0},${t.y - Y0}`);
     if (s.length) struck.set(k, [...new Set(s)].sort().join(' '));
     if (boss) tiles.set(k, `${boss.tile.x - X0},${boss.tile.y - Y0}`);
   }
-  return { seqs, struck, tiles };
+  return { seqs, struck, tiles, exact, ends, jabHits };
 }
 
 describe('Drakan replay check: phase 1 of the won fight', () => {
@@ -81,7 +97,48 @@ describe('Drakan replay check: phase 1 of the won fight', () => {
   });
 });
 
-const LATE_SEQS = new Set([14309, 14311, 14313, 14314, 14317, 14319, 14321, 14323, 14325, 14327, 14329, 14333, 14335, 14347]);
+describe('Drakan replay check: the recorded clicks of phase 1 of the won fight', () => {
+  // The player's recorded tile at each tick start, their recorded walk clicks sent that tick, his recorded picks.
+  const run = replay(true);
+
+  it('strafes and rolls on the recorded ticks onto the recorded tiles, and on no other tick', () => {
+    const want = EXACT.filter(([k]) => k < TICKS - 8).map(([k, s, x, y]) => `${k}:${s}:${x},${y}`);
+    expect(run.exact.filter((e) => Number(e.split(':')[0]) < TICKS - 8)).toEqual(want);
+  });
+
+  it('lands the recorded jabs and no others', () => {
+    expect(run.jabHits.filter((k) => k < TICKS - 8)).toEqual(JAB_HITS.filter((k) => k < TICKS - 8));
+    expect(JAB_TICKS.length).toBeGreaterThan(50);
+  });
+
+  it('ends every clicked tick on the recorded tile', () => {
+    const bad = ENDS.filter(([k]) => k < TICKS - 8).filter(([k, x, y]) => run.ends.get(k) !== `${x},${y}`).map(([k, x, y]) => `${k}: ${run.ends.get(k)} vs ${x},${y}`);
+    expect(bad).toEqual([]);
+  });
+});
+
+describe('Drakan phase 1 attack order: the unscripted rotation fed the recorded hp (A, B, C)', () => {
+  /** His entries for one attempt's picks; X (swipe or stab) is matched by either. */
+  const order = (picks: readonly (readonly [number, string])[]) => {
+    const rot: RotState = { key: 'open', u: 0, i: 0 };
+    return picks.map(([hp, kind]) => {
+      const e = nextRotEntry(rot, rotationBand(1, 'fight', hp));
+      return e === 'X' && (kind === 'ST' || kind === 'SW') ? kind : e;
+    });
+  };
+
+  it.each(['A2', 'B1', 'B3', 'B4', 'C1'])('picks every recorded attack of %s in order', (name) => {
+    const picks = PICKS[name]!;
+    expect(order(picks)).toEqual(picks.map(([, k]) => k));
+  });
+
+  it.each(['A1', 'B2'])('picks every recorded attack of %s from its first one below 2700', (name) => {
+    const picks = PICKS[name]!.slice(PICKS[name]!.findIndex(([hp]) => hp < 2700));
+    expect(order(picks)).toEqual(picks.map(([, k]) => k));
+  });
+});
+
+const LATE_SEQS =new Set([14309, 14311, 14313, 14314, 14317, 14319, 14321, 14323, 14325, 14327, 14329, 14333, 14335, 14347]);
 const WAVE_IDS = new Set([3975, 3976, 3977, 3978]);
 
 /**

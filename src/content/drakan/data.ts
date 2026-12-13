@@ -120,39 +120,72 @@ export const PHASE2_HP = 2100;
 export const PHASE3_HP = 900;
 
 /**
- * Attack clocks (A, B, C). Melee: phase 1 five ticks to his next attack (17 of 21 gaps in A); phase 2 three above
- * 1500 hp (51 of 53), five from 1500 (64 of 71); the last stand 4 or 5 (21 of 22). A single blood bolt: five (17 of
- * 22). A combo, a wide stab or a swipe holds the next attack until 9 ticks after its first tell.
+ * Attack clocks (A, B, C). Melee: phase 2 three ticks to his next attack above 1500 hp (51 of 53), five from 1500
+ * (64 of 71); the last stand 4 or 5 (21 of 22). A single blood bolt: five (17 of 22). Phases 2-3: a combo, a wide
+ * stab or a swipe holds the next attack until 9 ticks after its first tell. `open`: phase 1's first tell 5 ticks
+ * after he appears (7 of 7).
  */
-export const ATTACK = { melee: 5, meleeHigh: 3, meleeLow: 5, meleeFinal: [4, 5] as readonly number[], magic: 5, afterCombo: 9 } as const;
+export const ATTACK = { meleeHigh: 3, meleeLow: 5, meleeFinal: [4, 5] as readonly number[], magic: 5, afterCombo: 9, open: 5 } as const;
 
 /**
- * Phases 2 and 3 run one attack list per hp band, the same in every attempt (A, B, C: 5 phase 2s, 2 last stands);
- * only the hands and stab or swipe vary. M = melee, Mg = blood bolt, C2 = fast two-jab combo (one tell), C3 = three
- * jabs over two tells (the first two alternate hands), C3f = three jabs on one tell, C4 = four moves with a spin 2nd
- * (C4a) or 3rd (C4b), hands alternating, S = wide stab or swipe and its two-jab follow-up. Each inner list is a unit;
- * the band is read when one ends.
+ * Phase 1 clock (A, B, C: 7 attempts), ticks from a sequence's last move to his next attack. A sequence is a combo, or
+ * a wide stab or swipe with its follow-up jab; it is clean when nothing of it landed.
+ * clean: 4 (3 jabs 20 of 24, spin 3rd of 4 moves 4 of 5), 5 for 4 moves with the spin 2nd (3 of 3).
+ * hit: 7 (3 jabs 29 of 32; 3 moves with a spin: 7 in 9 of 17, else 8 or 9; stab / swipe and follow-up 26 of 34),
+ * 8 for 4 moves with the spin 3rd (6 of 10), 9 with the spin 2nd (13 of 14).
+ * melee: 5, at a clean streak of 3-5 sequences 4 (9 of 9), 6 or more 3 (2 of 2); `streak` = those cuts. A clean
+ * combo taking the streak to 3+ comes a tick sooner too (4 of 6; UNVERIFIED beyond that, 5 samples).
+ */
+export const P1_CLOCK = {
+  clean: 4, cleanSpin2: 5, hit: 7, hitSpin3: 8, hitSpin2: 9, melee: 5, streak: [3, 6] as readonly number[],
+} as const;
+
+/**
+ * One attack list per hp band, the same in every attempt; only the hands and stab or swipe vary. M = melee, Mg = blood
+ * bolt, C2 = fast two-jab combo (one tell), C3 = three jabs over two tells (the first two alternate hands), C3f = three
+ * jabs on one tell, C3S = two jabs round a spin 2nd or 3rd, C4 = four moves with a spin 2nd (C4a) or 3rd (C4b), hands
+ * alternating, S = wide stab or swipe, ST / SW = a stab / a swipe, X = swipe or stab 5 : 3; a stab or swipe brings its
+ * follow-up jabs. Each inner list is a unit; the band is read when one ends, moves only down, and a new band starts at
+ * its first entry. `then` = the list that follows when one runs out (else it repeats).
+ * Phase 1 (A, B, C: 7 attempts), read at every pick: open then band1 from 2700 hp up (A2, B1, B3, B4, C exactly; A1
+ * and B2, untouched at 3000 on the second pick, swung a melee there: UNVERIFIED), band2 below 2700, band3 below 2400
+ * (7 of 7 each).
  * high: above 1500 (UNVERIFIED which units: every C2 follows two melees, 12 of 12; bolt placement varies).
  * midFirst: from the first attack below 1500 (5 of 5), then mid until below 1200 (A, B 3 of 5 exactly).
  * low: below 1200 (every attempt). final: the last stand after phase 3's blink (A, C identical; looped UNVERIFIED).
  */
-export type RotEntry = 'M' | 'Mg' | 'C2' | 'C3' | 'C3f' | 'C4' | 'C4a' | 'C4b' | 'S';
-export const ROTATION: Readonly<Record<'high' | 'midFirst' | 'mid' | 'low' | 'final', readonly (readonly RotEntry[])[]>> = {
+export type RotEntry = 'M' | 'Mg' | 'C2' | 'C3' | 'C3f' | 'C3S' | 'C4' | 'C4a' | 'C4b' | 'S' | 'ST' | 'SW' | 'X';
+export type RotKey = 'open' | 'band1' | 'band2' | 'band3' | 'high' | 'midFirst' | 'mid' | 'low' | 'final';
+const each = (l: readonly RotEntry[]): readonly (readonly RotEntry[])[] => l.map((e) => [e]);
+export const ROTATION: Readonly<Record<RotKey, readonly (readonly RotEntry[])[]>> = {
+  open: each(['C3', 'C3', 'M', 'C3S', 'M', 'M']),
+  band1: each(['C3', 'C3', 'C3', 'M', 'C3S', 'M', 'M']),
+  band2: each(['C3S', 'M', 'C4', 'M', 'M', 'C4', 'M', 'ST', 'M', 'C4']),
+  band3: each(['SW', 'M', 'ST', 'M', 'SW', 'M', 'X', 'C2', 'M']),
   high: [['M', 'M', 'M', 'Mg'], ['M', 'M', 'C2']],
   midFirst: [['M', 'C4a'], ['M', 'C4b'], ['M', 'M', 'C2', 'C3', 'C2']],
   mid: [['M', 'C4a'], ['M', 'C4b'], ['M', 'M', 'C4a']],
   low: [['M', 'S'], ['M', 'S'], ['C3', 'C4'], ['M', 'M', 'C4']],
   final: [['C3', 'M', 'C4', 'C4', 'C4', 'M', 'M', 'C4', 'M', 'C3', 'M', 'M', 'C3', 'C2', 'M', 'C2', 'C3f', 'M', 'C3', 'M', 'M', 'C4', 'C4', 'M', 'C3', 'C2', 'C2', 'C3f']],
 };
-/** Band edges of the phase 2 lists (A, B, C: first attack below 1500 / 1200 starts mid / low; W says 1250). */
-export const BAND = { mid: 1500, low: 1200 } as const;
+export const ROTATION_THEN: Partial<Record<RotKey, RotKey>> = { open: 'band1', midFirst: 'mid' };
+/** Rank of each list: a band change only ever moves to a higher one. */
+export const ROTATION_RANK: Readonly<Record<RotKey, number>> = { open: 0, band1: 0, band2: 1, band3: 2, high: 3, midFirst: 4, mid: 4, low: 5, final: 6 };
+/**
+ * Band edges. Phase 1 (A, B, C 7 of 7): band2 below 2700 (B t31104 at 2700 still band1), band3 below 2400 (B t32877 at
+ * 2400 still band2). Phase 2 (A, B, C: first attack below 1500 / 1200 starts mid / low; W says 1250).
+ */
+export const BAND = { two: 2700, three: 2400, mid: 1500, low: 1200 } as const;
+/** X in band3: a swipe 5 times in 8 (A2 twice, B2, B4, C), else a stab (A1, B1, B3). */
+export const X_SWIPE = [5, 8] as const;
 
 /**
  * Combo tempo (A): tell ticks before ready and the cycles each call is sent at. slow = phase 1's opening and every
  * combo after blood strikes (t1193: calls at 0 / 20 / 40), mid = two tells (t1247: 15 / 30 / 45; a fourth move adds
  * 0), fast = one tell tick, ready glow sent with the calls at 30 (t1501: 0 / 15; three moves 0 / 7 / 15, A t2385),
  * follow = the jabs after a wide stab or swipe: one tell tick, calls 0 (one jab, A t1362) or 0 / 10 with the tell at
- * 10 (two jabs, A t1979).
+ * 10 (two jabs, A t1979). Phase 1 (A, B, C): three jabs and 3-move spin combos are slow (three jabs 44 of 56, the
+ * rest mid after another combo with no rule found; spins 33 of 33), 4-move combos mid (0 / 15 / 30 / 45, 33 of 33).
  */
 export const TEMPO = {
   slow: { tellTicks: 2, calls: [0, 20, 40] as readonly number[], tellDelay: [20, 10] as readonly number[] },
@@ -203,7 +236,8 @@ export const FADE = { to: 122, cycles: 3, miss: 15, stab: 7 } as const;
 
 /** Damage (A, B, C hitsplats on the player; prayer read from the recorded protect varbits). */
 export const HIT = {
-  melee: { max: 29, prayedMax: 3 }, // 244 under Protect from Melee all 0-3; 3 unprayed, 29 the most
+  // 293 under Protect from Melee: 0 x123, 2 x76, 3 x94, never 1 (a miss 0, a hit 2-3); unprayed 29, 29, 0 (range UNVERIFIED)
+  melee: { max: 29, prayedMin: 2, prayedMax: 3 },
   jab: { min: 8, max: 25, prayedMax: 20 }, // 246 under Protect from Melee, max 20; 29 under Protect from Magic, max 25
   spin: { min: 10, max: 17 }, // 3 hits, 12 / 12 / 17 (UNVERIFIED range)
   stab: { min: 15, max: 24 }, // 12 hits, 16-24
@@ -222,8 +256,25 @@ export const HIT = {
  */
 export const HEAL_SHARE = 0.5;
 
-/** The player's hits on him are capped (W: "capped between 26-28 damage per hit"; A: none above 28). */
-export const PLAYER_CAP = { min: 26, max: 28 } as const;
+/** The player's hits on him are capped at 24-28 (A, B, C phase 1, 435 hits: 24-28 each 28-49 times, none above 28; W says 26-28). */
+export const PLAYER_CAP = { min: 24, max: 28 } as const;
+
+/**
+ * Dodges (A, B, C: 466 combo dodges, 162 wave rolls, 17 lunge rolls), all exact moves on the tick the click is
+ * processed, never buffered (a click a tick late, 11-13% of each kind, is the same lateness as plain walks).
+ * combo: on a jab tick only, a click on the other lane's tile 2 or 3 rows out (after his step), 1 tile away = strafe
+ * (0..8 cycles), 2 = roll (0..15), landing on it (466 of 466); any other click walks.
+ * wave: a click whose main axis is a head-on wave's (toward it or away), front 1-5 tiles away at the tick start, in
+ * that wave's lanes (156 of 167 such clicks rolled; 6+ tiles, no such wave or equal x and y offsets: a run, 81 of 83),
+ * rolls 3 tiles on that axis, 3..25 cycles (162 of 162).
+ * lunge: on the strike tick, a click 2+ tiles sideways of the lunge and more sideways than along it rolls onto it,
+ * 3..25 cycles (17 of 17; reach 6 the most recorded, the "more than along" part from 3 refusals: UNVERIFIED).
+ */
+export const DODGE = {
+  safe: [2, 3] as readonly number[], strafe: 8, roll: 15,
+  wave: { near: [1, 5] as readonly number[], tiles: 3, delay: 3, end: 25 },
+  lunge: { side: 2, reach: 6, delay: 3, end: 25 },
+} as const;
 /**
  * Punish after the combo after blood strikes is dodged in full: the player's next hit deals this, then he leaves the
  * next tick (A t630, t2254; C 3 times: 80 each, out at the hit + 1). 155 (W) after phase 2's first window: UNVERIFIED
