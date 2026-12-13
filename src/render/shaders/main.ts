@@ -183,7 +183,9 @@ void main() {
     vec4 t = layerTexel(tc);
     rgb = pow(t.rgb, vec3(uBrightness)) * (vHsl / 127.0);
   } else {
-    rgb = uBanded == 1 && vSmooth != 1 ? palette(int(vHsl)) : vColor.rgb;
+    // A face's packed HSL comes back a hair under its integer after perspective interpolation, so a bare
+    // truncation flips pixels a lum step down at random: a flat face read as z-fight stipple (render.md 3.4).
+    rgb = uBanded == 1 && vSmooth != 1 ? palette(int(vHsl + 0.03125)) : vColor.rgb;
   }
   float grey = dot(rgb, vec3(0.299, 0.587, 0.114));
   rgb = mix(vec3(grey), rgb, uSaturation);

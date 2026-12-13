@@ -81,6 +81,9 @@ converts per pixel, reproducing the CPU client's banding [RL frag.glsl, vert.gls
 `smoothBanding = config ? 0 : 1`]. Lighting only ever changes the lum bits of a face (section 4), so the
 three vertices of one face share hue/sat and interpolating the packed value interpolates lum only.
 Offer both; "Game (banded)" = palette lookup of the interpolated HSL is the vanilla look.
+GLSL ES 3.00 has no `noperspective`: the perspective-interpolated value of a face's constant HSL lands a hair
+under the integer, so the sim adds 1/32 before truncating (`main.ts` FRAG); a bare `int()` dropped random pixels
+a lum step and big flat faces (Cerberus' floor, her black hide) showed z-fight-like stipple.
 
 ### 3.5 HSL override (tint)
 Actors can be tinted (npc/player "recol" extended info; e.g. damage/phase flashes). Per vertex:
