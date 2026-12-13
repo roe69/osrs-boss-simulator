@@ -256,10 +256,10 @@ export function createFight(ctx: EncounterContext): DrakanInstance {
         cc.spotAnim({ kind: 'npc', index: m.index }, SPOT.glow, 0);
       }
     });
-    const strikes = new Set<number>();
+    const jabTicks = new Set<number>();
     a.moves.forEach((mv, j) => {
       const t = R + 1 + j;
-      if (mv !== 'S') strikes.add(t);
+      if (mv !== 'S') jabTicks.add(t);
       atB(t, (m, cc) => {
         const ref: ActorRef = { kind: 'npc', index: m.index };
         if (mv === 'S') {
@@ -290,7 +290,7 @@ export function createFight(ctx: EncounterContext): DrakanInstance {
       cc.face(m, PLAYER);
     });
     // Clicks from the ready glow on are dodges (W: "focus on the red visual highlight"; A t1240 -> 1241).
-    dodge = { until: last, strikes, range: 2, cycles: 15, axis: false };
+    dodge = { until: last, strikes: jabTicks, range: 2, cycles: 15, axis: false };
     pending = null;
     nextAttack = T + ATTACK.afterCombo + Math.max(0, a.moves.length - 3);
     return last;
