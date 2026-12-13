@@ -8,7 +8,7 @@ import {
   type ActorKey, type ActorSpotAnim, type ActorView, type AssetManifest, type CrowdView, type ForceMove, type GroundView, type HitsplatKind, type LocView, type MapAnimView,
   type ObjDef, type ObjView, type OverheadIcon, type PlayerAppearance, type ProjectileView, type SeqPlay, type Tile, type TransparencyFade,
 } from '../shared';
-import { landedAt } from '../render/loot';
+import { MOTE, landedAt } from '../render/loot';
 import { cameraError, crowdCorners, crowdError, crowdLayout, type SceneCamera, type SceneCrowd } from './stageCrowd';
 import { CROSS, FONT, HEADICONS_PRAYER, HITMARK, OVERHEAD_FRAME } from '../ui/draw/ids';
 
@@ -107,8 +107,10 @@ export interface SceneItem {
   readonly flat?: boolean;
   /** Tick of the loop it appears on (scaling in), as a show step; default: with the scene. */
   readonly appear?: number;
-  /** A soft rarity glow on the item (halo and floor pool), colour 0..255; swells as it appears or lands. */
+  /** Rarity colour 0..255: a slight tint and a few motes drifting off the item, swelling in as it appears or lands. */
   readonly beam?: readonly [number, number, number];
+  /** Motes off a `beam` item, 0..8; default 4 (MOTE.count). */
+  readonly glints?: number;
   /** Circles `around` (an actor id, 'boss' or a scene tile) at its `height`; `at` is then unused for position. */
   readonly orbit?: { readonly around: string | SceneAt; readonly radius: number; readonly periodTicks: number; readonly phase?: number };
   /** Rolls in place about its own centre on `axis` (any non-zero vector, normalised here), `speed` JAU11 a tick; replaces `spin`. */
@@ -411,6 +413,7 @@ export function parseScene(data: unknown): { scene: StageScene } | { error: stri
     if (it.flat !== undefined && typeof it.flat !== 'boolean') return err(`${w}: flat is a boolean`);
     if (it.appear !== undefined && !(Number.isInteger(it.appear) && (it.appear as number) >= 0 && (it.appear as number) < L)) return err(`${w}: appear is a tick 0..loop-1`);
     if (it.beam !== undefined && !(Array.isArray(it.beam) && it.beam.length === 3 && it.beam.every((c) => Number.isInteger(c) && c >= 0 && c <= 255))) return err(`${w}: beam is [r, g, b] 0..255`);
+    if (it.glints !== undefined && !(Number.isInteger(it.glints) && (it.glints as number) >= 0 && (it.glints as number) <= MOTE.max)) return err(`${w}: glints is 0..${MOTE.max}`);
     // The new sub-objects refuse a key they do not know (a misspelt option would otherwise do nothing).
     const only = (o: unknown, keys: string[], what: string): string | null => {
       if (!isObj(o)) return `${w}: ${what} is an object`;
@@ -1755,7 +1758,7 @@ export function createScenePlayer(scene: StageScene, anchor: SceneAnchor, defs: 
           const h = it.hover === true ? {} : it.hover;
           o.bob = { amp: (h.amp ?? 10) * K, period: (h.periodTicks ?? 5) * C, phase: i * 0.37 };
         }
-        if (it.beam) o.beam = { rgb: it.beam as readonly [number, number, number], k: K, from: beamFrom };
+        if (it.beam) o.beam = { rgb: it.beam as readonly [number, number, number], k: K, from: beamFrom, glints: it.glints ?? MOTE.count };
         objs.push(o);
       }
       const sprites: SceneSpriteView[] = (scene.sprites ?? []).filter((p) => visible.get(p.id)).map((p) => ({

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { LOOT, beamTint, bobAt, dropAt, landedAt, orbitAt, smooth, tumbleAt } from './loot';
+import { LOOT, MOTE, MOTE_FLOATS, beamTint, bobAt, dropAt, landedAt, moteField, orbitAt, smooth, tumbleAt } from './loot';
 
 describe('tumble', () => {
   const m = new Array<number>(9).fill(0);
@@ -112,5 +112,32 @@ describe('loot motion', () => {
     expect(beamTint(176, 96, 255).h).toBeGreaterThan(43);
     expect(beamTint(176, 96, 255).h).toBeLessThanOrEqual(63);
     expect(beamTint(90, 90, 90).h).toBe(0);
+  });
+
+  it('drifts each mote up off the item, fading in and out with no flare, the same for the same cycle', () => {
+    const out = new Float32Array(MOTE.max * MOTE_FLOATS), again = new Float32Array(MOTE.max * MOTE_FLOATS);
+    let seen = 0;
+    for (let cycle = 0; cycle < 2000; cycle += 7) {
+      const n = moteField(42, MOTE.max, cycle, out);
+      expect(moteField(42, MOTE.max, cycle, again)).toBe(n);
+      expect(Array.from(again.subarray(0, n * MOTE_FLOATS))).toEqual(Array.from(out.subarray(0, n * MOTE_FLOATS)));
+      for (let i = 0; i < n; i++) {
+        const o = i * MOTE_FLOATS, s = out[o]! / MOTE.life[1];
+        expect(out[o]!).toBeLessThan(MOTE.life[1]);
+        expect(out[o + 2]!).toBeGreaterThanOrEqual(-MOTE.spread - 1e-3);
+        expect(out[o + 2]!).toBeLessThanOrEqual(MOTE.spread + MOTE.rise * Math.min(1, out[o]! / MOTE.life[0]) + 1e-3);
+        expect(Math.hypot(out[o + 1]!, out[o + 3]!)).toBeLessThanOrEqual(MOTE.spread + MOTE.out + 1e-3);
+        expect(out[o + 5]!).toBeGreaterThanOrEqual(0);
+        expect(out[o + 5]!).toBeLessThanOrEqual(1);
+        expect(s).toBeGreaterThanOrEqual(0);
+        seen++;
+      }
+    }
+    expect(seen).toBeGreaterThan(0);
+    // Brightness is a smooth envelope: one cycle on never jumps (no twinkle).
+    for (let cycle = 0; cycle < 600; cycle++) {
+      const a = new Float32Array(MOTE_FLOATS), b = new Float32Array(MOTE_FLOATS);
+      if (moteField(7, 1, cycle, a) && moteField(7, 1, cycle + 1, b) && b[0]! > a[0]!) expect(Math.abs(b[5]! - a[5]!)).toBeLessThan(0.05);
+    }
   });
 });

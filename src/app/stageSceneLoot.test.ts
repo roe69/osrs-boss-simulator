@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CYCLES_PER_TICK } from '../shared';
-import { landedAt } from '../render/loot';
+import { MOTE, landedAt } from '../render/loot';
 import { createScenePlayer, parseScene, sceneManifest, sceneProps, type SceneAnchor, type SceneDefs, type StageScene } from './stageScene';
 
 const C = CYCLES_PER_TICK;
@@ -106,9 +106,17 @@ describe('loot scene fields: frames', () => {
     expect(f.objs).toHaveLength(4);
     for (const [i, o] of f.objs.entries()) {
       expect(o.orbit).toMatchObject({ x: 102, y: 102, radius: 3, period: 40 * C, phase: i / 4 });
-      expect(o.beam).toMatchObject({ rgb: [255, 186, 72], k: 1 });
+      expect(o.beam).toMatchObject({ rgb: [255, 186, 72], k: 1, glints: MOTE.count });
       expect(o.since).toBeUndefined();
     }
+  });
+
+  it('takes a beam item its motes (glints 0..max), refusing more', () => {
+    const r = parseScene(withItem({ beam: [176, 96, 255], glints: 6 }));
+    const play = createScenePlayer((r as { scene: StageScene }).scene, BOSS, DEFS, 0);
+    expect(play.frame(0).objs[0]!.beam!.glints).toBe(6);
+    expect(error(withItem({ beam: [176, 96, 255], glints: MOTE.max + 1 }))).toMatch(/glints/);
+    expect(error(withItem({ beam: [176, 96, 255], glints: 1.5 }))).toMatch(/glints/);
   });
 
   it('appears at its tick: hidden before, scaled in from then, its beam rising after', () => {

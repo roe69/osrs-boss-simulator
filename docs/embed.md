@@ -387,9 +387,14 @@ Floating items can appear one after another, circle a point, bob, be thrown out 
   stays required and is drawn when the npc has no model.
 - `appear` (tick of the loop): hidden until then (on top of `hidden` / `show` / `hide`), then it scales in over
   `LOOT.pop` (12) cycles; every loop starts hidden again. Several items with rising `appear` come one by one.
-- `beam: [r, g, b]` (0..255; the name is kept): the item's rarity colour. It draws no light of its own (no halo, no
-  pool under the item, no column): the item only takes a slight pull toward that hue, its lightness and saturation kept
-  (`beamTint`, `LOOT.tintAmount`).
+- `beam: [r, g, b]` (0..255; the name is kept): the item's rarity colour. The item takes a slight pull toward that hue,
+  its lightness and saturation kept (`beamTint`, `LOOT.tintAmount`), and two restrained marks in the colour (mixed a
+  little toward white), both swelling in over `MOTE.swell` cycles from its appearance or landing and steady (no flare):
+  a few tiny soft motes born inside the item that drift slowly up and out and fade (`moteField`, the glint specks' fx
+  mode 5; an orbiting item's mote stays where it left the item), and a short soft light from above, the boss
+  spotlight's shaft shape (fx mode 4) a little over the item and set back behind it from the eye so it never adds over
+  the item itself. No halo on the item, no pool on the floor, no tall column. Sizes in `MOTE` (`src/render/loot.ts`).
+- `glints` (0..8, default 4): motes off a `beam` item; the light from above is a little brighter with more.
 - Look: items are lit with `lootLight` (the icon light with the def's ambient and contrast, lifted and flatter, since
   the light is baked in model space and the item turns) and are left out of the stage fog (vertex flag 2 in `aTex.w`,
   `Placement.unfogged`).

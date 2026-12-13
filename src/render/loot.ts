@@ -15,6 +15,84 @@ export const LOOT = {
   tintAmount: 20,
 } as const;
 
+/**
+ * Rarity motes (own values, by eye): tiny soft specks in the item's colour that leave it and drift slowly up and out,
+ * fading in and out with no flare (steady, never a twinkle). Lengths are units per scene tile of scale; times cycles.
+ */
+export const MOTE = {
+  /** A mote's life and the pause before its slot shows the next one. */
+  life: [130, 210],
+  rest: [20, 90],
+  /** Born this far from the item's centre (inside the item, so it seems to come off it). */
+  spread: 24,
+  /** Over its life it rises this far and drifts this far outward. */
+  rise: 80,
+  out: 22,
+  /** Half size on screen, px. */
+  size: [3, 4.6],
+  /** Peak brightness (added light) and the share of white mixed into the item's colour. */
+  gain: 1.1,
+  white: 0.45,
+  /**
+   * A soft narrow light from above on the item (the boss spotlight's shaft shape, fx mode 4): half width at its foot
+   * and height in units per 128 of item scale, its foot this far under the item's centre (negative = above), set
+   * this far behind the item from the eye, brightness. No floor pool.
+   */
+  coneHalf: 22,
+  coneHeight: 80,
+  coneBelow: -34,
+  coneBack: 40,
+  coneGain: 0.3,
+  /** The motes swell in over this many cycles from the item's appearance or landing. */
+  swell: 36,
+  /** Default motes per item, and the most an item may ask for. */
+  count: 4,
+  max: 8,
+} as const;
+
+/** Floats per mote in a moteField: age (cycles), dx, dy (up), dz (scene-tile units), half size px, brightness 0..1. */
+export const MOTE_FLOATS = 6;
+
+/** Deterministic hash of three integers to 0..1. */
+function hash3(a: number, b: number, c: number): number {
+  let h = Math.imul(a ^ 0x9e3779b9, 0x85ebca6b) ^ Math.imul((b + 0x632be5ab) | 0, 0xc2b2ae35) ^ Math.imul((c + 0x27d4eb2f) | 0, 0x165667b1);
+  h ^= h >>> 15;
+  h = Math.imul(h, 0x2c1b3c6d);
+  h ^= h >>> 12;
+  h = Math.imul(h, 0x297a2d39);
+  h ^= h >>> 15;
+  return (h >>> 0) / 4294967296;
+}
+
+const span = (r: readonly [number, number], t: number): number => r[0] + (r[1] - r[0]) * t;
+
+/**
+ * The `count` motes of an item (`seed`) alive at a client cycle, written into `out` (MOTE_FLOATS each); returns how
+ * many. Pure in the cycle: no state, no allocation. A mote's birth cycle is `cycle - age`.
+ */
+export function moteField(seed: number, count: number, cycle: number, out: Float32Array): number {
+  let n = 0;
+  for (let i = 0; i < count; i++) {
+    const life = span(MOTE.life, hash3(seed, i, -1)), period = life + span(MOTE.rest, hash3(seed, i, -2));
+    const local = cycle + hash3(seed, i, -3) * period, round = Math.floor(local / period), age = local - round * period;
+    if (age >= life) continue;
+    const s = age / life;
+    // A random point in a ball round the centre, and the outward drift along its own bearing.
+    const ang = hash3(seed, i, round * 4) * 2 * Math.PI, cz = hash3(seed, i, round * 4 + 1) * 2 - 1;
+    const rr = Math.cbrt(hash3(seed, i, round * 4 + 2)), ring = Math.sqrt(1 - cz * cz);
+    const ux = Math.cos(ang) * ring, uz = Math.sin(ang) * ring;
+    const o = n * MOTE_FLOATS;
+    out[o] = age;
+    out[o + 1] = ux * (MOTE.spread * rr + MOTE.out * s);
+    out[o + 2] = cz * MOTE.spread * rr + MOTE.rise * s;
+    out[o + 3] = uz * (MOTE.spread * rr + MOTE.out * s);
+    out[o + 4] = span(MOTE.size, hash3(seed, i, round * 4 + 3));
+    out[o + 5] = Math.sin(Math.PI * s) ** 2;
+    n++;
+  }
+  return n;
+}
+
 /** 0..1 eased: slow at both ends. */
 export const smooth = (t: number): number => {
   const c = t <= 0 ? 0 : t >= 1 ? 1 : t;
