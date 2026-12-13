@@ -94,7 +94,7 @@ class WebAudioOut implements AudioOut {
     for (const view of snapshot.sounds as readonly (SoundView & AreaSoundExtras)[]) {
       const isArea = view.tile !== null;
       if (channelGain(this.settings.audio, isArea, true) <= 0) continue;
-      const att = isArea ? areaAttenuation(view, listener) : 1;
+      const att = (isArea ? areaAttenuation(view, listener) : 1) * Math.min(Math.max(view.volume ?? 127, 0), 127) / 127;
       if (att <= 0) continue;
       const buf = this.buffer(ctx, view.soundId, view.loops);
       if (!buf) continue;

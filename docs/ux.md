@@ -224,6 +224,9 @@ What each plugin holds (defaults):
   fields keep their keys, and the camera keys are not remapped in a replay (the arrows step it). There is no
   chat typing here, so the remaps apply whenever the plugin is on. RuneLite's Space and Control remaps are left
   out (no dialogs, no Ctrl+Click remap).
+- Metronome [off]: Tick count 1 (0 = none); Tick volume 96; Tock volume 0 (0..127 on the client's scale, scaling
+  the Sound Effects volume). Every Nth tick of a fight or replay plays the game's tick sound (3929), alternating
+  with the tock sound (3930) when its volume is above 0; a tock with no volume plays the tick, as in RuneLite.
 - Mouse Tooltips [on]: what a left click does, in a box under the cursor.
 - Tick Counter [on]: Show Infobox [on]; Show Above Head [off]; Cycle Length 4; Colors: all #d2bea0, 1 #d2bea0,
   2 #d4a84b, 3 #dc8c33, 4 #d67c7c.

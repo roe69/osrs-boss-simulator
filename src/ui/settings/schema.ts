@@ -176,6 +176,16 @@ export const PLUGIN_GROUPS: readonly RowGroup[] = [
     ],
   },
   {
+    title: 'Metronome',
+    toggle: 'plugins.metronome.on',
+    help: 'Plays a sound on a chosen tick to count the game ticks. The volumes scale the Sound Effects volume.',
+    rows: [
+      { ...num('plugins.metronome.tickCount', 'Tick count', 0, 100), help: 'The tick on which a sound will be played. 0 plays none.' },
+      { ...num('plugins.metronome.tickVolume', 'Tick volume', 0, 127), help: 'A value of 0 will disable tick sounds.' },
+      { ...num('plugins.metronome.tockVolume', 'Tock volume', 0, 127), help: 'A value of 0 will disable tock sounds.' },
+    ],
+  },
+  {
     title: 'Mouse Tooltips',
     toggle: 'plugins.mouseTooltips.on',
     help: 'What a left click does, in a box under the cursor (the game also shows it at the top left).',

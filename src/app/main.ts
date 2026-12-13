@@ -55,6 +55,7 @@ import {
   replayFileName, stateHash, withPractice, type Recorder, type Recording, type ReplayBar, type ReplayRunner,
 } from '../replay';
 import { SIM_BUILD, setGraphicsInfo } from '../ui/screens/build';
+import { createMetronome, withMetronome } from '../ui/hud/metronome';
 import { createSpriteCache } from '../ui/draw/sprites';
 import { createTextRenderer } from '../ui/draw/text';
 import { HITMARK, uiSpriteIds } from '../ui/draw/ids';
@@ -361,6 +362,9 @@ async function boot(): Promise<void> {
   const sceneText = createTextRenderer(assets, null);
   const overlayLayer = createOverlayLayer(gameCanvas, renderer, (id, frame) => overlaySprites.frame(id, frame), addon);
   const audio = createAudio({ pcm: (id) => synthesizeSound(assets.soundBytes(id)) }, settings.get());
+  const metronome = createMetronome();
+  /** The tick's snapshot with the Metronome plugin's sound added (a fight or a replay only). */
+  const heard = (snap: WorldSnapshot): WorldSnapshot => withMetronome(snap, metronome.tick(snap, settings.get().plugins.metronome));
   let sceneKey = '';
   let sceneRegions: ReadonlySet<number> = new Set();
   const showScene = (key: string, spec: SimSceneSpec): void => {
@@ -1569,7 +1573,7 @@ async function boot(): Promise<void> {
       if (!r || !watching) return;
       lastReport = r;
       const snap = engine.snapshot();
-      audio.play(snap, frameTime(clock, snap.cycleBase, performance.now()).cycle);
+      audio.play(heard(snap), frameTime(clock, snap.cycleBase, performance.now()).cycle);
       if (watching.runner.done) {
         watching.playing = false;
         applyPause();
@@ -1583,7 +1587,7 @@ async function boot(): Promise<void> {
     lastReport = r;
     const snap = engine.snapshot();
     // The select screen is silent (its seqs' frame sounds included).
-    if (phase !== 'lobby') audio.play(snap, frameTime(clock, snap.cycleBase, performance.now()).cycle);
+    if (phase !== 'lobby') audio.play(heard(snap), frameTime(clock, snap.cycleBase, performance.now()).cycle);
     // Home teleport: back to boss select.
     if (r.homeTeleport) return startLobby();
     if (phase === 'lobby') return;

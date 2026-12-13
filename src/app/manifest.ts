@@ -9,6 +9,7 @@
 
 import { SPELLBOOK_ROWS, type AssetManifest, type Assets, type Encounter, type EncounterInfo, type EncounterOptions, type Loadout, type PlayerAppearance, type Spellbook } from '../shared';
 import { coreAssets, weaponAssets, type PlayerAssets } from '../engine';
+import { METRONOME_SOUNDS } from '../ui/hud/metronome';
 
 export function loadoutObjs(l: Loadout): number[] {
   return [...Object.values(l.equipment), ...l.inventory].flatMap((s) => (s ? [s.id] : []));
@@ -63,7 +64,8 @@ export function fightManifest(enc: Encounter, options: EncounterOptions, loadout
     npcs: uniq([...(a.npcs ?? []), ...c.npcs]),
     seqs: uniq([...(a.seqs ?? []), ...w.seqs, ...c.seqs, ...p]),
     spotAnims: uniq([...(a.spotAnims ?? []), ...w.spotAnims, ...c.spotAnims]),
-    sounds: uniq([...(a.sounds ?? []), ...w.sounds, ...c.sounds]),
+    // The Metronome's two synths ride with every fight so a plugin switched on mid-fight finds them ready.
+    sounds: uniq([...(a.sounds ?? []), ...w.sounds, ...c.sounds, ...(player ? METRONOME_SOUNDS : [])]),
     objs: uniq([...(a.objs ?? []), ...loadoutObjs(loadout)]),
     ...(player ? { kits: uniq([...(a.kits ?? []), ...player.kits]) } : {}),
     sprites: uniq([...(a.sprites ?? []), ...spellbookSprites(book), ...extraSprites]),

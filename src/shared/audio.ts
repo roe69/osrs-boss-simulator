@@ -24,6 +24,8 @@ export interface AreaSoundExtras {
   readonly range?: number;
   /** Full-volume inner radius is (size & 31) - 1 tiles. */
   readonly size?: number;
+  /** Client volume 0..127 this sound plays at, scaling the effects channel (the Metronome plugin); absent = 127. */
+  readonly volume?: number;
 }
 
 export const AREA_SOUND_DEFAULT_RANGE = 10;
