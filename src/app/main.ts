@@ -798,7 +798,7 @@ async function boot(): Promise<void> {
       const fitFor = (sc: StageScene | null): RingView[] => ringViews(fit, lobbyModels.map((m, i) => {
         const k = sceneScaleOf(m);
         return {
-          extent: sceneOnly ? EMPTY_STAND : m.extent, pitch: sceneOnly ? EMPTY_PITCH : m.pitch, model: sceneOnly ? undefined : modelIn[i],
+          extent: sceneOnly ? EMPTY_STAND : m.extent, pitch: sceneOnly ? (sc?.pitch ?? EMPTY_PITCH) : m.pitch, model: sceneOnly ? undefined : modelIn[i],
           z: sceneOnly ? ((sceneClear(m) + k) / 2) * 128 : 0,
           props: fit === 'front' && sc ? sceneProps(sc, sceneClear(m), k, (id) => assets.npc(id)?.size ?? 1, locSize) : undefined,
           capActors: fit === 'front' && !sceneOnly,
@@ -1430,8 +1430,9 @@ async function boot(): Promise<void> {
   };
 
   const cameraLimits = (s: Settings): void => {
-    // Boss select: the ring sets its own zoom and pitch (ring.ts) inside these, whatever the Camera plugin says.
-    if (phase === 'lobby') return renderer.camera.setLimits({ expandPitch: false, innerLimit: true, outerLimit: 0 });
+    // Boss select: the ring sets its own zoom and pitch (ring.ts) inside these, whatever the Camera plugin says; the
+    // expanded pitch only lets a scene's own low `pitch` through (the ring's are all within vanilla).
+    if (phase === 'lobby') return renderer.camera.setLimits({ expandPitch: true, innerLimit: true, outerLimit: 0 });
     const c = s.plugins.camera;
     renderer.camera.setLimits(c.on ? { expandPitch: c.expandPitch, innerLimit: c.innerLimit, outerLimit: c.outerLimit } : { expandPitch: false, innerLimit: false, outerLimit: 0 });
   };

@@ -9,6 +9,7 @@ import {
   type ObjDef, type ObjView, type OverheadIcon, type PlayerAppearance, type ProjectileView, type SeqPlay, type Tile, type TransparencyFade,
 } from '../shared';
 import { MOTE, landedAt } from '../render/loot';
+import { PITCH_MAX_EXPANDED, PITCH_MIN_EXPANDED } from '../render/camera';
 import { cameraError, crowdCorners, crowdError, crowdLayout, type SceneCamera, type SceneCrowd } from './stageCrowd';
 import { CROSS, FONT, HEADICONS_PRAYER, HITMARK, OVERHEAD_FRAME } from '../ui/draw/ids';
 
@@ -222,6 +223,11 @@ export interface StageScene {
   /** World tiles per scene tile, 1..6: positions, models, spotanims and heights grow with it; default the stage's own (sceneScale). */
   readonly scale?: number;
   /**
+   * Camera pitch (JAU14) while the scene has the stage to itself (`fit=front`, empty), within the client's expanded
+   * limits; default the stand-in's (EMPTY_PITCH in main.ts). Low (about 600) looks over the front rows' shoulders.
+   */
+  readonly pitch?: number;
+  /**
    * Stays in front of the stage while the ring turns behind it: placed once round the stage front (clear of the
    * biggest ring slot), moved with the camera, never hidden or restarted by a turn; 'boss' is whichever boss is at
    * the front. Default false: in front of the front slot, hidden during a turn, restarted on each rest.
@@ -341,6 +347,7 @@ export function parseScene(data: unknown): { scene: StageScene } | { error: stri
   if (data.start !== undefined && !(Number.isInteger(data.start) && (data.start as number) >= 0 && (once || (data.start as number) < L))) return err(once ? 'start: 0 or more ticks' : 'start: 0..loop-1');
   if (data.frame !== undefined && !(Array.isArray(data.frame) && data.frame.length >= 1 && data.frame.length <= 8 && data.frame.every(isAt))) return err('frame: 1..8 [x, y] tiles');
   if (data.scale !== undefined && !(Number.isInteger(data.scale) && (data.scale as number) >= 1 && (data.scale as number) <= SCENE_LIMITS.scale)) return err(`scale: 1..${SCENE_LIMITS.scale}`);
+  if (data.pitch !== undefined && !(Number.isInteger(data.pitch) && (data.pitch as number) >= PITCH_MIN_EXPANDED && (data.pitch as number) <= PITCH_MAX_EXPANDED)) return err(`pitch: ${PITCH_MIN_EXPANDED}..${PITCH_MAX_EXPANDED}`);
   if (data.fixed !== undefined && typeof data.fixed !== 'boolean') return err('fixed: a boolean');
   const list = (key: string, max: number): unknown[] | string => {
     const v = data[key];

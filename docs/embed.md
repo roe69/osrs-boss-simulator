@@ -175,7 +175,8 @@ its distance).
 - Empty (`sim:empty`): no slot is wanted. A select cuts the ring the same way and nothing spawns there until empty
   is off. With `fit=front` and a scene set, the camera frames the scene as if a human-size boss (`EMPTY_STAND` in
   `src/app/main.ts`, 64 x 240 units) stood on the scene's front row: at that boss's pitch (`EMPTY_PITCH`, from
-  `ringPitch`), the stand-in at FRONT_FIT's height share and the scene inside its `parts` share, and a scene with
+  `ringPitch`; a scene's own `pitch` instead, down to RuneLite's expanded limit, so a low camera can look over the
+  shoulders of actors standing in front of the framed rows, cut off by the stage's bottom edge), the stand-in at FRONT_FIT's height share and the scene inside its `parts` share, and a scene with
   no `scale` at its real size (scaled against the stand-in, not the boss out of sight). The camera eases from the
   boss's fit to that one and back when empty goes on or off; a scene that is not `fixed` despawns first and the
   camera follows the change only once it has gone (then the scene spawns again placed for the new scale, from its
@@ -229,6 +230,7 @@ The front boss is never scaled. Orientations are JAU11 (0 south, 512 west, 1024 
   once?: false,             // true = plays once and holds its last tick (below)
   frame?: [[-3, 0], [3, 0]],// scene tiles the camera frames instead of the props' extents (up to 8)
   scale?: 2,                // world tiles per scene tile, 1..6
+  pitch?: 600,              // camera pitch (JAU14, 1..4160) while the scene has the stage to itself (below)
   fixed?: false,            // true = stays in front of the stage while the ring turns (above)
   actors?: [                // up to 32
     { id: 'me', player: [1163, 1127, 1079], at: [0, 0], face?: 'viewer' | 'boss' | '<actor>' | 0..2047,
