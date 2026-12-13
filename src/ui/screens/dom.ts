@@ -84,6 +84,7 @@ export const CSS = `
 .rl-pp-back { display: flex; align-items: center; gap: 4px; padding: 3px 8px 3px 4px; }
 .rl-pp-page .rl-hint { margin: 4px 2px 6px; }
 .rl-pp-page .rl-row { padding: 0 4px; }
+.rl-pp-page .rl-row input[type=range] { width: 90px; }
 .rl-pp-foot { display: flex; justify-content: flex-end; margin-top: 12px; padding: 0 4px; }
 .rl-ui .chev { display: inline-block; width: 7px; height: 7px; border-top: 2px solid var(--gold); border-right: 2px solid var(--gold); transform: rotate(45deg); margin-right: 3px; }
 .rl-ui .chev.left { transform: rotate(-135deg); margin: 0 0 0 3px; }
