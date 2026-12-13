@@ -205,6 +205,30 @@ describe('every weapon gets an attack seq, a shot when ranged and per-style seqs
     expect(weaponExtra(11959).area).toBe(true);
     expect(shotFor(weaponExtra(11959), undefined)?.projectile).toBe(1272);
   });
+  // A recording's defend seq comes on the ticks the player is hit; read as a style's attack it made the elder maul
+  // swing its block on Block style.
+  it('no style attacks with its own defend seq', () => {
+    const t = tables();
+    for (const id of t.ids()) {
+      const c = t.combat(id);
+      if (c?.slot !== 'weapon' || !c.weapon) continue;
+      const x = weaponExtra(id);
+      for (let i = 0; i < c.weapon.styles.length; i++) expect([id, i, attackSeqFor(x, i)]).not.toEqual([id, i, x.blockSeq]);
+    }
+  });
+  it('elder maul: 7516 on Pound, Pummel and Block, 7517 only to defend (rec)', () => {
+    tables();
+    expect([0, 1, 2].map((i) => attackSeqFor(weaponExtra(21003), i))).toEqual([7516, 7516, 7516]);
+    expect(weaponExtra(21003).blockSeq).toBe(7517);
+  });
+  it('defends as recorded: godswords 7056, blunt 403, orb staves 420', () => {
+    createItemTables({ cacheId: 1, items: [...HAND_INDEX.items, ...EXTRA, row(1387, 'Staff of fire', 3, 1, 5, 1, [0, 0, 0, 0, 0, 10, 0, 0, 0, 0, 0, 0, 0, 0])] });
+    expect(weaponExtra(11804).blockSeq).toBe(7056);
+    expect(weaponExtra(11806).blockSeq).toBe(7056);
+    expect(weaponExtra(13576).blockSeq).toBe(403);
+    expect(weaponExtra(1387).blockSeq).toBe(420);
+    expect(weaponExtra(4151).blockSeq).toBe(1659);
+  });
 });
 
 describe('movement sets (BAS) as the recordings\' appearance lines send them', () => {

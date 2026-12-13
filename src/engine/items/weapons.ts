@@ -234,13 +234,17 @@ export const WEAPON_RULES: readonly WeaponRule[] = [
   { name: /^Sunspear/i, extra: () => ({ bas: WEAPON_BAS.zspear }) }, // rec
   { name: /^Keris partisan/i, extra: (_b, k) => ({ bas: k.staff }) }, // rec
   { name: /^(Saradomin|Guthix|Zamorak) staff$/i, extra: (_b, k) => ({ bas: k.human }) }, // rec
+  // rec: the orb staves defend with 420 human_stafforb_block, not the staff row's 415 (Staff of air, Staff of fire,
+  // no shield worn); water and earth UNVERIFIED.
+  { name: /^Staff of (air|water|earth|fire)$/i, extra: () => ({ blockSeq: 420 }) },
   { name: /^Dragon spear/i, extra: () => ({ spec: SHOVE }) },
   {
-    // rec: 7516 on Pound / Pummel (165/7) -> synth 3454 (268/10), 7517 on Block (309/5). Pulverize: 1.25x
-    // accuracy, -35% current Defence on a hit (wiki); spec seq 11124 (rec 28/7).
+    // rec: 7516 -> synth 3454 on every style, Block included (varp 43 = 3: 56 attacks in
+    // replays/community/slayer/OSRS-WgsSkeleton2-481-rev233); 7517 is the defend, on the ticks he is hit (synth 776).
+    // Pulverize: 1.25x accuracy, -35% current Defence on a hit (wiki); spec seq 11124 (rec 28/7).
     name: /^Elder maul/i,
     extra: () => ({
-      styleSeqs: [7516, 7516, 7517], blockSeq: 7517, bas: WEAPON_BAS.elderMaul, attackSound: snd(3454),
+      attackSeq: 7516, styleSeqs: [7516, 7516, 7516], blockSeq: 7517, bas: WEAPON_BAS.elderMaul, attackSound: snd(3454),
       spec: { name: 'Pulverize', accuracy: 1.25, damage: 1, drainDefence: 0.35, meleeType: 'crush', anim: { seq: 11124, delay: 0 }, gfx: { id: 2804, height: 0, delay: 0 }, targetGfx: { id: 2805, height: 0 } },
     }),
   },

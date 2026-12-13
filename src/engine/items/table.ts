@@ -414,8 +414,9 @@ const MELEE_EXTRA: { readonly [category: string]: WeaponExtra } = {
   stab_sword: melee(386, 388),
   claw: melee(393, 397),
   axe: melee(393, 397),
-  '2h_sword': { ...melee(7045, SEQ_BLOCK_UNARMED), bas: WEAPON_BAS.twoHand },
-  blunt: melee(401, SEQ_BLOCK_UNARMED),
+  // Defends as recorded (weapons.ts categoryRows): 7056 dh_sword_update_defend (BGS, SGS), 403 human_blunt_block (DWH).
+  '2h_sword': { ...melee(7045, 7056), bas: WEAPON_BAS.twoHand },
+  blunt: melee(401, 403),
   spiked: melee(401, SEQ_BLOCK_UNARMED),
   obligator: melee(401, SEQ_BLOCK_UNARMED),
 };
