@@ -185,7 +185,10 @@ export class DynamicEmitter {
       depth[f] = -1;
       if (m.color3[f] === -2) continue;
       const a = m.fa[f]!, b = m.fb[f]!, c = m.fc[f]!;
-      if (!pose.alphas || pose.alphas[f]! < 254) seen[a] = seen[b] = seen[c] = 1;
+      // A black face (the Nightmare's veil above her head) counts only once it passes the cull below: seen from
+      // behind it draws nothing, and counted it framed her at half her drawn height.
+      const black = (m.textures ? m.textures[f]! : -1) < 0 && (m.color1[f]! & 127) <= 2;
+      if (!black && (!pose.alphas || pose.alphas[f]! < 254)) seen[a] = seen[b] = seen[c] = 1;
       // Tested before culling: the client tests back faces too (draw0).
       if (pick && !boundsOnly && sd[a]! >= NEAR && sd[b]! >= NEAR && sd[c]! >= NEAR) {
         pick.face(owner, sx[a]!, sy[a]!, sx[b]!, sy[b]!, sx[c]!, sy[c]!, (sd[a]! + sd[b]! + sd[c]!) / 3);
@@ -193,6 +196,7 @@ export class DynamicEmitter {
       const behind = sd[a]! < NEAR || sd[b]! < NEAR || sd[c]! < NEAR;
       if (!behind && !twoSided && (sx[a]! - sx[b]!) * (sy[c]! - sy[b]!) - (sx[c]! - sx[b]!) * (sy[a]! - sy[b]!) <= 0) continue;
       if (sd[a]! < NEAR && sd[b]! < NEAR && sd[c]! < NEAR) continue;
+      if (black && (!pose.alphas || pose.alphas[f]! < 254)) seen[a] = seen[b] = seen[c] = 1;
       const key = r + Math.trunc((sd[a]! + sd[b]! + sd[c]! - 3 * zero) / 3);
       depth[f] = key < 0 ? 0 : key >= diameter ? diameter - 1 : key;
     }

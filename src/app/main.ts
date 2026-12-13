@@ -914,9 +914,10 @@ async function boot(): Promise<void> {
     if (scenePresence) {
       // Wanted while no other scene is on its way; a scene in front of a boss leaves with it on a solo swap, and to be
       // placed again for sim:empty.
+      // One in front of a boss also waits for that boss's assets, so the two spawn together.
       const carrying = carryAsk !== 0 && sceneChanging === carryAsk;
       const wanted = !!scenePlay && (sceneChanging === 0 || carrying) && (!sceneNext || carrying)
-        && (!!stageScene?.fixed || (soloNext < 0 && scenePlay.empty === empty));
+        && (!!stageScene?.fixed || (soloNext < 0 && scenePlay.empty === empty && (empty || !presence || presence.isReady(scenePlay.front))));
       scenePresence.sync(0, wanted, true, cycle);
       sceneLook = scenePresence.look(0, cycle);
       sceneAnimating = sceneLook !== PRESENCE_SHOWN && sceneLook.visible;
@@ -936,7 +937,11 @@ async function boot(): Promise<void> {
     // arena=1: the front boss's arena shows unless the scene brings a ground of its own (eased, ARENA_FADE_MS).
     if (embed?.arena) {
       const want = !empty && !stageScene?.ground && !sceneNext?.scene?.ground && !!arenaAt(turn.target) ? 1 : 0;
-      const next = Math.abs(want - arenaFade) < 0.01 ? want : arenaFade + (want - arenaFade) * (1 - Math.exp(-Math.max(0, now - lastFrame) / ARENA_FADE_MS));
+      // It is drawn at its boss's size: set while the boss is off the stage and held while it leaves, so the boss
+      // never grows in or shrinks away off its floor.
+      const st = presence?.state(turn.target), leaving = empty || (solo && soloNext >= 0);
+      const next = !presence || (st === 'shown' && !leaving) ? (Math.abs(want - arenaFade) < 0.01 ? want : arenaFade + (want - arenaFade) * (1 - Math.exp(-Math.max(0, now - lastFrame) / ARENA_FADE_MS)))
+        : st === 'despawning' || st === 'shown' ? arenaFade : want;
       if (next !== arenaFade) (arenaFade = next), drawnVersion++;
     }
     renderer.stageFocus = front;
@@ -957,10 +962,16 @@ async function boot(): Promise<void> {
       inView.fill(0);
       if (turn.opacity > 0) for (const d of drawn) inView[d.index] = 1;
       let animating = sceneAnimating;
+      // A boss not on the stage waits for its scene: none still on its way, and one standing in front of it
+      // spawning with it (sim:empty off with the same boss up next brought it in before its scene and arena).
+      const sceneSt = scenePresence?.state(0);
+      const sceneHold = solo && !!scenePresence && (sceneChanging !== 0 || !!sceneNext
+        || (!!stageScene && !stageScene.fixed && sceneSt !== 'spawning' && sceneSt !== 'shown'));
       for (let i = 0; i < n; i++) {
         const wanted = !empty && (!solo || (soloNext < 0 && i === turn.target));
         if (wanted && inView[i] && !presence.isReady(i)) void warmPresence(i);
-        presence.sync(i, wanted, inView[i] === 1, cycle);
+        const st = presence.state(i);
+        presence.sync(i, wanted && !(sceneHold && st !== 'spawning' && st !== 'shown'), inView[i] === 1, cycle);
         const lk = presence.look(i, cycle);
         looks[i] = lk;
         if (lk !== PRESENCE_SHOWN && lk.visible) animating = true;
@@ -1837,7 +1848,7 @@ async function boot(): Promise<void> {
         // Embed: solo, the slot a solo swap goes to (-1 = none) and each slot's spawn state (presence.ts).
         solo, empty, soloNext, presence: presence ? lobbyModels.map((_, i) => presence.state(i)) : null,
         // The scene's spawn state and size (0..1): one presence for all its views.
-        scenePresence: scenePresence?.state(0) ?? null, sceneScale: sceneLook.visible ? sceneLook.scale : 0,
+        scenePresence: scenePresence?.state(0) ?? null, sceneScale: sceneLook.visible ? sceneLook.scale : 0, arena: arenaFade,
         seq: { performer, playing: seqr.playing, next: seqr.next, dueAt: seqr.dueAt, engineMs: engine.world.tick * TICK_MS, loaded: swingExtent.has(m.info.id) },
       };
     },
