@@ -422,11 +422,16 @@ const createSimRenderer = (canvas: HTMLCanvasElement, assets: Assets, initial: R
    * Pose a model for a seq (optionally interleaved over a movement seq) at a fractional cycle. `turns`: a loc's
    * baked rotation, undone while the frames apply (turnPose).
    */
-  /** A player's model with the hand items of the action seq while it plays (seqHands); the worn look until they load. */
-  const playerModel = (look: PlayerAppearance, action: SeqPlay | null, cycle: number, dead?: boolean): LitModel | null => {
+  /**
+   * A player's model with the hand items of the action seq while it plays (seqHands), else of his stand seq while he
+   * stands (a stage scene loops a skilling seq as the stand; the game's stand seqs carry none); the worn look until
+   * they load.
+   */
+  const playerModel = (look: PlayerAppearance, action: SeqPlay | null, base: number, cycle: number, dead?: boolean): LitModel | null => {
     const act = action ? assets.seq(action.seqId) : undefined;
     const c = opts.smoothAnimations ? cycle : Math.floor(cycle);
-    const shown = act && actionFrame(act, c - action!.startCycle, dead === true) ? seqHands(look, act) : look;
+    const held = act && actionFrame(act, c - action!.startCycle, dead === true) ? act : base === look.standSeq ? assets.seq(base) : undefined;
+    const shown = seqHands(look, held);
     return (shown !== look && models.player(shown)) || models.player(look);
   };
 
@@ -698,14 +703,14 @@ const createSimRenderer = (canvas: HTMLCanvasElement, assets: Assets, initial: R
       for (const a of snap.actors) {
         const p = points.get(a.key)!;
         const def = npcDef(a);
-        const m = a.kind === 'npc' && a.npcId != null ? models.npc(a.npcId) : a.appearance ? playerModel(a.appearance, a.actionSeq, frame.cycle, a.dead) : null;
         const mv = motion.get(a.key);
+        const seqs = moveSeqs(a, def);
+        // ownMoveSeq: after transformNpc the mover can hold the old form's seq until its next cycle.
+        const base = mv && isMoveSeq(a.baseSeq, seqs) && ownMoveSeq(mv.seq, seqs) ? mv.seq : a.baseSeq;
+        const m = a.kind === 'npc' && a.npcId != null ? models.npc(a.npcId) : a.appearance ? playerModel(a.appearance, a.actionSeq, base, frame.cycle, a.dead) : null;
         const orientation = carry?.views.has(a) ? ((mv ? mv.current : a.orientation) + turnBy) & 2047 : mv ? mv.current : a.orientation;
         let top = -2 * TILE_UNITS;
         if (m) {
-          const seqs = moveSeqs(a, def);
-          // ownMoveSeq: after transformNpc the mover can hold the old form's seq until its next cycle.
-          const base = mv && isMoveSeq(a.baseSeq, seqs) && ownMoveSeq(mv.seq, seqs) ? mv.seq : a.baseSeq;
           const pose = posed(m, a.actionSeq, base, frame.cycle, base !== seqs.stand, a.dead);
           const at: Placement = {
             x: p[0], y: p[1], z: p[2], orientation, pitch: 0,
