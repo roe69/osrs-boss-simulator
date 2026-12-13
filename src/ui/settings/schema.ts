@@ -107,6 +107,7 @@ const tile = (key: 'trueTile' | 'hoverTile' | 'destinationTile', label: string):
   return [toggle(`${p}.on`, label), color(`${p}.color`, `${label} colour`), range(`${p}.width`, `${label} width`, 0.5, 5, 0.5), toggle(`${p}.cornersOnly`, `${label} corners only`)];
 };
 
+const CHANGE_MODES = [['always', 'Always'], ['boosted', 'Boosted'], ['never', 'Never']] as const;
 const BAR_MODES = [['disabled', 'Disabled'], ['hitpoints', 'Hitpoints'], ['prayer', 'Prayer'], ['runEnergy', 'Run Energy'], ['specialAttack', 'Special Attack']] as const;
 
 /** Plugins drawer (ux.md 6), only the plugins the Settings contract carries. */
@@ -175,6 +176,19 @@ export const PLUGIN_GROUPS: readonly RowGroup[] = [
       toggle('plugins.keyRemapping.remapFKeys', 'Remap F-keys'),
       ...Array.from({ length: 12 }, (_, i) => key(`plugins.keyRemapping.f${i + 1}`, `F${i + 1}`)),
       key('plugins.keyRemapping.esc', 'ESC'),
+    ],
+  },
+  {
+    title: 'Boosts Information',
+    toggle: 'plugins.boosts.on',
+    help: 'An infobox per boosted or drained skill, and the time to the next stat step.',
+    rows: [
+      choice('plugins.boosts.displayBoosts', 'Display boosts', [['none', 'None'], ['combat', 'Combat'], ['nonCombat', 'Non-combat'], ['both', 'Both']], 'Configures which skill boosts to display.'),
+      { ...toggle('plugins.boosts.relativeBoost', 'Show relative boosts'), help: 'Show the boost (+5) instead of the level.' },
+      toggle('plugins.boosts.displayInfoboxes', 'Display infoboxes'),
+      choice('plugins.boosts.nextBuffChange', 'Next buff change', CHANGE_MODES, 'When to show the time until boosted stats drain a level.'),
+      choice('plugins.boosts.nextDebuffChange', 'Next debuff change', CHANGE_MODES, 'When to show the time until drained stats restore a level.'),
+      { ...num('plugins.boosts.boostThreshold', 'Boost threshold', 0, 99), help: 'Number of levels above your base level at which boosted levels will be displayed in a different color.' },
     ],
   },
   {

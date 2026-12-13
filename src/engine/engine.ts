@@ -107,6 +107,7 @@ import {
   createPlayer,
   currentStyle,
   NO_ASSETS,
+  STAT_TICKS,
   voidSet,
   weaponOf,
   wornBonuses,
@@ -128,8 +129,7 @@ export const SOUND_DRINK = 2401;
 export const SOUND_BLOCKED = 511;
 export const SOUNDS_HIT = [518, 519, 520, 521] as const;
 const HIT_SOUND_DELAY = 20;
-/** Ticks between natural stat restore / hp regen steps and special attack regen (wiki: 60 s, 10% per 30 s). */
-const STAT_TICKS = 100;
+/** Ticks between special attack regen steps (wiki: 10% per 30 s); stat steps are STAT_TICKS (state.ts). */
 const SPEC_TICKS = 50;
 /** Shield Bash: 9 others (10 with the target) within 5 tiles, -5% of the highest offensive level [W Dinh's_bulwark]. */
 const DEMONBANE_REFUSAL = 'This spell can only be cast on demons.';

@@ -215,6 +215,12 @@ What each plugin holds (defaults):
 - Boss Health Bar [on]: Show boss name / hitpoints / percentage [all on].
 - Camera [on]: Expand pitch limit [on]; Invert yaw, Invert pitch, Right-click moves camera [all off]; Keyboard
   speed 1; Middle-mouse drag speed 1x; Expand inner zoom limit [on]; Expand outer zoom limit 400; Zoom speed 25.
+- Boosts Information [on]: Display boosts Combat (None, Combat, Non-combat, Both); Show relative boosts [off];
+  Display infoboxes [on]; Next buff change Boosted (Always, Boosted, Never); Next debuff change Never; Boost threshold 0.
+  An infobox with the skill's icon for each shown skill whose level is not its base: the level (or +n / -n), red below
+  the base, yellow up to the threshold above it, green past it. Next buff / debuff change: an infobox with the seconds
+  to the engine's next stat step (100 ticks apart), red under 10 ticks, shown with a boosted (drained) skill in Boosted
+  mode. Non-combat is agility only (the one other skill the sim has). RuneLite's panel and notification are not here.
 - Defence Tracker [on]: Show over the npc [on]; Show infobox [on]. The npc's Defence level as current/spawn (-drain)
   above its health bar, and an infobox, only while a drain (Dragon warhammer, Bandos godsword, Arclight...) holds it down.
 - DPS Counter [off]: Show damage [off] (damage instead of DPS); Auto pause [off] and Auto reset [off] (when a boss

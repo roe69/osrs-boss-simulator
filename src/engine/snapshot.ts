@@ -19,7 +19,7 @@ import {
 } from '../shared';
 import { combatLevel } from './combat';
 import { itemName, type Bas } from './items/table';
-import { weaponOf, type NpcInternal, type PlayerInternal } from './state';
+import { STAT_TICKS, weaponOf, type NpcInternal, type PlayerInternal } from './state';
 
 /** Health bar stays this long after a hit. UNVERIFIED (engine.md 11: decode the headbar config). */
 export const HEALTH_BAR_CYCLES = 10 * CYCLES_PER_TICK;
@@ -211,6 +211,7 @@ export function buildSnapshot(
       xpDrops: { ...p.xpDrops },
       xpTotals: Object.fromEntries(Object.entries(p.xpTenths).map(([s, t]) => [s, Math.floor(t / 10)])),
       specArmed: p.specArmed,
+      nextStatChange: STAT_TICKS - p.statTicks,
       ...(p.effects?.venom ? { affliction: 'venom' as const } : p.effects?.poison ? { affliction: 'poison' as const } : {}),
       predictedHit: p.predictedHit,
       unlocks: { ...p.unlocks },

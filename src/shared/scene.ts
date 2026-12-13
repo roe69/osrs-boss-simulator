@@ -380,6 +380,8 @@ export interface PlayerHud {
   readonly xpTotals?: { readonly [K in Skill]?: number };
   /** Special attack bar armed (live varp 301); absent = false. */
   readonly specArmed?: boolean;
+  /** Ticks until the next stat step back toward base levels; absent = not reported. Display only. */
+  readonly nextStatChange?: number;
   /** Poison or venom running on the player (venom wins); absent = none. Display only, never hashed. */
   readonly affliction?: 'poison' | 'venom';
   /** Predicted hit shown beside xp drops, null = none. */

@@ -190,6 +190,7 @@ export const OSRS_CATEGORIES: readonly OsrsCategory[] = [
     sim: true,
     sections: [
       { title: 'Attack Timer', rows: plugin('attackTimer') },
+      { title: 'Boosts Information', rows: plugin('boosts') },
       { title: 'Defence Tracker', rows: plugin('defenceTracker') },
       { title: 'DPS Counter', rows: plugin('dpsCounter') },
       { title: 'Metronome', rows: plugin('metronome') },

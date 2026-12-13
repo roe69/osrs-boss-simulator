@@ -237,6 +237,9 @@ export type Approach =
   | { readonly kind: 'loc'; readonly id: number; readonly tile: Tile; readonly sizeX: number; readonly sizeY: number; readonly op: number }
   | { readonly kind: 'npc'; readonly npcIndex: number; readonly op: number; readonly item?: { readonly slot: number; readonly id: number } };
 
+/** Ticks between natural stat restore / hp regen steps (wiki: 60 s). */
+export const STAT_TICKS = 100;
+
 export function createPlayer(loadout: Loadout, tile: Tile): PlayerInternal {
   const skills = Object.fromEntries(SKILLS.map((s) => [s, { base: loadout.stats[s], current: loadout.stats[s] }])) as MutableSkills;
   const equipment: { [K in EquipSlot]?: ItemStack } = {};

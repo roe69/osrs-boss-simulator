@@ -90,6 +90,16 @@ export interface Settings {
     readonly xpDrops: { readonly on: boolean; readonly predictedHit: boolean; readonly group: boolean; readonly icons: boolean; readonly speed: number };
     /** RuneLite Mouse Tooltips: the top menu entry in a box under the cursor. */
     readonly mouseTooltips: { readonly on: boolean };
+    /** RuneLite Boosts Information (infoboxes; the panel and notification are not offered). */
+    readonly boosts: {
+      readonly on: boolean;
+      readonly displayBoosts: 'none' | 'combat' | 'nonCombat' | 'both';
+      readonly relativeBoost: boolean;
+      readonly displayInfoboxes: boolean;
+      readonly nextBuffChange: 'always' | 'boosted' | 'never';
+      readonly nextDebuffChange: 'always' | 'boosted' | 'never';
+      readonly boostThreshold: number;
+    };
     /** RuneLite DPS Counter: the player's damage and DPS; autoPause / autoReset act when a boss dies, bossDamage counts boss hits only. */
     readonly dpsCounter: { readonly on: boolean; readonly showDamage: boolean; readonly autoPause: boolean; readonly autoReset: boolean; readonly bossDamage: boolean };
     /** RuneLite Special Attack Counter: an infobox per special attack weapon with its hit or damage count. */
@@ -210,6 +220,8 @@ export const DEFAULT_SETTINGS: Settings = {
     npcHighlight: { on: true, trueTile: true },
     xpDrops: { on: true, predictedHit: true, group: true, icons: true, speed: 44 },
     mouseTooltips: { on: true },
+    // BoostsConfig defaults (the plugin is on by default in RuneLite): combat skills, infoboxes, buff change when boosted.
+    boosts: { on: true, displayBoosts: 'combat', relativeBoost: false, displayInfoboxes: true, nextBuffChange: 'boosted', nextDebuffChange: 'never', boostThreshold: 0 },
     // DpsConfig defaults: off, every option off.
     dpsCounter: { on: false, showDamage: false, autoPause: false, autoReset: false, bossDamage: false },
     // SpecialCounterConfig defaults: off, infobox on.

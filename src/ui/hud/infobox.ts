@@ -7,11 +7,11 @@ import { SKILL_ICON, XP_COUNTER_ICON } from '../draw/ids';
 import { stoneBox, type HudEnv } from './env';
 import { defenceColor } from './world';
 import type { OverlayPart } from './layout';
+import { boostBoxes } from './boosts';
 import { createDpsCounter, drawDpsCounter } from './dpsCounter';
 import { createSpecialCounter, type SpecialCount } from './specialCounter';
 import { counterNumber, counterText, createXpTracker } from './xp';
 
-const BOOSTED: readonly Skill[] = ['attack', 'strength', 'defence', 'ranged', 'magic'];
 const SHORT: Readonly<Record<Skill, string>> = { attack: 'Att', strength: 'Str', defence: 'Def', ranged: 'Rng', magic: 'Mag', prayer: 'Pra', hitpoints: 'HP', agility: 'Agi' };
 
 /** Tick counter value shown on a tick: 1..cycleLength. */
@@ -166,10 +166,7 @@ function drawInfoRow(ctx: CanvasRenderingContext2D, env: HudEnv, snap: WorldSnap
   const at = s.plugins.attackTimer;
   if (at.on && at.cooldownTicks) items.push(['Atk', String(snap.hud.attackTimer), snap.hud.attackTimer === 0 ? '#00ff00' : '#ffffff']);
   for (const sp of specs) items.push(['', String(sp.count), '#ffffff', undefined, sp.weapon.ids[0]]);
-  for (const skill of BOOSTED) {
-    const lv = snap.hud.skills[skill];
-    if (lv.current !== lv.base) items.push([SHORT[skill], String(lv.current), lv.current > lv.base ? '#00ff00' : '#ff0000']);
-  }
+  for (const b of boostBoxes(snap.hud, s.plugins.boosts)) items.push([b.label, b.value, b.color, b.icon]);
   if (!items.length) return;
   const x0 = row.x + (shared ? 34 : 0);
   items.forEach(([label, value, color, icon, item], i) => box(x0 + i * 34, row.y, label, value, color, icon, item));
