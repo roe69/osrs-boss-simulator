@@ -692,6 +692,14 @@ async function boot(): Promise<void> {
           ...v, actionSeq: sf.boss.actionSeq ?? v.actionSeq, spotAnims: sf.boss.spotAnims.length ? [...v.spotAnims, ...sf.boss.spotAnims] : v.spotAnims,
           facing: sf.boss.facing ?? v.facing,
         };
+        // A scene that walks or charges the boss (`move` on 'boss'): drawn where its steps have it.
+        const mv = sf.boss.move;
+        if (mv) {
+          v = {
+            ...v, tile: mv.tile, prevTile: mv.prevTile, moveMode: mv.moveMode, ...(mv.steps ? { steps: mv.steps } : {}),
+            ...(mv.forceMove ? { forceMove: mv.forceMove } : {}), ...(mv.orientation !== undefined ? { orientation: mv.orientation } : {}),
+          };
+        }
       }
       // Spawning or despawning: sized about its feet and glowing (presence.ts).
       const lk = looks[i];
@@ -1582,11 +1590,13 @@ async function boot(): Promise<void> {
       if (a?.visible) list.push({ id, x: Math.round(a.ground.x), y: Math.round(a.ground.y) });
     }
     const w = Math.round(sized.w / sized.dpr), h = Math.round(sized.h / sized.dpr);
-    const sig = JSON.stringify([w, h, list]);
+    // shown: the scene has spawned in full (its presence is past growing in).
+    const shown = scenePresence?.state(0) === 'shown';
+    const sig = JSON.stringify([w, h, shown, list]);
     if (sig === actorsSent) return;
     actorsAt = now;
     actorsSent = sig;
-    toHost({ type: 'sim:actors', w, h, list });
+    toHost({ type: 'sim:actors', w, h, shown, list });
   };
   const frame = (now: number): void => {
     runDueTicks(now);
