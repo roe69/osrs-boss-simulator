@@ -78,8 +78,8 @@ describe('plugin overlays move with Alt + drag', () => {
     for (const mode of ['resizable-modern', 'fixed'] as const) {
       const base = computeLayout(mode, 1280, 720, 1);
       for (const part of OVERLAY_PARTS) {
-        const moved = computeLayout(mode, 1280, 720, 1, { [part]: { dx: -40, dy: 30 } });
-        expect(moved.overlays[part]).toEqual({ ...base.overlays[part], x: base.overlays[part].x - 40, y: base.overlays[part].y + 30 });
+        const moved = computeLayout(mode, 1280, 720, 1, { [part]: { dx: 40, dy: 30 } });
+        expect(moved.overlays[part]).toEqual({ ...base.overlays[part], x: base.overlays[part].x + 40, y: base.overlays[part].y + 30 });
       }
     }
   });

@@ -14,8 +14,8 @@ export interface OrbRects {
 }
 
 /** Plugin overlays drawn on the HUD; each moves on its own with Alt + drag, in every layout. */
-export type OverlayPart = 'tickCounter' | 'infobox' | 'bossBar' | 'xpCounter' | 'chatCorner';
-export const OVERLAY_PARTS: readonly OverlayPart[] = ['tickCounter', 'infobox', 'bossBar', 'xpCounter', 'chatCorner'];
+export type OverlayPart = 'tickCounter' | 'infobox' | 'bossBar' | 'xpCounter' | 'chatCorner' | 'dpsCounter';
+export const OVERLAY_PARTS: readonly OverlayPart[] = ['tickCounter', 'infobox', 'bossBar', 'xpCounter', 'chatCorner', 'dpsCounter'];
 /** Each overlay's origin (top left) and nominal size, offsets applied. */
 export type OverlayRects = { readonly [K in OverlayPart]: Rect };
 
@@ -76,6 +76,9 @@ const BUTTONS_H = 23;
 const XP_COUNTER_W = 115;
 const XP_COUNTER_H = 29;
 
+/** The DPS Counter panel: RuneLite's 129 px minimum text width plus its 10 px offset, a title and one row. */
+export const DPS_W = 139;
+export const DPS_H = 44;
 const BOSS_BAR_W = 230;
 const BOSS_BAR_H = 40;
 /** The chat corner overlay spot (an add-on draws there). */
@@ -106,6 +109,8 @@ function overlaysOf(infobox: Rect, viewport: Rect, fixed: boolean, xpCounter: Re
     infobox: rect(infobox.x + 2, infobox.y, 32, 32),
     bossBar: rect(Math.round(viewport.x + viewport.w / 2 - BOSS_BAR_W / 2), fixed ? viewport.y + 4 : 4, BOSS_BAR_W, BOSS_BAR_H),
     xpCounter,
+    // RuneLite TOP_LEFT: the view's top left corner, under the mouse-over text.
+    dpsCounter: rect(viewport.x + 5, fixed ? viewport.y + 48 : 56, DPS_W, DPS_H),
     // RuneLite ABOVE_CHATBOX_RIGHT: a 50x50 spot above the chatbox's right end, for an add-on's box.
     chatCorner: rect(chat.x + chat.w - CHAT_CORNER_SIZE - OVERLAY_BORDER, chat.y - CHAT_CORNER_SIZE - OVERLAY_BORDER, CHAT_CORNER_SIZE, CHAT_CORNER_SIZE),
   };

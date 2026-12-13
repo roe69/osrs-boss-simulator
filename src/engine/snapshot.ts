@@ -166,6 +166,7 @@ export function buildSnapshot(
       ...(n.defence < n.spawn.combat.defence ? { defence: { base: n.spawn.combat.defence, current: n.defence } } : {}),
       overhead: n.overhead,
       dead: n.dead,
+      ...(n.spawn.boss ? { boss: true as const } : {}),
       tint: null,
       ...(n.transparency ? { transparency: n.transparency } : {}),
       ...(n.forceMove && n.forceMove.endCycle >= cycleBase ? { forceMove: n.forceMove } : {}),

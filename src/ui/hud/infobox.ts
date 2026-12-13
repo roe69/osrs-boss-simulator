@@ -7,6 +7,7 @@ import { SKILL_ICON, XP_COUNTER_ICON } from '../draw/ids';
 import { stoneBox, type HudEnv } from './env';
 import { defenceColor } from './world';
 import type { OverlayPart } from './layout';
+import { createDpsCounter, drawDpsCounter } from './dpsCounter';
 import { createSpecialCounter, type SpecialCount } from './specialCounter';
 import { counterNumber, counterText, createXpTracker } from './xp';
 
@@ -58,6 +59,7 @@ export function createInfoboxes(env: HudEnv, addon: SimAddon | null = null): Inf
   let drops: XpDrop[] = [];
   const xp = createXpTracker();
   const specs = createSpecialCounter();
+  const dps = createDpsCounter();
   let lastTick = -1;
   let drawn = new Map<OverlayPart, Rect>();
 
@@ -69,6 +71,7 @@ export function createInfoboxes(env: HudEnv, addon: SimAddon | null = null): Inf
       }
       lastTick = snap.tick;
       if (env.settings.get().plugins.specialCounter.on) specs.ingest(snap);
+      if (env.settings.get().plugins.dpsCounter.on) dps.ingest(snap, env.settings.get().plugins.dpsCounter);
       const gained = xp.ingest(snap.hud);
       const p = env.settings.get().plugins.xpDrops;
       if (!p.on) return;
@@ -81,6 +84,8 @@ export function createInfoboxes(env: HudEnv, addon: SimAddon | null = null): Inf
       drawn = new Map();
       drawInfoRow(ctx, env, snap, s, drawn, s.plugins.specialCounter.on && s.plugins.specialCounter.infobox ? specs.counts() : []);
       if (s.plugins.bossHealthBar.on && snap.bossBar) drawn.set('bossBar', drawBossBar(ctx, env, snap, s));
+      const dpsBox = drawDpsCounter(ctx, env, dps, snap.tick, L.overlays.dpsCounter);
+      if (dpsBox) drawn.set('dpsCounter', dpsBox);
       const corner = addon?.drawHud?.(ctx, env, snap);
       if (corner) drawn.set('chatCorner', corner);
       const p = s.plugins.xpDrops;

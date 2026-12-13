@@ -217,6 +217,11 @@ What each plugin holds (defaults):
   speed 1; Middle-mouse drag speed 1x; Expand inner zoom limit [on]; Expand outer zoom limit 400; Zoom speed 25.
 - Defence Tracker [on]: Show over the npc [on]; Show infobox [on]. The npc's Defence level as current/spawn (-drain)
   above its health bar, and an infobox, only while a drain (Dragon warhammer, Bandos godsword, Arclight...) holds it down.
+- DPS Counter [off]: Show damage [off] (damage instead of DPS); Auto pause [off] and Auto reset [off] (when a boss
+  dies); Only boss damage [off]. A panel at the view's top left (its own Alt + drag spot): "DPS" or "Damage", then the
+  player's name and the value; hover it for "Elapsed time: m:ss". DPS = damage / whole seconds since the first hit
+  (a miss starts the clock too); time is game ticks (0.6 s) so pausing or changing the speed does not skew it. A hit
+  after an auto pause carries on from the pause. RuneLite's Reset / Pause overlay menu and party rows are not here.
 - Ground Markers [on]: Tile color yellow; Border width 2; Fill opacity 50. Shift+Right-click a tile to mark it.
 - Key Remapping [off]: Remap camera [on] with Camera up / down / left / right key W / S / A / D; Remap F-keys [off]
   with F1..F12 on 1 2 3 4 5 6 7 8 9 0 - = and ESC on Esc. A button per key captures the next press (Backspace

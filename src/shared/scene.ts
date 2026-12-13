@@ -121,6 +121,8 @@ export interface ActorView {
   readonly defence?: { readonly base: number; readonly current: number };
   readonly overhead: OverheadIcon | null;
   readonly dead: boolean;
+  /** Npcs the encounter marks as its boss (the DPS Counter's boss damage); absent = not. */
+  readonly boss?: true;
   /** HSL tint (docs/render.md 3.5), null = none. */
   readonly tint: { readonly h: number; readonly s: number; readonly l: number; readonly amount: number } | null;
   /** Model transparency fade (npc teleports), absent = opaque. */

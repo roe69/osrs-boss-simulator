@@ -178,6 +178,17 @@ export const PLUGIN_GROUPS: readonly RowGroup[] = [
     ],
   },
   {
+    title: 'DPS Counter',
+    toggle: 'plugins.dpsCounter.on',
+    help: 'Your damage and DPS on npcs in a panel at the top left; hover it for the fight time. Time is counted in game ticks.',
+    rows: [
+      { ...toggle('plugins.dpsCounter.showDamage', 'Show damage'), help: 'Show total damage instead of DPS.' },
+      { ...toggle('plugins.dpsCounter.autoPause', 'Auto pause'), help: 'Pause the DPS tracker when a boss dies.' },
+      { ...toggle('plugins.dpsCounter.autoReset', 'Auto reset'), help: 'Reset the DPS tracker when a boss dies.' },
+      { ...toggle('plugins.dpsCounter.bossDamage', 'Only boss damage'), help: 'Only count damage done to the boss, and not to other NPCs.' },
+    ],
+  },
+  {
     title: 'Special Attack Counter',
     toggle: 'plugins.specialCounter.on',
     help: 'Counts the special attacks of each weapon on the npc: hits for most, damage for Bandos godsword, Tonalztics and the like. Cleared when the npc dies or the fight restarts.',
