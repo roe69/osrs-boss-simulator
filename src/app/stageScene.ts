@@ -277,8 +277,10 @@ export function placeAt(place: readonly [number, number], view: number, [x, y]: 
   return [a + 0, b + 0];
 }
 
-/** The cardinal orientation (JAU11) nearest `o`: a place scene is laid out facing it (docs/embed.md "Scenery"). */
+/** The cardinal orientation (JAU11) nearest `o`: a non-fixed scene is laid out facing it (docs/embed.md "Scenes"). */
 export const placeOrientation = (o: number): number => (Math.round((o & 2047) / 512) * 512) & 2047;
+/** What the frame turns a non-fixed scene by about its slot's centre, JAU11 in -256..255: `o` less placeOrientation(o). */
+export const sceneTurn = (o: number): number => ((((o & 2047) - placeOrientation(o) + 1024) & 2047) - 1024);
 
 export interface SceneDecor {
   readonly loc: number;
@@ -1133,10 +1135,25 @@ export function createScenePlayer(scene: StageScene, anchor: SceneAnchor, defs: 
   const L = scene.loop;
   const start = scene.start ?? 0;
   const actors = scene.actors ?? [], steps = scene.steps ?? [];
-  // A real place lies on the map's grid: the scene is placed facing the nearest cardinal way (the frame turns it
-  // the rest, fixedCarry in main.ts), and loc rotations and numeric faces are map ones, turned with it.
+  // A non-fixed scene is laid out facing the slot's nearest cardinal way and turned the rest as one piece by the
+  // frame (sceneTurn, fixedCarry in main.ts): rounding scene tiles at the slot's own angle broke adjacency and step
+  // lengths. A laid-out tile asks the floor for the tile it is drawn over. In a real place loc rotations and numeric
+  // faces are map ones, turned with it.
   const placeTile = scene.ground?.place;
-  if (placeTile) anchor = { ...anchor, orientation: placeOrientation(anchor.orientation) };
+  if (!scene.fixed) {
+    const d = sceneTurn(anchor.orientation), floor = anchor.floor;
+    anchor = { ...anchor, orientation: placeOrientation(anchor.orientation) };
+    if (floor && d !== 0) {
+      const a = (d * Math.PI) / 1024, sn = Math.sin(a), cs = Math.cos(a);
+      const mx = anchor.tile.x + anchor.size / 2, my = anchor.tile.y + anchor.size / 2;
+      anchor = {
+        ...anchor, floor: (x, y) => {
+          const dx = x + 0.5 - mx, dy = y + 0.5 - my;
+          return floor(Math.floor(mx + dx * cs + dy * sn), Math.floor(my - dx * sn + dy * cs));
+        },
+      };
+    }
+  }
   // The map turned so the viewer looks from its `view` side: quarter turns from the map to the world.
   const quarter = placeTile ? ((anchor.orientation >> 9) - (scene.ground?.view ?? 0)) & 3 : 0;
   const rot = (r = 0): number => (r + quarter) & 3;

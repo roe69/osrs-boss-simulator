@@ -34,7 +34,7 @@ import {
 import { CUE_NONE, createShowcaseSequencer, seqMs } from './showcaseSeq';
 import { cameraProgress } from './stageCrowd';
 import {
-  createScenePlayer, parseScene, placeOrientation, FRONT_SCENE_SHARE, SCENE_SPLAT_CYCLES, sceneManifest, sceneProps, sceneScale, spriteFrameAt,
+  createScenePlayer, parseScene, placeOrientation, sceneTurn, FRONT_SCENE_SHARE, SCENE_SPLAT_CYCLES, sceneManifest, sceneProps, sceneScale, spriteFrameAt,
   type SceneAnchor, type SceneDefs, type SceneFrame, type StageScene,
 } from './stageScene';
 import { arenaOf, arenaOffset, type StageArena } from './stageArena';
@@ -256,7 +256,9 @@ async function boot(): Promise<void> {
   const sceneFrame = (tick: number): SceneFrame => scenePlay!.player.frame(scenePlay!.stop !== undefined ? Math.min(tick, scenePlay!.stop) : tick);
   /** Scene plays so far: each gets actor keys of its own (createScenePlayer `gen`). */
   let scenePlays = 0;
-  let sceneCarried: { sf: SceneFrame; views: Set<object> } | null = null;
+  let sceneCarried: { sf: SceneFrame; boss: object | null; views: Set<object> } | null = null;
+  /** The front boss's view in the last ring snapshot while a non-fixed scene plays (turned with it, fixedCarry). */
+  let sceneBossView: object | null = null;
   let sceneAsks = 0;
   // A scene loc's posed size for the fit=front camera, measured once (a yew stands far taller than a player).
   const locSizes = new Map<number, { radius: number; top: number } | undefined>();
@@ -680,6 +682,7 @@ async function boot(): Promise<void> {
     const sf = scenePlay ? lookedScene(sceneFrame(s.tick)) : null;
     if (ringMemo && ringMemo.s === s && ringMemo.v === drawnVersion && ringMemo.sf === sf) return ringMemo.out;
     const boss = sf && scenePlay ? scenePlay.front : -1;
+    sceneBossView = null;
     const actors: WorldSnapshot['actors'][number][] = [];
     for (const a of s.actors) {
       // The engine's player is never drawn; npc index = model index.
@@ -688,9 +691,11 @@ async function boot(): Promise<void> {
       const t = fadeOf(i);
       let v = t > 0 ? { ...a, transparency: { from: t, to: t, startCycle: 0, endCycle: 0 } } : a;
       if (i === boss && sf) {
+        // A non-fixed scene is laid out on the slot's nearest cardinal way and the boss turned with it (fixedCarry), so
+        // it stands facing that way here: drawn, the turn brings it back to the slot's own facing.
         v = {
           ...v, actionSeq: sf.boss.actionSeq ?? v.actionSeq, spotAnims: sf.boss.spotAnims.length ? [...v.spotAnims, ...sf.boss.spotAnims] : v.spotAnims,
-          facing: sf.boss.facing ?? v.facing,
+          facing: sf.boss.facing ?? v.facing, ...(stageScene?.fixed ? {} : { orientation: placeOrientation(v.orientation) }),
         };
         // A scene that walks or charges the boss (`move` on 'boss'): drawn where its steps have it.
         const mv = sf.boss.move;
@@ -704,6 +709,7 @@ async function boot(): Promise<void> {
       // Spawning or despawning: sized about its feet and glowing (presence.ts).
       const lk = looks[i];
       if (lk && lk !== PRESENCE_SHOWN) v = { ...v, scale: lk.scale * 128, tint: popTint(lk) };
+      if (i === boss && !stageScene?.fixed) sceneBossView = v;
       actors.push(v);
     }
     const locs: NonNullable<WorldSnapshot['locs']>[number][] = [];
@@ -1479,14 +1485,18 @@ async function boot(): Promise<void> {
     list: null, marks: null, splats: null, bars: null, anchors: new Map(), cycle: 0, carry: undefined, ref: null,
   };
   // A fixed scene's carry this frame: its views moved from its origin slot to the camera's focus.
-  // A place scene (ground.place) is laid out facing the slot's nearest cardinal way: it is turned the rest about the slot.
+  // Any other scene is laid out facing the slot's nearest cardinal way (createScenePlayer): it and the front boss are
+  // turned the rest about the slot. Called after this frame's ringSnapshot (sceneBossView).
   const fixedCarry = (tick: number): StageCarry | undefined => {
-    if (!scenePlay || !(stageScene?.fixed || stageScene?.ground?.place)) return undefined;
+    if (!scenePlay || !stageScene) return undefined;
     const m = lobbyModels[scenePlay.front]!;
-    const o = m.spawn.orientation, d = (((o - placeOrientation(o) + 1024) & 2047) - 1024);
+    const d = sceneTurn(m.spawn.orientation);
     if (!stageScene.fixed && d === 0) return undefined;
     const sf = lookedScene(sceneFrame(tick));
-    if (sceneCarried?.sf !== sf) sceneCarried = { sf, views: new Set<object>([...sf.actors, ...sf.locs, ...sf.objs, ...sf.projectiles, ...sf.mapAnims, ...(sf.ground ? [sf.ground] : []), ...(sf.crowd ? [sf.crowd] : [])]) };
+    const boss = stageScene.fixed ? null : sceneBossView;
+    if (sceneCarried?.sf !== sf || sceneCarried.boss !== boss) {
+      sceneCarried = { sf, boss, views: new Set<object>([...sf.actors, ...sf.locs, ...sf.objs, ...sf.projectiles, ...sf.mapAnims, ...(sf.ground ? [sf.ground] : []), ...(sf.crowd ? [sf.crowd] : []), ...(boss ? [boss] : [])]) };
+    }
     if (stageScene.fixed) return { ...sceneCarry(ring, scenePlay.origin, turn.u), views: sceneCarried.views };
     const c = { x: m.spawn.tile.x + m.spawn.size / 2, y: m.spawn.tile.y + m.spawn.size / 2 };
     return { from: c, to: c, turn: (d * Math.PI) / 1024, views: sceneCarried.views };
@@ -1610,8 +1620,9 @@ async function boot(): Promise<void> {
       const { cycle, alpha } = frameTime(clock, snapshot.cycleBase, now);
       if (select) ringCamera(sized.w / sized.dpr, sized.h / sized.dpr, now, cycle);
       const focus = phase === 'replay' ? watching?.free ?? undefined : select ? ringFocus(ring, turn.u) : undefined;
+      const drawn = select ? ringSnapshot(snapshot) : snapshot;
       const carry = select ? fixedCarry(snapshot.tick) : undefined;
-      const res = renderer.render({ snapshot: select ? ringSnapshot(snapshot) : snapshot, now, cycle, alpha, focus, carry });
+      const res = renderer.render({ snapshot: drawn, now, cycle, alpha, focus, carry });
       if (fitBoss && !select) fitBossStep(sized.w / sized.dpr, sized.h / sized.dpr);
       const sf = select && scenePlay ? lookedScene(sceneFrame(snapshot.tick)) : null;
       const sprites = sf?.sprites ?? null;

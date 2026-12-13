@@ -199,6 +199,12 @@ the `sim:scene` branch and `ringSnapshot` in `src/app/main.ts`; sample `src/app/
 - It plays once the ring rests, from that tick, in front of whichever boss is at the front; a turn hides it and
   the next rest starts it again from its `start` tick (unless `fixed`, below). While a scene is set the front boss plays no showcase seqs
   of its own, only the scene's.
+- A scene that is not `fixed` is laid out on the world grid facing the cardinal way nearest the slot's facing
+  (`placeOrientation`), and each frame the whole of it and the front boss are turned the rest of the way
+  (`sceneTurn`, -256..255) about the slot's centre (`fixedCarry` in `src/app/main.ts`). So on any slot its
+  tiles keep the scene's own structure: neighbours stay neighbours, a one-tile step is one tile, `beside: 'boss'`
+  touches the footprint. The arena floor (`SceneAnchor.floor`) is asked for the world tile a laid-out tile is drawn
+  over. On a cardinal slot nothing turns.
 - `fixed: true` keeps the scene in front of the stage while the ring turns behind it (a crowd that stays while
   the bosses swap). It starts at once, is never hidden by a turn and never restarted by `sim:select`: its loop
   runs on. It is placed once in front of the front slot of the moment, with row 0 clear of the biggest ring
@@ -437,9 +443,8 @@ A scene can stand on real ground instead of the bare stage, with a few locs roun
 - `ground.place: [x, y]` makes the patch a real place: the map tile scene tile [0, 0] stands on. The patch then
   draws the map's locs inside it as well (walls, wall decoration, objects and ground decoration, each lying on the
   flattened floor and casting its shadow on it; roofs, shapes 12..21, left out), and the planes under its own
-  through its holes. The scene is laid on the map's grid: it is placed facing the cardinal way nearest the slot's
-  facing and the frame turns the whole of it (patch, actors, locs, items, sprites) the rest of the way about the
-  slot (`fixedCarry` in `src/app/main.ts`), so every prop stands on its own map tile on any slot. Map tile (x, y)
+  through its holes. Laid out facing the nearest cardinal way and turned the rest as every non-fixed scene (above),
+  every prop stands on its own map tile on any slot. Map tile (x, y)
   is scene tile `placeAt(place, view, [x, y])` (`src/app/stageScene.ts`: [x - px, py - y] for view 0); a prop
   bigger than a tile names its SW map tile (so does a `move` or `path` tile of an npc bigger than a tile); loc `rotation` and a numeric `face` are the map's. A scene loc on a
   map object's tile stands in for it whatever its id (the patch leaves the map's object out: a lit brazier for the
