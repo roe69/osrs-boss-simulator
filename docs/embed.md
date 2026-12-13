@@ -499,13 +499,15 @@ a bank or floats over a dip; an orbiting item keeps its ring level at the height
 `crowd` draws up to 1500 players beside the 32 scene actors, cheaply (`src/render/crowd.ts`, `crowdDraw.ts`, the
 fields and layout in `src/app/stageCrowd.ts`). Not for a `fixed` scene; scene actors stay the way to stand a few
 named players.
-- `crowd: { count, seed, area: [x0, y0, x1, y1], avoid?, looks, emotes, period?, rest?, grow?, wave?, face?, dense? }`. Players
+- `crowd: { count, seed, area: [x0, y0, x1, y1], avoid?, looks, emotes, period?, rest?, live?, grow?, wave?, face?, dense? }`. Players
   take distinct tiles of `area`, one player a tile standing in its middle (inclusive scene tiles, each within 48 of the origin, wider than an actor's 16),
-  chosen by `seed` (the same scene draws the same crowd) off `avoid` rectangles and the tiles next to a scene actor
-  or loc; with fewer free tiles than `count` it draws fewer. `looks` is a deck of 1..32 bodies (`{ player?: item ids,
-  look? }`, as an actor's) dealt round the crowd in turn; `emotes` 1..6 seq ids. `dense: [x, y]` gathers them
-  round that scene tile instead of spreading them evenly: packed there and thinning out to nobody on the oval
-  through the area's edge on each side, so the crowd is a mass with a ragged rim, not a filled rectangle.
+  chosen by `seed` (the same scene draws the same crowd) off `avoid` rectangles, a scene actor's own tile (its
+  neighbours stay free, so an actor can stand inside the crowd) and the tiles on and next to a loc; with fewer free
+  tiles than `count` it draws fewer. `looks` is a deck of 1..32 bodies (`{ player?: item ids, look? }`, as an
+  actor's) dealt round the crowd in turn; `emotes` 1..6 seq ids. `dense: [x, y]` gathers them round that scene tile
+  instead of spreading them evenly: every free tile is taken from there outward over the oval through the area's
+  edge on each side (distance 1), a little seeded noise on each tile's distance making the rim ragged, so the crowd
+  is a solid mass with no hole inside, not a filled rectangle; size the area so `count` reaches near its edge.
 - Every player keeps its own time: a start offset (random over a few rounds, or the `wave`), a speed 0.8..1.25x of
   the scene clock, and a round of `period` ticks (default 8, 2..60) in which it plays one emote drawn for that player
   and round (a seeded hash, never Math.random), or just stands when the draw falls in the `rest` share (0..0.9,
@@ -513,14 +515,18 @@ named players.
   ticksPerTile? }` instead starts each player's first round later the farther it stands from that scene tile
   (default 0.15 ticks a tile), so a cheer sweeps through. `face` is 'viewer' (default) or a scene tile; each player
   turns a few degrees off it. A player is picked by nothing and has no spotanims, hits or overheads.
+- `live` (0..1, default 1): only the players whose look is in that share of the deck (from its first entry) and
+  that stand at least 24 px tall on screen animate; every other player holds one stand frame of its own, still. A
+  thousand players then draw from a few hundred posed runs instead of filling the buffer with every emote frame.
 - `grow: true` (needs a `camera`): the players are ordered nearest first to the centre of the camera's `from`
   framing and show only as the camera pulls out, none at `from` and all at `to` (the shown share is the eased pull
   squared, so the count follows the area the view takes in).
 - Drawing: each (body, animation, sampled frame, detail) is posed once into a shared 64 MB vertex buffer (all faces, no
   per-view sorting: the GPU culls and the depth buffer orders, so a cape no longer paints over a plate as the game's
   painter order would), and a frame draws each run as one instanced call; position, facing and size come from the
-  main shader's `aInst` / `uInstScale`. Detail steps down with on-screen height in four levels (over 90 px full; over
-  50 px vertices merged on a 16-unit grid; over 24 px 26 units; below that 40), and farther players share fewer
+  main shader's `aInst` / `uInstScale`. Detail steps down with on-screen height in four levels (over 48 px full; over
+  24 px vertices merged on a 6-unit grid; over 12 px 10 units; below that 16: each at most about 1.5 px, so a far
+  player keeps its shape; coarser grids drew the crowd as blocks), and farther players share fewer
   sampled frames (every 2nd, 4th, 6th, 10th). Emote frames are sampled every 3 cycles; runs build lazily, at most 24 or
   6 ms a frame, and a player whose run is not built yet draws another frame of its animation. WebGL2 only: the WebGL1
   fallback draws no crowd. `__sim.renderer.crowdStats` reads the last frame (players by detail, instanced calls,

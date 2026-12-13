@@ -81,15 +81,18 @@ describe('scene crowd: layout', () => {
     expect(crowdLayout({ ...crowd, seed: 6 }).map((p) => p.at.join())).not.toEqual(a.map((p) => p.at.join()));
   });
 
-  it('is capped by the free tiles, leaves avoid rectangles and tiles beside actors empty', () => {
+  it('is capped by the free tiles, leaves avoid rectangles, actor tiles and tiles beside locs empty', () => {
     const all = crowdLayout({ ...crowd, count: 1500 });
     expect(all).toHaveLength(21 * 15);
-    const some = crowdLayout({ ...crowd, count: 1500, avoid: [[-10, -8, 10, 0]] }, [[0, 3]]);
+    const some = crowdLayout({ ...crowd, count: 1500, avoid: [[-10, -8, 10, 0]] }, [[0, 3]], undefined, [[5, 4]]);
     for (const p of some) {
       expect(p.at[1]).toBeGreaterThan(0);
-      expect(Math.max(Math.abs(p.at[0]), Math.abs(p.at[1] - 3))).toBeGreaterThan(1);
+      expect(p.at.join()).not.toBe('0,3');
+      expect(Math.max(Math.abs(p.at[0] - 5), Math.abs(p.at[1] - 4))).toBeGreaterThan(1);
     }
-    expect(some).toHaveLength(21 * 6 - 9);
+    // An actor's neighbours are taken: a player standing in the crowd has no hole round him.
+    expect(some.some((p) => p.at.join() === '1,3')).toBe(true);
+    expect(some).toHaveLength(21 * 6 - 1 - 9);
   });
 
   it('dense gathers the crowd round a tile: packed there, thinner outward, nobody past the oval', () => {
@@ -103,6 +106,25 @@ describe('scene crowd: layout', () => {
     // Half the reach is a quarter of the tiles: an even spread would put under 40 of the 150 there.
     expect(a.filter((p) => far(p) < 0.5).length).toBeGreaterThan(50);
     expect(error(scene({ crowd: { ...crowd, dense: [0, 99] } }))).toMatch(/dense/);
+  });
+
+  it('dense leaves no hole inside the crowd: every free tile nearer than its ragged rim is taken', () => {
+    const c: SceneCrowd = { ...crowd, count: 150, area: [-10, -8, 10, 6], dense: [0, 6], avoid: [[2, 2, 2, 2]] };
+    const a = crowdLayout(c, [[0, 6]]);
+    const far = (x: number, y: number) => Math.hypot(x / 10, y <= 6 ? (y - 6) / 14 : 0);
+    const rim = Math.max(...a.map((p) => far(p.at[0], p.at[1])));
+    const held = new Set(a.map((p) => p.at.join()));
+    for (let y = -8; y <= 6; y++) for (let x = -10; x <= 10; x++) {
+      const free = !(x === 2 && y === 2) && !(x === 0 && y === 6);
+      if (free && far(x, y) < rim - 0.1) expect(held.has(`${x},${y}`)).toBe(true);
+    }
+    expect(held.has('2,2')).toBe(false);
+    expect(held.has('0,6')).toBe(false);
+  });
+
+  it('takes live 0..1', () => {
+    expect(parseScene(scene({ crowd: { ...crowd, live: 0.25 } }))).toHaveProperty('scene');
+    expect(error(scene({ crowd: { ...crowd, live: 2 } }))).toMatch(/live/);
   });
 
   it('deals the looks round the deck and spreads the first emotes over all of them', () => {

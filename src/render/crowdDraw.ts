@@ -5,7 +5,7 @@
 
 import { carryTurn, type CrowdView, type PlayerAppearance, type StageCarry } from '../shared';
 import { NEAR, type ViewState } from './camera';
-import { CROWD, KEYS, KEY, cellCycle, cellsOf, crowdAnimAt, crowdShown, emitCell, groupKey, lodOf, type CrowdAnim } from './crowd';
+import { CROWD, KEYS, KEY, cellCycle, cellsOf, crowdAnimAt, crowdMoves, crowdShown, emitCell, groupKey, lodOf, stillCell, type CrowdAnim } from './crowd';
 import type { LitModel } from './lighting';
 import type { Pose } from './pose';
 import { cos14, sin14 } from './trig';
@@ -225,7 +225,11 @@ export function createCrowdDraw(
         const look = c.look[i]!;
         if (!lit[look]) continue;
         const lod = lodOf(px);
-        crowdAnimAt(c, i, f.cycle, lens, standLens[look]!, anim);
+        if (crowdMoves(c, look, px)) crowdAnimAt(c, i, f.cycle, lens, standLens[look]!, anim);
+        else {
+          anim.anim = 0;
+          anim.cell = stillCell(i);
+        }
         const step = CROWD.lodStep[lod]!;
         const cell = anim.anim === 0 ? anim.cell : Math.floor(anim.cell / step) * step;
         const key = resolve(look, anim.anim, cell, lod, groupKey(look, anim.anim, cell, lod));

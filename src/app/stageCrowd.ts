@@ -31,6 +31,11 @@ export interface SceneCrowd {
   /** Share of rounds a player just stands, 0..0.9 (default 0.4). */
   readonly rest?: number;
   /**
+   * Share of the `looks` deck (from its first entry) whose players animate, 0..1 (default 1 = everyone). The others,
+   * and any player under a set height on screen, hold a standing pose: a big crowd stays cheap.
+   */
+  readonly live?: number;
+  /**
    * Players appear nearest-first to the camera's `from` framing as the camera pulls out (none at its start, all at its
    * end), so a close-up opens on a few. Needs a `camera`.
    */
@@ -67,7 +72,7 @@ const only = (o: Record<string, unknown>, keys: readonly string[]): string | und
 export function crowdError(c: unknown, fixed: boolean, lookCheck: (player: unknown, look: unknown) => string | null): string | null {
   if (fixed) return 'crowd: not for a fixed scene';
   if (!isObj(c)) return 'crowd: not an object';
-  const bad = only(c, ['count', 'seed', 'area', 'avoid', 'looks', 'emotes', 'period', 'rest', 'grow', 'wave', 'face', 'dense']);
+  const bad = only(c, ['count', 'seed', 'area', 'avoid', 'looks', 'emotes', 'period', 'rest', 'live', 'grow', 'wave', 'face', 'dense']);
   if (bad) return `crowd: no ${bad}`;
   if (!whole(c.count, 1, CROWD_LIMITS.count)) return `crowd: count is 1..${CROWD_LIMITS.count}`;
   if (!whole(c.seed, 0, 0x7fffffff)) return 'crowd: seed is a whole number';
@@ -82,6 +87,7 @@ export function crowdError(c: unknown, fixed: boolean, lookCheck: (player: unkno
   if (!Array.isArray(c.emotes) || c.emotes.length < 1 || c.emotes.length > CROWD_LIMITS.emotes || !c.emotes.every((s) => whole(s, 0, (1 << 20) - 1))) return `crowd: emotes is 1..${CROWD_LIMITS.emotes} seq ids`;
   if (c.period !== undefined && !whole(c.period, CROWD_LIMITS.period[0], CROWD_LIMITS.period[1])) return `crowd: period is ${CROWD_LIMITS.period[0]}..${CROWD_LIMITS.period[1]} ticks`;
   if (c.rest !== undefined && !(typeof c.rest === 'number' && c.rest >= 0 && c.rest <= 0.9)) return 'crowd: rest is 0..0.9';
+  if (c.live !== undefined && !(typeof c.live === 'number' && c.live >= 0 && c.live <= 1)) return 'crowd: live is 0..1';
   if (c.grow !== undefined && typeof c.grow !== 'boolean') return 'crowd: grow is true or false';
   if (c.wave !== undefined) {
     const w = c.wave;
@@ -147,37 +153,39 @@ export const WAVE_TICKS_PER_TILE = 0.15;
  * middle of its own tile, as players do, so a full floor reads as one player a tile.
  */
 const JITTER = 0, TURN = 70;
-/** How fast a `dense` crowd thins toward its rim (the weight is (1 - distance) to this power). */
-const DENSE_FALL = 1.5;
+/** How ragged a `dense` crowd's rim is: the share of the oval's reach over which its last tiles are drawn at random. */
+const DENSE_RIM = 0.1;
 
 /**
- * Who stands where: up to `count` distinct free tiles of the area (not in an `avoid` rectangle, not on or next to a
- * tile of `taken`), chosen by the seed, bodies dealt round the deck, each with its first emote and start delay.
- * A wave starts each player's round `ticksPerTile` per tile of distance from the wave's tile; without one the rounds
- * start at random through the first.
+ * Who stands where: up to `count` distinct free tiles of the area (not in an `avoid` rectangle, not on a tile of
+ * `taken` (scene actors: their neighbours stay free to take), not on or next to a tile of `around` (locs)), chosen by
+ * the seed, bodies dealt round the deck, each with its first emote and start delay. A wave starts each player's
+ * round `ticksPerTile` per tile of distance from the wave's tile; without one the rounds start at random through
+ * the first.
  */
-export function crowdLayout(c: SceneCrowd, taken: readonly SceneAt[] = [], near?: SceneAt): CrowdSpot[] {
+export function crowdLayout(c: SceneCrowd, taken: readonly SceneAt[] = [], near?: SceneAt, around: readonly SceneAt[] = []): CrowdSpot[] {
   const [x0, y0, x1, y1] = c.area;
   const rnd = seeded(c.seed);
   const skip = new Set<number>();
   const key = (x: number, y: number): number => (x + 128) * 256 + (y + 128);
   for (const [a, b, e, f] of c.avoid ?? []) for (let x = a; x <= e; x++) for (let y = b; y <= f; y++) skip.add(key(x, y));
-  for (const [x, y] of taken) for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) skip.add(key(x + i, y + j));
+  for (const [x, y] of taken) skip.add(key(x, y));
+  for (const [x, y] of around) for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) skip.add(key(x + i, y + j));
   const cells: SceneAt[] = [];
   for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (!skip.has(key(x, y))) cells.push([x, y]);
   let n = Math.min(c.count, cells.length);
   if (c.dense) {
-    // Weighted draw without replacement (each cell keyed by u^(1/w), the biggest keys win): weight 1 at the dense
-    // tile, falling to 0 on the oval through the area's edge on each side.
+    // Filled from the dense tile outward over the oval through the area's edge on each side (its distance 1), every
+    // free tile taken up to the rim: a little noise on each tile's distance makes the rim ragged, never a hole inside.
     const [cx, cy] = c.dense;
     const reach = (v: number, lo: number, hi: number, at: number): number => (v - at) / Math.max(1, v < at ? at - lo : hi - at);
     const keyed: { cell: SceneAt; k: number }[] = [];
     for (const cell of cells) {
       const d = Math.hypot(reach(cell[0], x0, x1, cx), reach(cell[1], y0, y1, cy));
       const u = rnd();
-      if (d < 1) keyed.push({ cell, k: Math.pow(u, 1 / Math.pow(1 - d, DENSE_FALL)) });
+      if (d < 1) keyed.push({ cell, k: d + u * DENSE_RIM });
     }
-    keyed.sort((a, b) => b.k - a.k);
+    keyed.sort((a, b) => a.k - b.k);
     n = Math.min(n, keyed.length);
     for (let i = 0; i < n; i++) cells[i] = keyed[i]!.cell;
   } else {

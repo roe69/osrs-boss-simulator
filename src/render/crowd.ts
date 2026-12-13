@@ -18,9 +18,15 @@ export const CROWD = {
   /** A player's height, units: its on-screen size is this over the eye distance. */
   height: 200,
   /** On-screen heights (CSS px) above which a player is drawn at full detail, then at the middle one. */
-  lodPx: [90, 50, 24],
-  /** Model units a vertex cluster spans per detail level (0 = every face); coarser levels merge vertices and drop the faces that collapse. */
-  lodCluster: [0, 16, 26, 40],
+  lodPx: [48, 24, 12],
+  /**
+   * Model units a vertex cluster spans per detail level (0 = every face); coarser levels merge vertices and drop the
+   * faces that collapse. Each spans at most about a pixel and a half at its level's tallest (a player is 200 units
+   * tall), so a far player keeps its shape: clusters of several pixels drew the crowd as blocks.
+   */
+  lodCluster: [0, 6, 10, 16],
+  /** A player of a `live` crowd shorter than this on screen (CSS px) holds still whatever its look. */
+  livePx: 24,
   /** Sampled frames a level skips: farther players share fewer frames, so fewer draw calls. */
   lodStep: [2, 4, 6, 10],
 } as const;
@@ -77,6 +83,17 @@ export function crowdAnimAt(
   out.anim = 0;
   out.cell = standLen > 0 ? Math.floor(((((cycle * rate + i * 37) % standLen) + standLen) % standLen) / standLen * CROWD.standCells) : 0;
 }
+
+/**
+ * Whether player `i` (look `look`, `px` CSS px tall on screen) animates: every player when `live` covers the whole
+ * deck, else only one whose look is among the first `live` of the deck and that is at least `CROWD.livePx` tall. The
+ * rest stand still on a stand frame of their own (`stillCell`), so the runs drawn stay few.
+ */
+export const crowdMoves = (c: Pick<CrowdView, 'live' | 'looks'>, look: number, px: number): boolean =>
+  c.live >= c.looks.length || (look < c.live && px >= CROWD.livePx);
+
+/** The stand frame a still player holds. */
+export const stillCell = (i: number): number => mix(i, 0x51ed) % CROWD.standCells;
 
 /** How many players show at `cycle` (the arrays are ordered nearest first): all, or the share a growing crowd has reached (area follows the camera's pull squared). */
 export function crowdShown(c: Pick<CrowdView, 'count' | 'grow'>, cycle: number): number {

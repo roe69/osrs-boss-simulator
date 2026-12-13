@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CROWD, KEY, KEYS, cellCycle, cellsOf, crowdAnimAt, crowdShown, emitCell, groupKey, lodOf, type CrowdAnim } from './crowd';
+import { CROWD, KEY, KEYS, cellCycle, cellsOf, crowdAnimAt, crowdMoves, crowdShown, emitCell, groupKey, lodOf, stillCell, type CrowdAnim } from './crowd';
 import { lightModel, npcLight, type LitModel } from './lighting';
 import { newPose } from './pose';
 import { VertexWriter, WORDS } from './vertices';
@@ -119,12 +119,22 @@ describe('crowd animation cells', () => {
     expect(seen.size).toBe(2 * 2 * 2 * 4);
   });
 
-  it('detail steps down with the size on screen', () => {
+  it('detail steps down with the size on screen, each level merging about a pixel at most', () => {
     expect(lodOf(100)).toBe(0);
-    expect(lodOf(60)).toBe(1);
-    expect(lodOf(40)).toBe(2);
-    expect(lodOf(20)).toBe(3);
+    expect(lodOf(30)).toBe(1);
+    expect(lodOf(20)).toBe(2);
     expect(lodOf(5)).toBe(3);
+    for (let l = 1; l < 4; l++) expect(CROWD.lodCluster[l]!).toBeLessThanOrEqual((1.5 * CROWD.height) / CROWD.lodPx[l - 1]!);
+  });
+
+  it('a live crowd animates only the first looks of its deck, and only players big enough to see', () => {
+    const c = { live: 2, looks: [{}, {}, {}, {}] } as never;
+    expect(crowdMoves(c, 1, 100)).toBe(true);
+    expect(crowdMoves(c, 2, 100)).toBe(false);
+    expect(crowdMoves(c, 1, CROWD.livePx - 1)).toBe(false);
+    expect(crowdMoves({ live: 4, looks: [{}, {}, {}, {}] } as never, 3, 1)).toBe(true);
+    const cells = new Set(Array.from({ length: 50 }, (_, i) => stillCell(i)));
+    expect(cells.size).toBe(CROWD.standCells);
   });
 });
 
@@ -141,12 +151,13 @@ describe('crowd cell vertices', () => {
 
   it('coarser levels keep fewer faces, every one still a real triangle', () => {
     const m = grid();
-    const counts = [0, 1, 2].map((lod) => emitCell(m, newPose(m), lod, new VertexWriter(64)));
-    expect(counts[0]).toBeGreaterThan(counts[1]!);
-    expect(counts[1]).toBeGreaterThan(counts[2]!);
-    expect(counts[2]).toBeGreaterThan(0);
+    const counts = [0, 1, 2, 3].map((lod) => emitCell(m, newPose(m), lod, new VertexWriter(64)));
+    expect(counts[0]).toBeGreaterThanOrEqual(counts[1]!);
+    expect(counts[1]).toBeGreaterThanOrEqual(counts[2]!);
+    expect(counts[0]).toBeGreaterThan(counts[3]!);
+    expect(counts[3]).toBeGreaterThan(0);
     const w = new VertexWriter(64);
-    emitCell(m, newPose(m), 2, w);
+    emitCell(m, newPose(m), 3, w);
     for (let f = 0; f < w.count; f += 3) {
       const a = w.pos(f), b = w.pos(f + 1), c = w.pos(f + 2);
       expect(a).not.toEqual(b);
