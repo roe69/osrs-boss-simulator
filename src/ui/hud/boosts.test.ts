@@ -44,7 +44,7 @@ describe('Boosts Information', () => {
   it('adds the next buff change in seconds when a boosted skill is up, red under 10 ticks', () => {
     const h = hud({ attack: lv(99, 110) }, 50);
     expect(boostBoxes(h, base).at(-1)).toEqual({ label: 'Buff', value: '30', color: '#ffffff' });
-    expect(boostBoxes(hud({ attack: lv(99, 110) }, 9), base).at(-1)).toMatchObject({ value: '05', color: '#ff6464' });
+    expect(boostBoxes(hud({ attack: lv(99, 110) }, 9), base).at(-1)).toMatchObject({ value: '05', color: '#ff0000' });
     expect(boostBoxes(hud({}, 50), base)).toEqual([]);
     expect(boostBoxes(hud({ attack: lv(99, 90) }, 50), { ...base, nextDebuffChange: 'boosted' }).at(-1)).toMatchObject({ label: 'Debuff' });
     expect(boostBoxes(h, { ...base, nextBuffChange: 'never' }).some((x) => x.label === 'Buff')).toBe(false);

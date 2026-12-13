@@ -197,6 +197,7 @@ export const OSRS_CATEGORIES: readonly OsrsCategory[] = [
       { title: 'Special Attack Counter', rows: plugin('specialCounter') },
       { title: 'Status Bars', rows: plugin('statusBars') },
       { title: 'Tick Counter', rows: plugin('tickCounter') },
+      { title: 'Timers & Buffs', rows: plugin('timers') },
       { title: 'XP Drops', rows: plugin('xpDrops') },
     ],
   },

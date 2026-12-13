@@ -90,6 +90,17 @@ export interface Settings {
     readonly xpDrops: { readonly on: boolean; readonly predictedHit: boolean; readonly group: boolean; readonly icons: boolean; readonly speed: number };
     /** RuneLite Mouse Tooltips: the top menu entry in a box under the cursor. */
     readonly mouseTooltips: { readonly on: boolean };
+    /** RuneLite Timers & Buffs, the timers the engine models: each switch is that timer's config. */
+    readonly timers: {
+      readonly on: boolean;
+      readonly stamina: boolean;
+      readonly overload: boolean;
+      readonly prayerEnhance: boolean;
+      readonly surge: boolean;
+      readonly antipoison: boolean;
+      readonly arceuus: boolean;
+      readonly arceuusCooldown: boolean;
+    };
     /** RuneLite Boosts Information (infoboxes; the panel and notification are not offered). */
     readonly boosts: {
       readonly on: boolean;
@@ -220,6 +231,8 @@ export const DEFAULT_SETTINGS: Settings = {
     npcHighlight: { on: true, trueTile: true },
     xpDrops: { on: true, predictedHit: true, group: true, icons: true, speed: 44 },
     mouseTooltips: { on: true },
+    // TimersAndBuffsConfig defaults (the plugin is on by default): the timers on, the Arceuus cooldowns off.
+    timers: { on: true, stamina: true, overload: true, prayerEnhance: true, surge: true, antipoison: true, arceuus: true, arceuusCooldown: false },
     // BoostsConfig defaults (the plugin is on by default in RuneLite): combat skills, infoboxes, buff change when boosted.
     boosts: { on: true, displayBoosts: 'combat', relativeBoost: false, displayInfoboxes: true, nextBuffChange: 'boosted', nextDebuffChange: 'never', boostThreshold: 0 },
     // DpsConfig defaults: off, every option off.

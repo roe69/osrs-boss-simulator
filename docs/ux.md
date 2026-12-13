@@ -252,6 +252,11 @@ What each plugin holds (defaults):
   272 high. Fill and colours are RuneLite's (hitpoints red, green when poisoned, dark green when venomed; prayer
   teal, lighter with a prayer on; run energy gold; special attack green). RuneLite's "Show restores", "Hide after
   combat delay" and Warmth bar are not here.
+- Timers & Buffs [on]: Stamina, Overload, Prayer enhance, Surge potion, Antipoison/venom timers, Arceuus spells
+  duration [all on]; Arceuus spells cooldown [off]. One infobox per timer the engine runs, in the infobox row after the
+  boosts: RuneLite's GameTimer icon (the potion item, or the Death Charge / thrall spell sprite) and the time left as
+  mm:ss, red under 10 s. Only the timers the engine models are here (no antifire, divine potions, vengeance or
+  freeze; Antipoison/venom is the engine's immunity timers). The Status Bars run bar is brown while stamina runs.
 - Tick Counter [on]: Show Infobox [on]; Show Above Head [off]; Cycle Length 4; Colors: all #d2bea0, 1 #d2bea0,
   2 #d4a84b, 3 #dc8c33, 4 #d67c7c.
 - Tile Grid [off]: Color #ffffff, Opacity 30%, Line width 1.

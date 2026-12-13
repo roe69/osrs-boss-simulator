@@ -179,6 +179,20 @@ export const PLUGIN_GROUPS: readonly RowGroup[] = [
     ],
   },
   {
+    title: 'Timers & Buffs',
+    toggle: 'plugins.timers.on',
+    help: 'An infobox with a countdown for each running potion effect, Death Charge and thrall. Only the timers the simulator models.',
+    rows: [
+      toggle('plugins.timers.stamina', 'Stamina timer'),
+      toggle('plugins.timers.overload', 'Overload timer'),
+      toggle('plugins.timers.prayerEnhance', 'Prayer enhance timer'),
+      toggle('plugins.timers.surge', 'Surge potion timer'),
+      toggle('plugins.timers.antipoison', 'Antipoison/venom timers'),
+      toggle('plugins.timers.arceuus', 'Arceuus spells duration'),
+      toggle('plugins.timers.arceuusCooldown', 'Arceuus spells cooldown'),
+    ],
+  },
+  {
     title: 'Boosts Information',
     toggle: 'plugins.boosts.on',
     help: 'An infobox per boosted or drained skill, and the time to the next stat step.',

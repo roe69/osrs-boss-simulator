@@ -350,6 +350,17 @@ export interface ChatLine {
   readonly tick: TickNo;
 }
 
+/** The timers the Timers & Buffs plugin can show (the ones the engine models). */
+export type HudTimerId =
+  | 'stamina' | 'overload' | 'prayerEnhance' | 'surge' | 'antipoison' | 'antivenom'
+  | 'deathCharge' | 'deathChargeCooldown' | 'thrall' | 'thrallCooldown';
+
+export interface HudTimer {
+  readonly id: HudTimerId;
+  /** Game ticks left, at least 1. */
+  readonly ticksLeft: number;
+}
+
 /** Everything the side panel, orbs and infoboxes show for the local player. */
 export interface PlayerHud {
   readonly skills: SkillLevels;
@@ -380,6 +391,8 @@ export interface PlayerHud {
   readonly xpTotals?: { readonly [K in Skill]?: number };
   /** Special attack bar armed (live varp 301); absent = false. */
   readonly specArmed?: boolean;
+  /** Running timers (stamina, overload, ...) with the ticks left; absent = none. Display only. */
+  readonly timers?: readonly HudTimer[];
   /** Ticks until the next stat step back toward base levels; absent = not reported. Display only. */
   readonly nextStatChange?: number;
   /** Poison or venom running on the player (venom wins); absent = none. Display only, never hashed. */

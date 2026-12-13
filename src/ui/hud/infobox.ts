@@ -8,6 +8,7 @@ import { stoneBox, type HudEnv } from './env';
 import { defenceColor } from './world';
 import type { OverlayPart } from './layout';
 import { boostBoxes } from './boosts';
+import { timerBoxes } from './timers';
 import { createDpsCounter, drawDpsCounter } from './dpsCounter';
 import { createSpecialCounter, type SpecialCount } from './specialCounter';
 import { counterNumber, counterText, createXpTracker } from './xp';
@@ -167,6 +168,7 @@ function drawInfoRow(ctx: CanvasRenderingContext2D, env: HudEnv, snap: WorldSnap
   if (at.on && at.cooldownTicks) items.push(['Atk', String(snap.hud.attackTimer), snap.hud.attackTimer === 0 ? '#00ff00' : '#ffffff']);
   for (const sp of specs) items.push(['', String(sp.count), '#ffffff', undefined, sp.weapon.ids[0]]);
   for (const b of boostBoxes(snap.hud, s.plugins.boosts)) items.push([b.label, b.value, b.color, b.icon]);
+  for (const t of timerBoxes(snap.hud, s.plugins.timers)) items.push([t.label, t.value, t.color, t.sprite, t.item]);
   if (!items.length) return;
   const x0 = row.x + (shared ? 34 : 0);
   items.forEach(([label, value, color, icon, item], i) => box(x0 + i * 34, row.y, label, value, color, icon, item));

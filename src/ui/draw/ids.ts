@@ -2,6 +2,7 @@
 // sprite names (gamevals); ids marked UNVERIFIED have not been checked against decoded pixels.
 
 import type { EquipSlot, HitsplatKind, OverheadIcon, Prayer, SideTab, Skill } from '../../shared';
+import { TIMER_SPRITES } from '../hud/timers';
 
 /** Tab icons, sideicons_interface,N. */
 export const TAB_ICON: Readonly<Record<SideTab, number>> = {
@@ -263,7 +264,7 @@ export function uiSpriteIds(): number[] {
     ...Object.values(SCROLL_TRANS), ...Object.values(SCROLL_PARCHMENT), XP_COUNTER_ICON,
     ...Array.from({ length: 9 }, (_, i) => COMBAT_BOX_OFF + i), ...Array.from({ length: 9 }, (_, i) => COMBAT_BOX_ON + i),
     ...Object.values(AUTO_RETALIATE), ...Object.values(COMBAT_STYLE_ICONS).flatMap((c) => c.icons), HEADICONS_PRAYER, ...Object.values(HITMARK), ...Object.values(HITMARK_OTHER), SPEC_BUTTON, AUTOCAST_SHIELD,
-    PRAYER_GLOW, ...Object.values(SKILL_ICON), ...Object.values(WORN_ICON), EQUIP_SLOT_TILE, CROSS, ...SETTINGS_IDS,
+    PRAYER_GLOW, ...TIMER_SPRITES, ...Object.values(SKILL_ICON), ...Object.values(WORN_ICON), EQUIP_SLOT_TILE, CROSS, ...SETTINGS_IDS,
   ]);
   for (const p of Object.values(PRAYER_ICON)) ids.add(p.on).add(p.off);
   return [...ids].sort((a, b) => a - b);

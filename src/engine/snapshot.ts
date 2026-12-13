@@ -7,6 +7,8 @@ import {
   type ActorView,
   type ChatLine,
   type HitsplatView,
+  type HudTimer,
+  type HudTimerId,
   type ItemTables,
   type MapAnimView,
   type OverheadIcon,
@@ -18,6 +20,7 @@ import {
   type WorldSnapshot,
 } from '../shared';
 import { combatLevel } from './combat';
+import { ENHANCE_DURATION, OVERLOAD_DURATION, STAMINA_DURATION, SURGE_COOLDOWN } from './consumables';
 import { itemName, type Bas } from './items/table';
 import { STAT_TICKS, weaponOf, type NpcInternal, type PlayerInternal } from './state';
 
@@ -212,6 +215,7 @@ export function buildSnapshot(
       xpTotals: Object.fromEntries(Object.entries(p.xpTenths).map(([s, t]) => [s, Math.floor(t / 10)])),
       specArmed: p.specArmed,
       nextStatChange: STAT_TICKS - p.statTicks,
+      ...(hudTimers(p, world.tick).length > 0 ? { timers: hudTimers(p, world.tick) } : {}),
       ...(p.effects?.venom ? { affliction: 'venom' as const } : p.effects?.poison ? { affliction: 'poison' as const } : {}),
       predictedHit: p.predictedHit,
       unlocks: { ...p.unlocks },
@@ -222,6 +226,25 @@ export function buildSnapshot(
     },
     bossBar: boss ? { name: boss.spawn.name, hp: boss.hp, maxHp: boss.maxHp } : null,
   };
+}
+
+/** The player's running timers with the ticks left (the Timers & Buffs plugin's feed). */
+export function hudTimers(p: PlayerInternal, tick: number): HudTimer[] {
+  const out: HudTimer[] = [];
+  const add = (id: HudTimerId, left: number): void => void (left > 0 && out.push({ id, ticksLeft: left }));
+  const length = { stamina: STAMINA_DURATION, overload: OVERLOAD_DURATION, prayer_enhance: ENHANCE_DURATION, surge: SURGE_COOLDOWN } as const;
+  const id = { stamina: 'stamina', overload: 'overload', prayer_enhance: 'prayerEnhance', surge: 'surge' } as const;
+  for (const t of p.timed) {
+    const kind = t.potion.kind;
+    if (kind in length) add(id[kind as keyof typeof id], length[kind as keyof typeof length] - (tick - t.start));
+  }
+  add('antipoison', (p.effects?.poisonImmuneUntil ?? 0) - tick);
+  add('antivenom', (p.effects?.venomImmuneUntil ?? 0) - tick);
+  if (p.deathChargeUntil >= 0) add('deathCharge', p.deathChargeUntil - tick);
+  add('deathChargeCooldown', p.deathChargeReadyTick - tick);
+  if (p.thrall) add('thrall', p.thrall.until - tick);
+  add('thrallCooldown', p.thrallReadyTick - tick);
+  return out;
 }
 
 function structuredCloneSkills(k: PlayerInternal['skills']): PlayerInternal['skills'] {

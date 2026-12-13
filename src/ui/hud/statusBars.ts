@@ -1,6 +1,6 @@
 // Status Bars plugin (RuneLite statusbars): two vertical bars beside the side panel. Shapes, colours and text
 // offsets are the plugin's (StatusBarsOverlay / BarRenderer); "Show restores" and "Hide after combat delay" are not
-// offered (they need the hovered item's restore and a combat timer).
+// offered (they need the hovered item's restore and a combat timer). The run bar turns brown with stamina running.
 
 import type { BarModeSetting, PlayerHud, Settings } from '../../shared';
 import { ORB, SKILL_ICON } from '../draw/ids';
@@ -32,6 +32,7 @@ export const BAR_COLORS = {
   prayer: rgba(50, 200, 200, 175),
   prayerActive: rgba(57, 255, 186, 225),
   energy: rgba(199, 174, 0, 220),
+  stamina: rgba(160, 124, 72, 255),
   special: rgba(3, 153, 0, 195),
 } as const;
 
@@ -46,7 +47,7 @@ export function barSpec(mode: BarMode, h: PlayerHud): BarSpec | null {
     case 'prayer':
       return { current: h.prayerPoints, max: h.skills.prayer.base, color: h.activePrayers.length > 0 ? BAR_COLORS.prayerActive : BAR_COLORS.prayer, icon: SKILL_ICON.prayer };
     case 'runEnergy':
-      return { current: Math.floor(h.runEnergy / 100), max: 100, color: BAR_COLORS.energy, icon: ORB.runIcon };
+      return { current: Math.floor(h.runEnergy / 100), max: 100, color: h.timers?.some((t) => t.id === 'stamina') ? BAR_COLORS.stamina : BAR_COLORS.energy, icon: ORB.runIcon };
     case 'specialAttack':
       return { current: Math.floor(h.specEnergy / 10), max: 100, color: BAR_COLORS.special, icon: ORB.specIcon };
     case 'disabled':

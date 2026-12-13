@@ -57,7 +57,7 @@ export function boostBoxes(h: PlayerHud, o: Options): BoostBox[] {
     const debuffed = shown.some((s) => h.skills[s].current < h.skills[s].base);
     // StatChangeIndicator: the seconds to the step, red under 10 ticks.
     const seconds = String(Math.floor(left * 0.6)).padStart(2, '0');
-    const color = left < 10 ? '#ff6464' : '#ffffff';
+    const color = left < 10 ? '#ff0000' : '#ffffff';
     if (o.nextBuffChange === 'always' || (o.nextBuffChange === 'boosted' && buffed)) out.push({ label: 'Buff', value: seconds, color });
     if (o.nextDebuffChange === 'always' || (o.nextDebuffChange === 'boosted' && debuffed)) out.push({ label: 'Debuff', value: seconds, color });
   }

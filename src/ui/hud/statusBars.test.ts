@@ -27,6 +27,10 @@ describe('Status Bars', () => {
     expect(barSpec('prayer', { ...hud, activePrayers: ['protect_from_magic'] })?.color).toBe(BAR_COLORS.prayerActive);
   });
 
+  it('browns the run bar while stamina runs', () => {
+    expect(barSpec('runEnergy', { ...hud, timers: [{ id: 'stamina', ticksLeft: 50 }] })?.color).toBe(BAR_COLORS.stamina);
+  });
+
   it('fills round(current / max * height) from the bottom and the whole bar at max', () => {
     expect(fillHeight(99, 50, 252)).toBe(127);
     expect(fillHeight(99, 120, 252)).toBe(252);
