@@ -1,10 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
-  BEAM_FLOATS, FLOOR_REACH, FOG_SHEETS, FX_FLOATS, FxWriter, REFLECTION, SPARKLE, SPARKLE_FLOATS, SPOTLIGHT, STAGE_FOG, emitBeams, emitShaft, emitSparkles, sparkleField,
+  FLOOR_REACH, FOG_SHEETS, FX_FLOATS, FxWriter, REFLECTION, SPARKLE, SPARKLE_FLOATS, SPOTLIGHT, STAGE_FOG, emitShaft, emitSparkles, sparkleField,
   spotColor, stageFogColor, type LobbyStage, type LobbyStand,
 } from './fx';
 import { backdropTarget, buildLobbyFx, easeToward, lobbyScene } from './renderer';
-import { LOOT } from './loot';
 import { FX_FRAG } from './shaders/fx';
 import { FRAG, VERT } from './shaders/main';
 
@@ -143,44 +142,6 @@ describe('boss select stage fx', () => {
     emitSparkles(w, decor, field, n, 1, rgb);
     expect(w.count).toBeGreaterThan(6);
     expect(w.count).toBeLessThanOrEqual(6 + 6 * n);
-  });
-
-  it('slides every glow corner toward the eye along its own ray, so the picture stays put', () => {
-    const list = new Float32Array(BEAM_FLOATS);
-    list.set([100, 50, 200, 1, 0.5, 0, 1, 1, 3, 0]);
-    const flat = new FxWriter(16), pulled = new FxWriter(16);
-    emitBeams(flat, list, 1, 1, 0, 100, 50, 900);
-    emitBeams(pulled, list, 1, 1, 0, 100, 50, 900, LOOT.pull);
-    const a = flat.floats(), b = pulled.floats();
-    for (let v = 0; v < 12; v++) {
-      const from = [at(a, v, 0), at(a, v, 1), at(a, v, 2)], to = [at(b, v, 0), at(b, v, 1), at(b, v, 2)];
-      const d0 = Math.hypot(100 - from[0]!, 50 - from[1]!, 900 - from[2]!), d1 = Math.hypot(100 - to[0]!, 50 - to[1]!, 900 - to[2]!);
-      expect(d0 - d1).toBeCloseTo(LOOT.pull, 3);
-      // Same ray: the offset is parallel to the vector to the eye.
-      const off = [to[0]! - from[0]!, to[1]! - from[1]!, to[2]! - from[2]!], ray = [100 - from[0]!, 50 - from[1]!, 900 - from[2]!];
-      const cross = [off[1]! * ray[2]! - off[2]! * ray[1]!, off[2]! * ray[0]! - off[0]! * ray[2]!, off[0]! * ray[1]! - off[1]! * ray[0]!];
-      for (const c of cross) expect(Math.abs(c)).toBeLessThan(1e-2);
-    }
-  });
-
-  it('builds a loot glow as a halo and a floor pool, never taller than about an item, fading with height', () => {
-    const w = new FxWriter(16), list = new Float32Array(BEAM_FLOATS);
-    list.set([100, 50, 200, 1, 0.5, 0, 1, 1, 3, 0]);
-    emitBeams(w, list, 1, 1, 0, 100, 50, 900);
-    expect(w.count).toBe(12);
-    const d = w.floats();
-    const top = (v: number) => at(d, v, 1);
-    // Halo (first quad) stays within its radius of the item; the pool (second) lies flat just above the floor.
-    for (let v = 0; v < 6; v++) expect(Math.abs(top(v) - 50)).toBeLessThanOrEqual(LOOT.haloRadius + 1e-3);
-    for (let v = 6; v < 12; v++) expect(top(v)).toBe(50 - LOOT.poolLift);
-    // The halo stands behind the item, away from the eye (100, 900): farther than the item's z of 200.
-    for (let v = 0; v < 6; v++) expect(at(d, v, 2)).toBeCloseTo(200 - LOOT.haloBack, 6);
-    const low = at(d, 6, 9);
-    list[BEAM_FLOATS - 1] = 300;
-    w.reset();
-    emitBeams(w, list, 1, 1, 0, 100, 50, 900);
-    expect(at(w.floats(), 6, 9)).toBeLessThan(low);
-    expect(at(w.floats(), 0, 9)).toBeCloseTo(LOOT.haloGain, 6);
   });
 
   it('aims the backdrop at the boss axis in clip space and eases it frame-rate independently', () => {

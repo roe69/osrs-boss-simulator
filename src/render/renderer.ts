@@ -5,7 +5,7 @@ import {
   TILE_UNITS, carryPoint, carryTurn, transparencyAt,
   type ActorAnchor, type ActorKey, type ActorView, type Assets, type CreateRenderer, type FrameData, type FrameInput,
   type FrameResult, type Framemap, type GroundView,
-  type LocalPoint, type NpcDef, type PickResult, type RenderOptions, type Renderer, type SceneSpec, type ScreenPoint, type SeqDef,
+  type LocalPoint, type NpcDef, type PickResult, type PlayerAppearance, type RenderOptions, type Renderer, type SceneSpec, type ScreenPoint, type SeqDef,
   type SeqPlay, type Tile, type TileQuad, type WorldSnapshot,
 } from '../shared';
 import { NEAR, OrbitCamera, pixelRay, projectPoint, viewProjection, type ViewState } from './camera';
@@ -14,13 +14,13 @@ import { paintRuns } from './order';
 import { PickBuffer } from './pick';
 import {
   FX_FLOATS, FxWriter, REFLECTION, SPARKLE, SPARKLE_FLOATS, SPOTLIGHT, STAGE_CLIP_Y, STAGE_FOG, emitBackdrop, emitFloor, emitFogSheets, emitShaft,
-  BEAM_FLOATS, emitBeams, emitSparkles, sparkleField, spotColor, stageFogColor, type LobbyStage,
+  emitSparkles, sparkleField, spotColor, stageFogColor, type LobbyStage,
 } from './fx';
 import { LOOT, bobAt, beamTint, dropAt, orbitAt, smooth, tumbleAt, type LootTint } from './loot';
 import { cos11, cos14, sin11, sin14 } from './trig';
 import { ICON_BRIGHTNESS, ICON_H, ICON_W, iconRgba, rasterIcon, stackDef } from './icon';
 import type { LitModel } from './lighting';
-import { ModelStore } from './models';
+import { ModelStore, seqHands } from './models';
 import { createPalette } from './palette';
 import { actionFrame, applyFrame, applyInterleaved, lerpPose, newPose, resetPose, seqCycles, seqFrameAt, spotDone, turnPose, type Pose } from './pose';
 import { createCrowdDraw, type CrowdStats } from './crowdDraw';
@@ -323,11 +323,8 @@ const createSimRenderer = (canvas: HTMLCanvasElement, assets: Assets, initial: R
   const spotRgb: [number, number, number] = [0, 0, 0];
   /** The lit stands this frame: x, z, radius, weight each (uSpotA / uSpotB), and the dyn fx ranges. */
   const spot = new Float32Array(8);
-  let shaftVerts = 0, glintVerts = 0, beamVerts = 0;
-  /** This frame's loot beams (fx.ts BEAM_FLOATS each, MAX_BEAMS) and the scratch point of an item's motion. */
-  const MAX_BEAMS = 32;
-  const beams = new Float32Array(MAX_BEAMS * BEAM_FLOATS);
-  let beamCount = 0;
+  let shaftVerts = 0, glintVerts = 0;
+  /** The scratch point of an item's motion. */
   const lootPt: number[] = [0, 0, 0];
   const tumbleM = new Float32Array(9);
   // One tint per beam colour (never built per frame).
@@ -425,6 +422,14 @@ const createSimRenderer = (canvas: HTMLCanvasElement, assets: Assets, initial: R
    * Pose a model for a seq (optionally interleaved over a movement seq) at a fractional cycle. `turns`: a loc's
    * baked rotation, undone while the frames apply (turnPose).
    */
+  /** A player's model with the hand items of the action seq while it plays (seqHands); the worn look until they load. */
+  const playerModel = (look: PlayerAppearance, action: SeqPlay | null, cycle: number, dead?: boolean): LitModel | null => {
+    const act = action ? assets.seq(action.seqId) : undefined;
+    const c = opts.smoothAnimations ? cycle : Math.floor(cycle);
+    const shown = act && actionFrame(act, c - action!.startCycle, dead === true) ? seqHands(look, act) : look;
+    return (shown !== look && models.player(shown)) || models.player(look);
+  };
+
   const posed = (
     m: LitModel, action: SeqPlay | null, base: number, cycle: number, interleaveOk: boolean, dead = false, turns = 0,
   ): Pose => {
@@ -693,7 +698,7 @@ const createSimRenderer = (canvas: HTMLCanvasElement, assets: Assets, initial: R
       for (const a of snap.actors) {
         const p = points.get(a.key)!;
         const def = npcDef(a);
-        const m = a.kind === 'npc' && a.npcId != null ? models.npc(a.npcId) : a.appearance ? models.player(a.appearance) : null;
+        const m = a.kind === 'npc' && a.npcId != null ? models.npc(a.npcId) : a.appearance ? playerModel(a.appearance, a.actionSeq, frame.cycle, a.dead) : null;
         const mv = motion.get(a.key);
         const orientation = carry?.views.has(a) ? ((mv ? mv.current : a.orientation) + turnBy) & 2047 : mv ? mv.current : a.orientation;
         let top = -2 * TILE_UNITS;
@@ -756,7 +761,6 @@ const createSimRenderer = (canvas: HTMLCanvasElement, assets: Assets, initial: R
       }
 
       // Floating item models (stage embed scenes): pitched as their icon (xan2d), turning about the vertical.
-      beamCount = 0;
       for (const o of snap.objs ?? []) {
         const def = assets.obj(o.item);
         // An item drawn as an npc's model (a pet): that npc idling on its stand seq, moved and rolled like any item;
@@ -785,16 +789,6 @@ const createSimRenderer = (canvas: HTMLCanvasElement, assets: Assets, initial: R
         // A circling item keeps its ring level: the ground under the circle's centre, not under itself.
         const [ox, oz] = o.orbit ? carried(o, (o.orbit.x - bx) * TILE_UNITS, (o.orbit.y - by) * TILE_UNITS) : [x, z];
         const gy = groundAt(ox, oz, o.tile.plane);
-        if (o.beam && beamCount < MAX_BEAMS) {
-          const rise = smooth((frame.cycle - o.beam.from) / LOOT.rise) * (o.grow ?? 1);
-          if (rise > 0.002) {
-            const b = beamCount++ * BEAM_FLOATS;
-            beams[b] = x; beams[b + 1] = gy; beams[b + 2] = z;
-            beams[b + 3] = o.beam.rgb[0] / 255; beams[b + 4] = o.beam.rgb[1] / 255; beams[b + 5] = o.beam.rgb[2] / 255;
-            beams[b + 6] = rise; beams[b + 7] = creature ? 1 : o.scale / 128; beams[b + 8] = ((o.orbit?.phase ?? 0) * 17 + o.tile.x * 7 + o.tile.y * 13) % 17;
-            beams[b + 9] = up;
-          }
-        }
         if (sc < 1) continue;
         if (o.tumble) tumbleAt(o.tumble, frame.cycle, tumbleM);
         const at: Placement = {
@@ -1118,7 +1112,7 @@ const createSimRenderer = (canvas: HTMLCanvasElement, assets: Assets, initial: R
    */
   function buildSpots(): void {
     spot.fill(0);
-    shaftVerts = glintVerts = beamVerts = 0;
+    shaftVerts = glintVerts = 0;
     if (!lobby) return;
     const stands = lobby.stage.stands, sp = renderer.stageSpots;
     fxDyn.reset();
@@ -1144,9 +1138,6 @@ const createSimRenderer = (canvas: HTMLCanvasElement, assets: Assets, initial: R
       if (pass === 0) shaftVerts = fxDyn.count;
     }
     glintVerts = fxDyn.count - shaftVerts;
-    // Loot beams last (their own mode), facing the eye like the shafts.
-    emitBeams(fxDyn, beams, beamCount, rx, rz, view.eyeX, view.eyeY, view.eyeZ, LOOT.pull);
-    beamVerts = fxDyn.count - shaftVerts - glintVerts;
     if (fxDyn.count > 0) {
       gl.bindBuffer(gl.ARRAY_BUFFER, fxDynBuf);
       gl.bufferData(gl.ARRAY_BUFFER, fxDyn.floats(), gl.STREAM_DRAW);
@@ -1158,7 +1149,7 @@ const createSimRenderer = (canvas: HTMLCanvasElement, assets: Assets, initial: R
    * no depth writes. Leaves blending off.
    */
   function drawSpotFx(vp: Float32Array): void {
-    if (shaftVerts + glintVerts + beamVerts === 0) return;
+    if (shaftVerts + glintVerts === 0) return;
     useFx(vp, 4);
     gl.enable(gl.BLEND);
     gl.blendFuncSeparate(gl.ONE, gl.ONE, gl.ZERO, gl.ONE);
@@ -1168,13 +1159,6 @@ const createSimRenderer = (canvas: HTMLCanvasElement, assets: Assets, initial: R
       gl.uniform1i(fxMode, 5);
       gl.uniform2f(fxPx, 2 / Math.max(1, view.width), 2 / Math.max(1, view.height));
       gl.drawArrays(gl.TRIANGLES, shaftVerts, glintVerts);
-    }
-    if (beamVerts > 0) {
-      // Premultiplied: light added, the floor behind dimmed a little, so the colour survives a pale floor. Depth tested
-      // against models, but the corners were slid toward the eye (LOOT.pull) so terrain, walls and relief never cut it.
-      gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
-      gl.uniform1i(fxMode, 6);
-      gl.drawArrays(gl.TRIANGLES, shaftVerts + glintVerts, beamVerts);
     }
     gl.disable(gl.BLEND);
     gl.enable(gl.CULL_FACE);

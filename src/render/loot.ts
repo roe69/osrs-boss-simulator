@@ -11,23 +11,8 @@ export const LOOT = {
   /** The bounce after landing: cycles and height in units. */
   bounce: 14,
   bounceHeight: 26,
-  /** A rarity glow's swell from nothing to full size, cycles. */
-  rise: 36,
-  /** The halo round the item: radius in units per 128 of item scale (about one item height), peak brightness. */
-  haloRadius: 56,
-  haloGain: 1,
-  /** The light pool on the floor under the item: radius, peak brightness, and the height (units per scale) that fades it out. */
-  poolRadius: 84,
-  poolGain: 0.9,
-  poolReach: 170,
-  /** The halo stands this far (units per 128 of scale) behind the item, away from the eye; the pool floats this far over the floor. */
-  haloBack: 48,
-  poolLift: 24,
-  /** The glow slides this far (units per 128 of scale) toward the eye along each corner's ray: terrain never cuts it, a model in front of it still hides it. */
-  pull: 120,
-  /** Share (of 128) the item under a beam is pulled toward the beam's hue and lifted toward `tintLight` lightness. */
+  /** Share (of 128) the item under a beam is pulled toward the beam's hue; its lightness and saturation are kept. */
   tintAmount: 20,
-  tintLight: 100,
 } as const;
 
 /** 0..1 eased: slow at both ends. */
@@ -46,13 +31,16 @@ export interface Orbit {
   readonly period: number;
   /** Turns (0..1) the circle is ahead at cycle 0. */
   readonly phase: number;
+  /** The centre slides to (x, y) from the glide's point between its cycles `from` and `to` (a moving boss). */
+  readonly glide?: { readonly x: number; readonly y: number; readonly from: number; readonly to: number };
 }
 
 /** The point (world tiles) on the circle at a client cycle, written into out[0..1]. */
 export function orbitAt(o: Orbit, cycle: number, out: number[]): void {
-  const a = 2 * Math.PI * (o.phase + cycle / o.period);
-  out[0] = o.x + Math.cos(a) * o.radius;
-  out[1] = o.y + Math.sin(a) * o.radius;
+  const a = 2 * Math.PI * (o.phase + cycle / o.period), g = o.glide;
+  const u = g && cycle < g.to ? Math.max(0, (cycle - g.from) / (g.to - g.from)) : 1;
+  out[0] = (g ? g.x + (o.x - g.x) * u : o.x) + Math.cos(a) * o.radius;
+  out[1] = (g ? g.y + (o.y - g.y) * u : o.y) + Math.sin(a) * o.radius;
 }
 
 export interface Tumble {
@@ -140,7 +128,7 @@ export function dropAt(d: Drop, tx: number, ty: number, rest: number, arc: numbe
 /** A model tint (the dynamic emitter's shape). */
 export interface LootTint { readonly h: number; readonly s: number; readonly l: number; readonly amount: number }
 
-/** The tint a beam colour (r, g, b 0..255) gives the item under it: its hue (0..63) a little, and a lift. */
+/** The tint a beam colour (r, g, b 0..255) gives the item under it: its hue (0..63) a little, no lift (the item is not a light). */
 export function beamTint(r: number, g: number, b: number): LootTint {
   const mx = Math.max(r, g, b), d = mx - Math.min(r, g, b);
   let hue = 0;
@@ -149,8 +137,8 @@ export function beamTint(r: number, g: number, b: number): LootTint {
     else if (mx === g) hue = (b - r) / d + 2;
     else hue = (r - g) / d + 4;
   }
-  return { h: Math.min(63, Math.round((hue / 6) * 64)), s: -1, l: LOOT.tintLight, amount: LOOT.tintAmount };
+  return { h: Math.min(63, Math.round((hue / 6) * 64)), s: -1, l: -1, amount: LOOT.tintAmount };
 }
 
-/** The cycle a dropped item has landed and its glow may swell. */
+/** The cycle a dropped item has landed. */
 export const landedAt = (d: Drop): number => d.start + LOOT.fall;

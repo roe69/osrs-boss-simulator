@@ -11,8 +11,7 @@
 // width share). uMode 4: the
 // shaft, a quad through the axis (normal: across -1..1, up 0..1) shaped soft and narrowing upward, added on.
 // uMode 5: a glint, a screen-facing quad (normal: corner, half size px; uPx = 2 / viewport) drawn as a soft round speck,
-// added on. Both carry colour in rgb and brightness in alpha. uMode 6: a loot glow (fx.ts emitBeams), a halo quad facing the eye
-// or a pool quad on the floor (normal: corner -1..1 twice, seed): a soft round blob, pulsing, premultiplied over the frame.
+// added on. Both carry colour in rgb and brightness in alpha.
 
 export const FX_VERT = `#version 300 es
 precision highp float;
@@ -25,10 +24,8 @@ uniform vec2 uPx;
 out vec4 vColor;
 out vec2 vClip;
 out vec3 vWorld;
-out float vSeed;
 void main() {
   vColor = aColor;
-  vSeed = aNormal.z;
   vClip = aPos.xy;
   vWorld = aPos;
   if (uMode == 1) {
@@ -39,7 +36,7 @@ void main() {
     p.xy += aNormal.xy * aNormal.z * uPx * p.w;
     gl_Position = p;
   } else {
-    if (uMode == 4 || uMode == 6) vClip = aNormal.xy;
+    if (uMode == 4) vClip = aNormal.xy;
     gl_Position = uViewProj * vec4(aPos, 1.0);
   }
 }
@@ -61,7 +58,6 @@ uniform vec4 uSpotLook;
 in vec4 vColor;
 in vec2 vClip;
 in vec3 vWorld;
-in float vSeed;
 out vec4 outColor;
 
 float hash2(vec2 p) {
@@ -136,17 +132,6 @@ void main() {
     float a = exp(-x * x * 2.6) * smoothstep(0.0, 0.18, vClip.y) * (1.0 - smoothstep(0.35, 1.0, vClip.y));
     float mist = 0.55 + 0.9 * fbm(vec2(vWorld.x + vWorld.z, vWorld.y) / 520.0 + vec2(0.0, uTime * 0.04));
     outColor = vec4(vColor.rgb * (vColor.a * a * mist), 1.0);
-  } else if (uMode == 6) {
-    // A loot glow (halo round an item, or the pool of light on the floor under it): a soft round blob, a little
-    // brighter at the middle, breathing slowly and barely, nothing past the quad's inscribed circle. Drawn premultiplied over the
-    // frame (blend ONE, 1 - a) so it adds light but keeps its colour on a pale floor, dimming what is behind it by at most 0.2.
-    float r2 = dot(vClip, vClip);
-    float core = exp(-r2 * 12.0);
-    float glow = exp(-r2 * 4.0) * (1.0 - smoothstep(0.55, 1.0, sqrt(r2)));
-    float pulse = 0.95 + 0.05 * sin(uTime * 0.9 + vSeed * 1.9);
-    float cov = clamp((core * 0.45 + glow * 0.6) * vColor.a * pulse, 0.0, 1.0);
-    vec3 col = mix(vColor.rgb, vec3(1.0), core * 0.2);
-    outColor = vec4(col * cov * 0.95, cov * 0.2);
   } else if (uMode == 5) {
     // A soft round speck of dust in the light, nothing past the quad's inscribed circle.
     float r2 = dot(vClip, vClip);

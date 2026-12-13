@@ -105,8 +105,8 @@ describe('loot motion', () => {
     expect([smooth(-1), smooth(0), smooth(0.5), smooth(1), smooth(3)]).toEqual([0, 0, 0.5, 1, 1]);
   });
 
-  it('tints an item with its beam hue (0..63), a lift and the saturation left alone', () => {
-    expect(beamTint(255, 0, 0)).toEqual({ h: 0, s: -1, l: LOOT.tintLight, amount: LOOT.tintAmount });
+  it('tints an item with its beam hue (0..63), its lightness and saturation left alone', () => {
+    expect(beamTint(255, 0, 0)).toEqual({ h: 0, s: -1, l: -1, amount: LOOT.tintAmount });
     expect(beamTint(0, 255, 0).h).toBe(21);
     expect(beamTint(0, 0, 255).h).toBe(43);
     expect(beamTint(176, 96, 255).h).toBeGreaterThan(43);
