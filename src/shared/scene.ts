@@ -371,6 +371,8 @@ export interface PlayerHud {
   readonly xpTotals?: { readonly [K in Skill]?: number };
   /** Special attack bar armed (live varp 301); absent = false. */
   readonly specArmed?: boolean;
+  /** Poison or venom running on the player (venom wins); absent = none. Display only, never hashed. */
+  readonly affliction?: 'poison' | 'venom';
   /** Predicted hit shown beside xp drops, null = none. */
   readonly predictedHit: number | null;
   /** Loadout unlocks (Deadeye / Mystic Vigour take the Eagle Eye / Mystic Might slots). */

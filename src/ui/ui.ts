@@ -8,6 +8,7 @@ import { createTextRenderer } from './draw/text';
 import { createChatbox } from './hud/chatbox';
 import type { HudEnv } from './hud/env';
 import { createInfoboxes } from './hud/infobox';
+import { drawStatusBars } from './hud/statusBars';
 import { computeLayout, inside, type HudLayout } from './hud/layout';
 import { createHudMover, drawMovable, screenKey } from './hud/move';
 import { createTopLayer } from './hud/top';
@@ -645,6 +646,7 @@ export const createUi: CreateUi = (deps: UiDeps): Ui => {
     }
     infoboxes.draw(ctx, f.snapshot, f.now, f.fps);
     for (const p of [...panels].reverse()) p.draw(ctx, f);
+    drawStatusBars(ctx, env, env.predict.apply(f.snapshot.hud));
     addon?.drawPanels?.(ctx, env, f.snapshot);
     allSettings.draw(ctx, f);
     if (altHeld || mover.dragging) drawMovable(ctx, layout, mover.dragging, infoboxes.drawn());

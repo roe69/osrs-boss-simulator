@@ -107,6 +107,8 @@ const tile = (key: 'trueTile' | 'hoverTile' | 'destinationTile', label: string):
   return [toggle(`${p}.on`, label), color(`${p}.color`, `${label} colour`), range(`${p}.width`, `${label} width`, 0.5, 5, 0.5), toggle(`${p}.cornersOnly`, `${label} corners only`)];
 };
 
+const BAR_MODES = [['disabled', 'Disabled'], ['hitpoints', 'Hitpoints'], ['prayer', 'Prayer'], ['runEnergy', 'Run Energy'], ['specialAttack', 'Special Attack']] as const;
+
 /** Plugins drawer (ux.md 6), only the plugins the Settings contract carries. */
 export const PLUGIN_GROUPS: readonly RowGroup[] = [
   {
@@ -173,6 +175,18 @@ export const PLUGIN_GROUPS: readonly RowGroup[] = [
       toggle('plugins.keyRemapping.remapFKeys', 'Remap F-keys'),
       ...Array.from({ length: 12 }, (_, i) => key(`plugins.keyRemapping.f${i + 1}`, `F${i + 1}`)),
       key('plugins.keyRemapping.esc', 'ESC'),
+    ],
+  },
+  {
+    title: 'Status Bars',
+    toggle: 'plugins.statusBars.on',
+    help: 'Bars beside the side panel for hitpoints, prayer, run energy or special attack. Shown while the side panel is open.',
+    rows: [
+      toggle('plugins.statusBars.counters', 'Show counters'),
+      toggle('plugins.statusBars.icons', 'Show icons'),
+      choice('plugins.statusBars.left', 'Left bar', BAR_MODES),
+      choice('plugins.statusBars.right', 'Right bar', BAR_MODES),
+      { ...num('plugins.statusBars.barWidth', 'Bar width', 3, 40), help: 'The width of the status bars in the modern resizable layout.' },
     ],
   },
   {

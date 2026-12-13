@@ -228,6 +228,12 @@ What each plugin holds (defaults):
   the Sound Effects volume). Every Nth tick of a fight or replay plays the game's tick sound (3929), alternating
   with the tock sound (3930) when its volume is above 0; a tock with no volume plays the tick, as in RuneLite.
 - Mouse Tooltips [on]: what a left click does, in a box under the cursor.
+- Status Bars [off]: Show counters [off]; Show icons [on]; Left bar Hitpoints; Right bar Prayer (Disabled,
+  Hitpoints, Prayer, Run Energy, Special Attack); Bar width 20 (3..40, the modern layout only). Two vertical bars drawn
+  over the open side panel: fixed and classic 20 x 252 on either side of its content, modern both left of the panel,
+  272 high. Fill and colours are RuneLite's (hitpoints red, green when poisoned, dark green when venomed; prayer
+  teal, lighter with a prayer on; run energy gold; special attack green). RuneLite's "Show restores", "Hide after
+  combat delay" and Warmth bar are not here.
 - Tick Counter [on]: Show Infobox [on]; Show Above Head [off]; Cycle Length 4; Colors: all #d2bea0, 1 #d2bea0,
   2 #d4a84b, 3 #dc8c33, 4 #d67c7c.
 - Tile Grid [off]: Color #ffffff, Opacity 30%, Line width 1.

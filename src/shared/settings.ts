@@ -90,12 +90,23 @@ export interface Settings {
     readonly xpDrops: { readonly on: boolean; readonly predictedHit: boolean; readonly group: boolean; readonly icons: boolean; readonly speed: number };
     /** RuneLite Mouse Tooltips: the top menu entry in a box under the cursor. */
     readonly mouseTooltips: { readonly on: boolean };
+    /** RuneLite Status Bars: counters, icons, the two bars' modes and the modern layout's bar width (3..40). */
+    readonly statusBars: {
+      readonly on: boolean;
+      readonly counters: boolean;
+      readonly icons: boolean;
+      readonly left: BarModeSetting;
+      readonly right: BarModeSetting;
+      readonly barWidth: number;
+    };
     /** RuneLite Metronome: a sound every tickCount ticks (0 = none), tick then tock, volumes 0..127 of the client's scale. */
     readonly metronome: { readonly on: boolean; readonly tickCount: number; readonly tickVolume: number; readonly tockVolume: number };
     /** RuneLite Key Remapping: KeyboardEvent.code per key ('' = none); a pressed source acts as the key it replaces. */
     readonly keyRemapping: KeyRemapping;
   };
 }
+
+export type BarModeSetting = 'disabled' | 'hitpoints' | 'prayer' | 'runEnergy' | 'specialAttack';
 
 export interface KeyRemapping {
   readonly on: boolean;
@@ -195,6 +206,8 @@ export const DEFAULT_SETTINGS: Settings = {
     npcHighlight: { on: true, trueTile: true },
     xpDrops: { on: true, predictedHit: true, group: true, icons: true, speed: 44 },
     mouseTooltips: { on: true },
+    // StatusBarsConfig defaults: off, icons on, counters off, hitpoints left, prayer right, width 20.
+    statusBars: { on: false, counters: false, icons: true, left: 'hitpoints', right: 'prayer', barWidth: 20 },
     // MetronomePluginConfiguration defaults: off, every tick, tick volume 96, tock silent.
     metronome: { on: false, tickCount: 1, tickVolume: 96, tockVolume: 0 },
     // KeyRemappingConfig defaults: plugin off, camera on WASD, F1..F12 on 1..0 - =, Esc on Esc.

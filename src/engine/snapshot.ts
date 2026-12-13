@@ -206,6 +206,7 @@ export function buildSnapshot(
       xpDrops: { ...p.xpDrops },
       xpTotals: Object.fromEntries(Object.entries(p.xpTenths).map(([s, t]) => [s, Math.floor(t / 10)])),
       specArmed: p.specArmed,
+      ...(p.effects?.venom ? { affliction: 'venom' as const } : p.effects?.poison ? { affliction: 'poison' as const } : {}),
       predictedHit: p.predictedHit,
       unlocks: { ...p.unlocks },
       ...(p.deathsAvoided > 0 ? { deathsAvoided: p.deathsAvoided } : {}),
