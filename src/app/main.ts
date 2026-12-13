@@ -254,6 +254,8 @@ async function boot(): Promise<void> {
   let scenePlay: { front: number; origin: number; empty: boolean; player: ReturnType<typeof createScenePlayer>; placed?: number; t0: number; held?: boolean; stop?: number } | null = null;
   /** The scene's frame for an engine tick: a leaving scene plays nothing new. */
   const sceneFrame = (tick: number): SceneFrame => scenePlay!.player.frame(scenePlay!.stop !== undefined ? Math.min(tick, scenePlay!.stop) : tick);
+  /** Scene plays so far: each gets actor keys of its own (createScenePlayer `gen`). */
+  let scenePlays = 0;
   let sceneCarried: { sf: SceneFrame; views: Set<object> } | null = null;
   let sceneAsks = 0;
   // A scene loc's posed size for the fit=front camera, measured once (a yew stands far taller than a player).
@@ -866,7 +868,7 @@ async function boot(): Promise<void> {
     if (stageScene?.fixed) {
       if (!scenePlay) {
         void warm(lobbyModels[front]!);
-        scenePlay = { front, origin: front, empty: fitEmpty, player: createScenePlayer(stageScene, anchorOf(front), sceneDefs, engine.world.tick), t0: engine.world.tick };
+        scenePlay = { front, origin: front, empty: fitEmpty, player: createScenePlayer(stageScene, anchorOf(front), sceneDefs, engine.world.tick, false, ++scenePlays), t0: engine.world.tick };
       } else if (soloNext >= 0 && soloNext !== scenePlay.front && scenePlay.placed !== soloNext) {
         // A solo swap: the crowd beside the boss sets off for its tiles round the next boss now, while the old one
         // despawns, so nobody stands where the new one grows in.
@@ -885,7 +887,7 @@ async function boot(): Promise<void> {
         void warm(lobbyModels[front]!);
         // It grows in standing still: its clock starts once it is full size (below).
         const held = !!scenePresence;
-        scenePlay = { front, origin: front, empty: fitEmpty, player: createScenePlayer(stageScene, anchorOf(front), sceneDefs, engine.world.tick, held), t0: held ? Infinity : engine.world.tick, held };
+        scenePlay = { front, origin: front, empty: fitEmpty, player: createScenePlayer(stageScene, anchorOf(front), sceneDefs, engine.world.tick, held, ++scenePlays), t0: held ? Infinity : engine.world.tick, held };
       }
     } else scenePlay = null;
     let sceneAnimating = false;
