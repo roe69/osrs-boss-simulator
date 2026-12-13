@@ -73,6 +73,21 @@ describe('EncounterContext', () => {
     s.ctx().setScreenDarkness(0);
     s.engine.runTick([]);
     expect('screenDarkness' in s.engine.snapshot()).toBe(false);
+    expect('screenFade' in s.engine.snapshot()).toBe(false);
+  });
+
+  it('setScreenDarkness with client cycles carries screenFade, dropped again by a call without', () => {
+    const s = setup();
+    s.ctx().setScreenDarkness(255, 50);
+    s.engine.runTick([]);
+    expect(s.engine.snapshot()).toMatchObject({ screenDarkness: 255, screenFade: 50 });
+    s.ctx().setScreenDarkness(0, 50);
+    s.engine.runTick([]);
+    expect('screenDarkness' in s.engine.snapshot()).toBe(false);
+    expect(s.engine.snapshot().screenFade).toBe(50);
+    s.ctx().setScreenDarkness(100);
+    s.engine.runTick([]);
+    expect('screenFade' in s.engine.snapshot()).toBe(false);
   });
 
   it('queueHitIf drops the hit when cancelIf is true at prayerTick', () => {

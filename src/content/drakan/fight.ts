@@ -8,7 +8,7 @@ import type {
 } from '../../shared';
 import { Collision } from '../../shared';
 import {
-  ATTACK, BAND, BLINK, BLINK_TILE, BOLT, BOLT_FLIGHT, BOLT_PROJ_OFFSET, BOLT_SPAWN, DEATH, DODGE, DRAKAN_START, DUST_DELAY,
+  ATTACK, BAND, BLINK, BLINK_TILE, BOLT, BOLT_FLIGHT, BOLT_PROJ_OFFSET, BOLT_SPAWN, DEATH, DODGE, DRAKAN_START, DUST_DELAY, FADE_OVERLAY,
   FADE, FLOOD, FOLLOW_AFTER, HAZARD_AREA, HEAL_SHARE, HIT, JAB_TILES, LIGHTNING, LUNGE, NPC, P1_CLOCK, PHASE2, PHASE2_HP,
   PHASE3_HP, PLAYER_CAP, PLAYER_START, POOL, PORTAL_BATCH, PORTALS, PUNISH, ROTATION, ROTATION_RANK, ROTATION_THEN, SEQ,
   SIZE, SOUND, SPIN_CALL_FAST, SPIN_CALL_SLOW, SPIN_RING, SPIN_SOUND_EARLY, SPOT, STAB_BACK, STAB_DELAY, STAB_FRONT,
@@ -196,6 +196,10 @@ export function createFight(ctx: EncounterContext): DrakanInstance {
   const atB = (at: number, fn: (n: NpcState, c: EncounterContext) => void) => bossQ.push({ at, fn });
   const atW = (at: number, fn: (c: EncounterContext) => void) => worldQ.push({ at, fn });
   const atA = (at: number, fn: (c: EncounterContext) => void) => afterQ.push({ at, fn });
+
+  // Black from the first tick (the fade out ran 2 ticks before his spawn), faded in on T+2.
+  ctx.setScreenDarkness(255, 0);
+  atW(ctx.now + FADE_OVERLAY.inTick, (c) => c.setScreenDarkness(0, FADE_OVERLAY.cycles));
 
   const mark = (c: EncounterContext, tiles: readonly Tile[], delay: number) => {
     if (struckTick !== c.now) struck = [];
@@ -1171,7 +1175,7 @@ export function createFight(ctx: EncounterContext): DrakanInstance {
         // A tick after the kill his post-combat form and the fade to black; the cutscene 3 after it (A t2472, C t1138).
         if (c.now === deathTick + DEATH.transform) {
           c.transformNpc(n, { npcId: NPC.dead, standSeq: SEQ.deadStand, walkSeq: SEQ.deadWalk });
-          c.setScreenDarkness(255);
+          c.setScreenDarkness(255, FADE_OVERLAY.cycles);
         }
         if (c.now >= deathTick + DEATH.end && !ended) {
           ended = true;

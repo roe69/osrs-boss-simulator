@@ -337,8 +337,10 @@ export interface EncounterContext {
   /**
    * Black over the 3D view (under the HUD): opacity 0 (none) .. 255, the client easing to it 1 per client cycle.
    * The game's value is a transparency, 255 - this (Nex's Embrace Darkness). Shown only; not in hashed state.
+   * `cycles`: a linear fade from the shown value over that many client cycles (0 = at once), the game's fade
+   * overlay (Drakan's 50-cycle fades).
    */
-  setScreenDarkness(level: number): void;
+  setScreenDarkness(level: number, cycles?: number): void;
 }
 
 /** Per-npc AI, called in npc index order in the npc phase. */

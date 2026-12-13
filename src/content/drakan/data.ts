@@ -373,3 +373,8 @@ export const LIGHTNING = { perTick: [275, 581, 60] as readonly number[], near: 2
 export const HAZARD_AREA = { x0: -1, x1: 18, y0: -1, y1: 17 } as const;
 /** Death (A t2471..2474, C t1137..1140): the post-combat form a tick after the kill, the cutscene 3 ticks after it. */
 export const DEATH = { transform: 1, end: 3 } as const;
+/**
+ * The game's fade overlay (A t14..21, t1186..1193, B t30885..30895): black from 2 ticks before his spawn tick T, fading in over 50 client cycles on T+2;
+ * to black over 50 cycles on the kill-transform tick (A t2472).
+ */
+export const FADE_OVERLAY = { inTick: 2, cycles: 50 } as const;

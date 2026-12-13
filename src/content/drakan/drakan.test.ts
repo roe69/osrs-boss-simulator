@@ -820,6 +820,19 @@ describe('Lowerniel Drakan phases 2 and 3 (recorded rules)', () => {
     });
   });
 
+  it('opens black and fades in over 50 client cycles on his spawn tick + 2', () => {
+    const r = start({}, 5);
+    const T = r.ctx().now;
+    expect(r.engine.snapshot()).toMatchObject({ screenDarkness: 255, screenFade: 0 });
+    r.tick();
+    expect(r.ctx().now).toBe(T + 1);
+    expect(r.engine.snapshot()).toMatchObject({ screenDarkness: 255, screenFade: 0 });
+    r.tick();
+    expect(r.ctx().now).toBe(T + 2);
+    expect('screenDarkness' in r.engine.snapshot()).toBe(false);
+    expect(r.engine.snapshot().screenFade).toBe(50);
+  });
+
   it('dies into his post-combat form a tick after the kill and ends the fight 3 ticks after it (A t2471..2474)', () => {
     const r = start({}, 5);
     const seqs = seqSpy(r);
@@ -829,7 +842,7 @@ describe('Lowerniel Drakan phases 2 and 3 (recorded rules)', () => {
     const K = r.ctx().now;
     const rep1 = r.tick();
     expect(b.spawn.npcId).toBe(NPC.dead);
-    expect(r.engine.snapshot().screenDarkness).toBe(255);
+    expect(r.engine.snapshot()).toMatchObject({ screenDarkness: 255, screenFade: 50 });
     expect(rep1.status).toBe('running');
     r.tick();
     const rep3 = r.tick();

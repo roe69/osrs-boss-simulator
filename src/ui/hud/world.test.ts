@@ -3,7 +3,7 @@ import { DEFAULT_SETTINGS, type ActorAnchor, type MenuEntry, type Renderer } fro
 import { fakeSnapshot } from '../dev/fakes';
 import type { SpriteCache } from '../draw/sprites';
 import type { TextRenderer } from '../draw/text';
-import { createWorldOverlay, defenceColor, easeDarkness, defenceText, healthRatio, tooltipRect, tooltipText } from './world';
+import { createWorldOverlay, defenceColor, easeDarkness, fadeDarkness, defenceText, healthRatio, tooltipRect, tooltipText } from './world';
 
 /** A 2D context that records the calls the test cares about and ignores the rest. */
 function recordingCtx(log: string[]): CanvasRenderingContext2D {
@@ -71,6 +71,37 @@ describe('world overlay', () => {
     world.draw(ctx, { ...args, now: 11_000 });
     world.draw(ctx, { ...args, now: 11_000 + 20 * 28 });
     expect(fills.at(-1)).toBe('rgba(0,0,0,0.5) 4,4,512,334');
+  });
+
+  it('a timed screen fade runs linearly from the shown value over its client cycles, 0 = at once', () => {
+    expect(fadeDarkness(0, 255, 50, 0)).toBe(0);
+    expect(fadeDarkness(0, 255, 50, 500)).toBe(127.5);
+    expect(fadeDarkness(0, 255, 50, 1000)).toBe(255);
+    expect(fadeDarkness(255, 0, 50, 5000)).toBe(0);
+    expect(fadeDarkness(255, 0, 50, 200)).toBe(204);
+    expect(fadeDarkness(0, 255, 0, 0)).toBe(255);
+    const fills: string[] = [];
+    const ctx = recordingCtx([]);
+    (ctx as unknown as { fillRect: (...a: number[]) => void }).fillRect = (...a: number[]) => void fills.push(`${ctx.fillStyle} ${a.join(',')}`);
+    const renderer = { projectTile: () => null } as unknown as Renderer;
+    const sprites = new Proxy({}, { get: () => () => null }) as unknown as SpriteCache;
+    const text = { draw: () => {}, width: () => 0 } as unknown as TextRenderer;
+    const world = createWorldOverlay(renderer, sprites, text);
+    const base = fakeSnapshot();
+    const args = {
+      anchors: new Map(), cycle: base.cycleBase, settings: DEFAULT_SETTINGS, hoverTile: null, mouse: null,
+      hoverEntries: [], menuOpen: false, clip: { x: 4, y: 4, w: 512, h: 334 },
+    };
+    const black = { ...base, screenDarkness: 255, screenFade: 0 };
+    world.draw(ctx, { ...args, snapshot: black, now: 10_000 });
+    expect(fills.at(-1)).toBe(`rgba(0,0,0,${255 / 256}) 4,4,512,334`);
+    const clear = { ...base, screenFade: 50 };
+    world.draw(ctx, { ...args, snapshot: clear, now: 10_100 });
+    world.draw(ctx, { ...args, snapshot: clear, now: 10_600 });
+    expect(fills.at(-1)).toBe(`rgba(0,0,0,${127.5 / 256}) 4,4,512,334`);
+    const n = fills.length;
+    world.draw(ctx, { ...args, snapshot: clear, now: 11_100 });
+    expect(fills.length).toBe(n);
   });
 });
 

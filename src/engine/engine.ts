@@ -626,8 +626,9 @@ export const createEngine: CreateEngine = (opts = {}) => {
     setBossBarExtra(extra) {
       bossBarExtra = extra;
     },
-    setScreenDarkness(level) {
+    setScreenDarkness(level, cycles) {
       screenDarkness = Math.max(0, Math.min(255, Math.round(level)));
+      screenFade = cycles === undefined ? undefined : Math.max(0, Math.round(cycles));
     },
     heal(npc, amount, showSplat) {
       const n = findNpc(npc.index);
@@ -703,6 +704,8 @@ export const createEngine: CreateEngine = (opts = {}) => {
   let varbits = new Map<number, number>();
   let bossBarExtra: { readonly value: number; readonly max: number } | null = null;
   let screenDarkness = 0;
+  /** Client cycles the last setScreenDarkness change takes; undefined = the 1-per-cycle step. */
+  let screenFade: number | undefined;
 
   function pushProjectile(p: Omit<Parameters<EncounterContext['projectileToTile']>[0], 'targetTile'>, target: ActorKey | null, targetTile: Tile): void {
     log.projectiles.push({
@@ -816,7 +819,7 @@ export const createEngine: CreateEngine = (opts = {}) => {
     const from = tick === 1 ? s.cycleBase - CYCLES_PER_TICK : s.cycleBase;
     const sounds = run ? [...s.sounds, ...frameSounds(s, run.assets, from)] : s.sounds;
     const clickable = opLocs.size > 0 ? { opLocs: [...opLocs.values()] } : {};
-    const dark = screenDarkness > 0 ? { screenDarkness } : {};
+    const dark = { ...(screenDarkness > 0 ? { screenDarkness } : {}), ...(screenFade !== undefined ? { screenFade } : {}) };
     return { ...s, bossBar, sounds, overlay: overlayNow(), locs: [...dynLocs.values()], removedLocs: [...removedLocs], ...clickable, ...dark };
   }
 
@@ -2393,6 +2396,7 @@ export const createEngine: CreateEngine = (opts = {}) => {
       varbits = new Map();
       bossBarExtra = null;
       screenDarkness = 0;
+      screenFade = undefined;
       npcs = [];
       nextNpcIndex = 0;
       npcHits = [];

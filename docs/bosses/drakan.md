@@ -158,8 +158,12 @@ same lateness as plain walks (25 of 138 moved a tick late). Every other click is
 
 ## 6. Death
 
-A tick after the killing hit he turns into his post-combat form (npc 15935) and the screen fades to black; the fight
-ends 3 ticks after the kill (A t2471..2474, C t1137..1140). No death seq is sent.
+A tick after the killing hit he turns into his post-combat form (npc 15935) and the screen fades to black over 50
+client cycles (the game's fade overlay, A t2472); the fight ends 3 ticks after the kill (A t2471..2474, C
+t1137..1140). No death seq is sent.
+
+The fight opens black (the fade out runs 2 ticks before his spawn tick T) and fades in over 50 client cycles on T+2
+(A t14..21 and t1186..1193, B t30885..30895).
 
 ## 7. Replay check
 
@@ -197,5 +201,4 @@ their first pick below 2700 (`recordedPicks.ts`).
 - Not drawn (no encounter API): the player's facing during an exact move (a strafe keeps facing him), the freeze hitstop
   on him and the player at the punish, his self-hit splat kind (82, at 0 / 4 / 8 / 12 cycles) and the punish's (43),
   the skybox (model 61350), the fight music (870) and the kill jingle (864), the start camera angle (1536), area sound
-  size, the boss bar opening only on the first hit, and the fade in from black at the start (the darkness layer eases
-  from clear).
+  size and the boss bar opening only on the first hit.

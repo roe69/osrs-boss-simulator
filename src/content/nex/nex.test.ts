@@ -343,6 +343,8 @@ describe('Nex: specials (R6-R8)', () => {
       runN(r, 80, () => {
         r.ctx().placePlayer(tile);
         shade.set(r.engine.world.tick, r.engine.snapshot().screenDarkness);
+        // Nex's darkness keeps the 1-per-cycle step, never a timed fade.
+        expect('screenFade' in r.engine.snapshot()).toBe(false);
         return [];
       });
       const t0 = r.s().actions.find((a) => a.kind === 'darkness')!.tick;

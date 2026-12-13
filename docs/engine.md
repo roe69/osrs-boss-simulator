@@ -602,7 +602,9 @@ no extra rng is drawn.
 - `ctx.setScreenDarkness(level)`: black over the 3D view, opacity 0 (none) .. 255, under health bars, splats and
   headicons. The snapshot carries it as `screenDarkness` only while above 0; it lives outside `World`, so replay
   hashes do not see it. The ui eases toward it 1 per 20 ms, as the game's darkness layer steps its transparency
-  (clientscript 5312, one unit per run).
+  (clientscript 5312, one unit per run). `ctx.setScreenDarkness(level, cycles)` is the game's fade overlay instead:
+  a linear fade from the shown value to `level` over `cycles` client cycles (0 = at once); the snapshot carries
+  `screenFade` (also outside `World`) until a call without `cycles` drops it.
 - Not added: ground items (the fight renderer draws no objs), camera shake (no hook in the fight renderer), custom
   hitsplat kinds (the hitsplat sprites cover damage, block, heal, poison, venom, burn,
   bleed only), demonbane weapon bonuses (no demonbane weapon is modelled), attacking a loc (stand an attackable

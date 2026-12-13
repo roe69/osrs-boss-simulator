@@ -71,6 +71,8 @@ export function createWorldOverlay(renderer: Renderer, sprites: SpriteCache, tex
   let crosses: ClickCross[] = [];
   let pending: { tile: Tile; tick: number } | null = null;
   let dark = { shown: 0, at: 0 };
+  /** The timed fade in progress (snapshot screenFade), keyed by its target and length. */
+  let fade: { from: number; to: number; cycles: number; start: number } | null = null;
 
   const quadFor = (tile: Tile, size: number): TileQuad | null => {
     if (size <= 1) return renderer.projectTile(tile);
@@ -190,7 +192,15 @@ export function createWorldOverlay(renderer: Renderer, sprites: SpriteCache, tex
         ctx.clip();
       }
       // Over the scene, under bars, splats and icons.
-      dark = { shown: easeDarkness(dark.shown, snap.screenDarkness ?? 0, Math.min(1000, a.now - dark.at)), at: a.now };
+      const target = snap.screenDarkness ?? 0;
+      const cycles = snap.screenFade;
+      if (cycles === undefined) {
+        fade = null;
+        dark = { shown: easeDarkness(dark.shown, target, Math.min(1000, a.now - dark.at)), at: a.now };
+      } else {
+        if (!fade || fade.to !== target || fade.cycles !== cycles) fade = { from: dark.shown, to: target, cycles, start: a.now };
+        dark = { shown: fadeDarkness(fade.from, target, cycles, a.now - fade.start), at: a.now };
+      }
       if (dark.shown > 0) {
         const r = a.clip ?? { x: 0, y: 0, w: ctx.canvas.width, h: ctx.canvas.height };
         ctx.fillStyle = `rgba(0,0,0,${dark.shown / 256})`;
@@ -330,6 +340,12 @@ const CLIENT_CYCLE_MS = 20;
 export function easeDarkness(shown: number, target: number, ms: number): number {
   const step = Math.max(0, ms) / CLIENT_CYCLE_MS;
   return shown < target ? Math.min(target, shown + step) : Math.max(target, shown - step);
+}
+
+/** Screen darkness `ms` into a linear fade from `from` to `target` over `cycles` client cycles (the fade overlay). */
+export function fadeDarkness(from: number, target: number, cycles: number, ms: number): number {
+  const t = cycles <= 0 ? 1 : Math.min(1, Math.max(0, ms) / (cycles * CLIENT_CYCLE_MS));
+  return from + (target - from) * t;
 }
 /** Click cross: +20 per client cycle, gone at 400, frame state / 100 (+4 for red). */
 const CROSS_STEP = 20;
