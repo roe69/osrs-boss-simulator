@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { followView, partsBox, type FitPart } from './ring';
-import { FOLLOW, damp, followAt, followStep } from './sceneFollow';
+import { FOLLOW, damp, followAt, followBlend, followStep } from './sceneFollow';
 import { PLAYER_TOP, parseScene } from './stageScene';
 
 const error = (data: unknown): string => {
@@ -62,6 +62,12 @@ describe('scene follow', () => {
     expect(shown(wide, out).w).toBeGreaterThan(stage.w * 0.95);
   });
 
+  it('an actor standing still on every tick of the window frames as once', () => {
+    const parts = [body(-300, 200), body(500, -900, 128, 330)];
+    const many = [...parts, ...parts, ...parts, ...parts, ...parts];
+    expect(followView(many, 900, stage, stage.w, stage.h, 0.12, FOLLOW.size)).toEqual(followView(parts, 900, stage, stage.w, stage.h, 0.12, FOLLOW.size));
+  });
+
   it('a short wide band frames the pair by its height', () => {
     const parts = [body(0, 300), body(100, -800, 128, 330)];
     const band = { x: 0, y: 0, w: 463, h: 176 };
@@ -96,5 +102,33 @@ describe('scene follow', () => {
     }
     expect(most).toBeLessThan(128 * 0.05);
     expect(s.x).toBeGreaterThan(120);
+  });
+
+  it('a target blended over the tick toward the next framing gives the camera no kick at the tick', () => {
+    const a = { x: 0, z: 0, distance: 1000, shiftX: 0, shiftY: 0 }, b = { x: 64, z: -32, distance: 4000, shiftX: 10, shiftY: -10 };
+    expect(followBlend(a, b, 0)).toEqual({ ...a, distance: expect.closeTo(1000, 6) });
+    expect(followBlend(a, b, 1)).toEqual({ ...b, distance: expect.closeTo(4000, 6) });
+    expect(followBlend(a, b, 0.5)).toEqual({ x: 32, z: -16, distance: expect.closeTo(2000, 6), shiftX: 5, shiftY: -5 });
+    expect(followBlend(a, b, 2).x).toBe(64);
+    // A walk of a tile a tick, framed once a tick: the camera's acceleration jumps at each tick boundary when the
+    // target steps there (a kick at the tick rate), and not when it is blended over the tick.
+    const kick = (blend: boolean): number => {
+      const s = followAt(a);
+      let last = 0, lastV = 0, lastA = 0, atTick = 0, between = 0;
+      for (let f = 0; f < 360; f++) {
+        const tick = Math.floor(f / 36), k = (f % 36) / 36;
+        const at = (t: number) => ({ ...a, x: t * 128 });
+        followStep(s, blend ? followBlend(at(tick), at(tick + 1), k) : at(tick), 1 / 60);
+        const v = s.x - last, acc = v - lastV, jerk = Math.abs(acc - lastA);
+        last = s.x, lastV = v, lastA = acc;
+        if (f < 120) continue;
+        // A frame difference spans two frames: the jump shows on the tick's first two.
+        if (f % 36 < 2) atTick = Math.max(atTick, jerk);
+        else between = Math.max(between, jerk);
+      }
+      return atTick / between;
+    };
+    expect(kick(false)).toBeGreaterThan(5);
+    expect(kick(true)).toBeLessThan(1.5);
   });
 });

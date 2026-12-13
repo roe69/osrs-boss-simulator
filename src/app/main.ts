@@ -33,7 +33,7 @@ import {
 } from './ring';
 import { CUE_NONE, createShowcaseSequencer, seqMs } from './showcaseSeq';
 import { cameraProgress } from './stageCrowd';
-import { FOLLOW, followAt, followStep, type FollowState, type FollowTarget } from './sceneFollow';
+import { FOLLOW, followAt, followBlend, followStep, type FollowState, type FollowTarget } from './sceneFollow';
 import {
   carriesOver, createScenePlayer, parseScene, placeOrientation, sceneSnap, sceneTurn, FRONT_SCENE_SHARE, PLAYER_TOP, SCENE_SPLAT_CYCLES, sceneManifest, sceneProps, sceneScale, spriteFrameAt,
   type SceneAnchor, type SceneDefs, type SceneFrame, type StageScene,
@@ -42,6 +42,7 @@ import { arenaOf, arenaOffset, type StageArena } from './stageArena';
 import { npcArenaOf } from './stageNpcArenas';
 import { npcShowcase } from './stageNpcSeqs';
 import { ORBIT_DISTANCE } from '../render/camera';
+import { seqCycles } from '../render/pose';
 import { createBossSelect, type SelectEntry } from '../ui/screens/bossSelect';
 import { createOverlayLayer, drawOverlayText, type GroundMark } from './overlayLayer';
 import { argbOf, cssOf, groundMarkerStore, visibleMarkers } from '../ui/settings/groundMarkers';
@@ -299,7 +300,19 @@ async function boot(): Promise<void> {
   // framing it eases toward (redone each tick), and the focus's offset from the ring's (world tiles; eased back to 0
   // once nothing follows).
   let follow: FollowState | null = null, followPlay: object | null = null, followKey = '';
-  let followTarget: FollowTarget | null = null;
+  // The framings of the tick they were made on and of the next tick (the target blends between them over the tick).
+  let followTarget: FollowTarget | null = null, followNext: FollowTarget | null = null;
+  // A spotanim's length in cycles (its seq's), for the follow's `marks`: only one still playing is kept in view.
+  const spotLengths = new Map<number, number>();
+  const spotLength = (id: number): number => {
+    const n = spotLengths.get(id);
+    if (n !== undefined) return n;
+    const s = assets.spotAnim(id), q = s && s.seq >= 0 ? assets.seq(s.seq) : undefined;
+    // Not loaded yet: a tick, asked again later.
+    if (!s || (s.seq >= 0 && !q)) return CYCLES_PER_TICK;
+    spotLengths.set(id, q ? seqCycles(q) : CYCLES_PER_TICK);
+    return spotLengths.get(id)!;
+  };
   const followOff = { x: 0, y: 0 };
   // A followed npc's posed size, measured once its model is in.
   const npcSizes = new Map<number, { radius: number; top: number }>();
@@ -1081,9 +1094,10 @@ async function boot(): Promise<void> {
       const m = lobbyModels[scenePlay.front]!;
       const c = { x: m.spawn.tile.x + m.spawn.size / 2, y: m.spawn.tile.y + m.spawn.size / 2 };
       const tick = engine.world.tick, key = `${viewsKey}:${tick}`;
-      if (followPlay !== scenePlay) followTarget = null;
-      if (followPlay !== scenePlay || followKey !== key || !followTarget) {
-        followKey = key;
+      if (followPlay !== scenePlay) followTarget = followNext = null;
+      const play = scenePlay;
+      // The framing about tick `mid`, null when no followed actor shows.
+      const framing = (mid: number): FollowTarget | null => {
         // The scene's layout axes (placeOrientation; the frame turns it onto the slot's own).
         const a = (placeOrientation(m.spawn.orientation) * Math.PI) / 1024, fx = -Math.sin(a), fy = -Math.cos(a);
         const parts: FitPart[] = [];
@@ -1102,32 +1116,38 @@ async function boot(): Promise<void> {
           const dx = t.x + n / 2 - c.x, dy = t.y + n / 2 - c.y;
           parts.push({ x: (dx * -fy + dy * fx) * TILE_UNITS, z: (dx * fx + dy * fy) * TILE_UNITS, radius: n * 64, top: 0 });
         };
-        // This tick last, so the frame the renderer then asks for is the one cached.
-        const span: number[] = [];
-        for (let d = 1; d <= FOLLOW.lead; d++) span.push(d);
-        for (let d = 1; d <= FOLLOW.trail; d++) span.push(-d);
-        span.push(0);
-        for (const d of span) {
-          const t = Math.max(0, tick + d), at = scenePlay.stop !== undefined ? Math.min(t, scenePlay.stop) : t;
-          const sf = scenePlay.player.frame(at);
+        for (let d = -FOLLOW.trail; d <= FOLLOW.lead; d++) {
+          const t = Math.max(0, mid + d), at = play.stop !== undefined ? Math.min(t, play.stop) : t;
+          const sf = play.player.frame(at);
           feet.length = 0;
           for (const id of fol.actors) {
-            const key = scenePlay.player.keys.get(id), v = sf.actors.find((x) => x.key === key);
+            const key = play.player.keys.get(id), v = sf.actors.find((x) => x.key === key);
             if (!v) continue;
             add(v, v.tile);
             if (d === 0) add(v, v.prevTile);
             feet.push({ x: v.tile.x, y: v.tile.y, n: v.size });
           }
           if (reach > 0) {
-            for (const a of sf.mapAnims) mark(a.tile, 1);
+            // A scene frame lists every map anim of the last loop: only those still playing at `at` (they piled up
+            // to hundreds of parts by the end of a loop, and the fit's cost with them).
+            for (const s of sf.mapAnims) if (s.startCycle <= at * CYCLES_PER_TICK && at * CYCLES_PER_TICK < s.startCycle + spotLength(s.spotAnimId)) mark(s.tile, 1);
             for (const k of sf.marks) mark(k.tile, k.size);
           }
         }
-        if (parts.length) followTarget = followView(parts, stageScene!.pitch ?? EMPTY_PITCH, stage, w, h, fol.margin ?? FOLLOW.margin, fol.size ?? FOLLOW.size);
+        return parts.length ? followView(parts, stageScene!.pitch ?? EMPTY_PITCH, stage, w, h, fol.margin ?? FOLLOW.margin, fol.size ?? FOLLOW.size) : null;
+      };
+      if (followPlay !== scenePlay || followKey !== key || !followTarget) {
+        // One fit a tick: the next tick's framing made last tick is this tick's.
+        followTarget = followPlay === scenePlay && followKey === `${viewsKey}:${tick - 1}` && followNext ? followNext : framing(tick);
+        followNext = followTarget && framing(tick + 1);
+        followKey = key;
+        // This tick last, so the frame the renderer then asks for is the one cached.
+        scenePlay.player.frame(scenePlay.stop !== undefined ? Math.min(tick, scenePlay.stop) : tick);
       }
       if (!followTarget) follow = null;
       else {
-        const t = followTarget;
+        // Blended toward the next tick's framing over the tick, so the target moves every frame, not once a tick.
+        const t = followBlend(followTarget, followNext ?? followTarget, cycle / CYCLES_PER_TICK - tick);
         // A new play, a snap (new size, ready, fade swap) or a cut: there at once.
         if (followPlay !== scenePlay || !follow || k >= 1) follow = followAt(t);
         else followStep(follow, t, dt);

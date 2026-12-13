@@ -64,6 +64,15 @@ export interface FollowTarget {
   readonly shiftY: number;
 }
 
+/**
+ * The target between this tick's framing `a` and the next tick's `b`, `k` (0..1) of the way through the tick: framed
+ * once a tick, a target stepping on each tick boundary kicked the eased camera there (a pulse at the game's tick rate).
+ */
+export function followBlend(a: FollowTarget, b: FollowTarget, k: number): FollowTarget {
+  const t = Math.min(Math.max(k, 0), 1), at = (p: number, q: number): number => p + (q - p) * t;
+  return { x: at(a.x, b.x), z: at(a.z, b.z), distance: Math.exp(at(Math.log(a.distance), Math.log(b.distance))), shiftX: at(a.shiftX, b.shiftX), shiftY: at(a.shiftY, b.shiftY) };
+}
+
 /** A state standing still on `t`. */
 export function followAt(t: FollowTarget): FollowState {
   return { x: t.x, z: t.z, logD: Math.log(t.distance), shiftX: t.shiftX, shiftY: t.shiftY, v: { x: 0, z: 0, logD: 0, shiftX: 0, shiftY: 0 } };

@@ -593,7 +593,8 @@ with `fit=front` on an empty stage (`sim:empty`) the camera tracks 1..8 scene ac
 framing. Once a tick it frames every tile they stand on from 2 ticks back to 2 ticks ahead (the scene is known ahead,
 so the camera sets off with a lunge and holds a moment before closing in), each as its body (footprint, at most half
 a tile wider, and its posed height); the camera then eases after that framing, critically damped (no overshoot), the
-pan quicker than the zoom, so a step, a run or an exact move never snaps it.
+pan quicker than the zoom, so a step, a run or an exact move never snaps it. The target it eases after is blended each
+frame from this tick's framing to the next tick's, so it never steps on a tick boundary.
 
 - The focus moves to the middle of the ground they stand on, so the view angle is the stage's own (yaw straight in
   at the slot, the scene's `pitch` or the stand-in's); the lens shift centres their bodies' box on the stage.
@@ -602,7 +603,7 @@ pan quicker than the zoom, so a step, a run or an exact move never snaps it.
   top) as a share of the stage's height. The camera never comes closer than `largest`, and goes further than
   `smallest` only when their bodies would not fit even with no margin, so nobody leaves the frame.
 - `marks` (0..8 tiles, default 0): spotanims and tile markers within that many tiles of a followed actor's footprint
-  are kept in view too (a slam's struck tiles).
+  are kept in view too (a slam's struck tiles), each only while it plays (its seq's length).
 - `frame` / `camera` still frame the scene until it plays, and on a stage built before `follow` (which ignores it).
   A new play, a resize and a fade swap put the camera on the framing at once. Not for a `fixed` scene.
 

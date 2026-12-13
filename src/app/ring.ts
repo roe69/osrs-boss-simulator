@@ -6,6 +6,7 @@
 
 import { JAU14, TILE_UNITS } from '../shared';
 import { OrbitCamera, PITCH_MAX, PITCH_MIN, toView } from '../render/camera';
+import { cos14, sin14 } from '../render/trig';
 import type { LobbyExtent, Rect } from './lobby';
 
 export const RING = {
@@ -356,6 +357,8 @@ export interface FitPart extends LobbyExtent {
 
 /** Depth (units) a point must be in front of the eye to count in partsBox (the renderer's near limit). */
 const NEAR = 50;
+const SEGMENT_COS = Array.from({ length: CYLINDER_SEGMENTS }, (_, i) => Math.cos((i / CYLINDER_SEGMENTS) * TAU));
+const SEGMENT_SIN = Array.from({ length: CYLINDER_SEGMENTS }, (_, i) => Math.sin((i / CYLINDER_SEGMENTS) * TAU));
 
 /**
  * Screen box (CSS px, no lens shift) of several cylinders, the camera looking straight in at the axis (yaw 0 = from
@@ -369,7 +372,8 @@ export function partsBox(parts: readonly FitPart[], pitch: number, distance: num
   cam.distance = distance;
   cam.setFocus({ x: 0, y: -50, z: 0 });
   const v = cam.view(w, h);
-  const lo = new Float64Array(3), hi = new Float64Array(3);
+  // toView's transform with its sines taken once (the fits call this thousands of times a tick on a follow camera).
+  const sy = sin14(v.yaw), cy = cos14(v.yaw), sp = sin14(v.pitch), cp = cos14(v.pitch);
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
   const add = (vx: number, vy: number, d: number): void => {
     const px = v.cx + (vx * v.scale) / d, py = v.cy + (vy * v.scale) / d;
@@ -379,15 +383,16 @@ export function partsBox(parts: readonly FitPart[], pitch: number, distance: num
     const r = p.radius / Math.cos(Math.PI / CYLINDER_SEGMENTS);
     for (let i = 0; i < CYLINDER_SEGMENTS; i++) {
       // The eye is south (-z) of the focus at yaw 0, so "toward the viewer" is -z.
-      const a = (i / CYLINDER_SEGMENTS) * TAU, x = p.x + Math.cos(a) * r, z = -p.z + Math.sin(a) * r;
-      toView(v, x, 0, z, lo);
-      toView(v, x, -p.top, z, hi);
-      const [dl, dh] = [lo[2]!, hi[2]!];
-      if (dl >= NEAR) add(lo[0]!, lo[1]!, dl);
-      if (dh >= NEAR) add(hi[0]!, hi[1]!, dh);
+      const x = p.x + SEGMENT_COS[i]! * r, z = -p.z + SEGMENT_SIN[i]! * r;
+      const dx = x - v.eyeX, dz = z - v.eyeZ, yz = dz * cy - dx * sy, vx = dx * cy + dz * sy;
+      const dyl = 0 - v.eyeY, dyh = -p.top - v.eyeY;
+      const yl = dyl * cp - yz * sp, dl = yz * cp + dyl * sp;
+      const yh = dyh * cp - yz * sp, dh = yz * cp + dyh * sp;
+      if (dl >= NEAR) add(vx, yl, dl);
+      if (dh >= NEAR) add(vx, yh, dh);
       if ((dl >= NEAR) !== (dh >= NEAR)) {
         const k = (NEAR - dl) / (dh - dl);
-        add(lo[0]! + (hi[0]! - lo[0]!) * k, lo[1]! + (hi[1]! - lo[1]!) * k, NEAR);
+        add(vx, yl + (yh - yl) * k, NEAR);
       }
     }
   }
@@ -515,10 +520,35 @@ export function followView(
   if (!parts.length) return { pitch, distance: FRONT_DISTANCE.max, shiftX: 0, shiftY: 0, x: 0, z: 0 };
   const x = (Math.min(...parts.map((p) => p.x - p.radius)) + Math.max(...parts.map((p) => p.x + p.radius))) / 2;
   const z = (Math.min(...parts.map((p) => p.z - p.radius)) + Math.max(...parts.map((p) => p.z + p.radius))) / 2;
-  const at = parts.map((p) => ({ ...p, x: p.x - x, z: p.z - z }));
+  // Each distinct part once: it runs once a tick on the frame, and an actor standing still is the same part on every tick.
+  const seen = new Set<string>(), at: FitPart[] = [];
+  for (const p of parts) {
+    const k = `${p.x},${p.z},${p.radius},${p.top}`;
+    if (!seen.has(k)) seen.add(k), at.push({ ...p, x: p.x - x, z: p.z - z });
+  }
   const box = (d: number): Rect => partsBox(at, pitch, d, w, h);
-  // A body's drawn height: its axis from the feet to its top (the cylinder's rim would add its depth).
-  const tall = (d: number): number => Math.max(...at.map((p) => partsBox([{ ...p, radius: 0.5 }], pitch, d, w, h).h));
+  // A body's drawn height: its axis from the feet to its top (the cylinder's rim would add its depth), clipped at NEAR.
+  const lo = new Float64Array(3), hi = new Float64Array(3);
+  const tall = (d: number): number => {
+    const cam = new OrbitCamera();
+    cam.pitch = pitch;
+    cam.zoom = RING_ZOOM;
+    cam.distance = d;
+    cam.setFocus({ x: 0, y: -50, z: 0 });
+    const v = cam.view(w, h);
+    let most = 0;
+    for (const p of at) {
+      toView(v, p.x, 0, -p.z, lo);
+      toView(v, p.x, -p.top, -p.z, hi);
+      let [dl, dh] = [lo[2]!, hi[2]!];
+      if (dl < NEAR && dh < NEAR) continue;
+      let yl = lo[1]!, yh = hi[1]!;
+      if (dl < NEAR) yl += (yh - yl) * ((NEAR - dl) / (dh - dl)), dl = NEAR;
+      else if (dh < NEAR) yh += (yl - yh) * ((NEAR - dh) / (dl - dh)), dh = NEAR;
+      most = Math.max(most, Math.abs((yl * v.scale) / dl - (yh * v.scale) / dh));
+    }
+    return most;
+  };
   // The nearest distance at which `ok` holds (it holds from some distance outward), searched in log steps.
   const nearest = (ok: (d: number) => boolean): number => {
     let lo = Math.log(FRONT_DISTANCE.min), hi = Math.log(FRONT_DISTANCE.max);
