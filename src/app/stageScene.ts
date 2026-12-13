@@ -1247,8 +1247,13 @@ export function createScenePlayer(scene: StageScene, anchor: SceneAnchor, defs: 
   const bodies = new Map(actors.filter((a) => a.look).map((a) => [a.id, a.look]));
   const wearLooks = new Map<SceneStep, PlayerAppearance>();
   for (const s of steps) if (s.wear && s.actor) wearLooks.set(s, sceneAppearance(s.wear, defs, stand.get(s.actor) ?? PLAYER_SEQS.stand, bodies.get(s.actor)));
+  // A tile an actor walks to: an npc bigger than a tile names it as it names `at` (its footprint's SW tile).
+  const walkTile = (id: string, at: SceneAt): Tile => {
+    const f = feet.get(id);
+    return f && f.w > 1 ? footTile(at, f.w, f.h) : tileOf(at);
+  };
   const paths = new Map<string, Tile[]>();
-  for (const a of actors) if (a.path) paths.set(a.id, walkTiles(a.path.map(tileOf)));
+  for (const a of actors) if (a.path) paths.set(a.id, walkTiles(a.path.map((at) => walkTile(a.id, at))));
   // A scaled player runs (two tiles a tick), so its stride keeps up with its size.
   const stride = K > 1 ? 2 : 1;
   const ordered = steps.map((s, i) => ({ s, i })).sort((x, y) => x.s.at - y.s.at || x.i - y.i);
@@ -1256,7 +1261,7 @@ export function createScenePlayer(scene: StageScene, anchor: SceneAnchor, defs: 
   for (const { s } of ordered) {
     if (!s.move || !s.actor) continue;
     const list = moves.get(s.actor) ?? [];
-    list.push({ at: s.at, to: tileOf(s.move.to), stride: s.move.exact ? EXACT_STRIDE : s.move.run || K > 1 ? 2 : 1, ...(s.move.exact ? { exact: s.move.exact } : {}) });
+    list.push({ at: s.at, to: walkTile(s.actor, s.move.to), stride: s.move.exact ? EXACT_STRIDE : s.move.run || K > 1 ? 2 : 1, ...(s.move.exact ? { exact: s.move.exact } : {}) });
     moves.set(s.actor, list);
   }
   // Actors a new loop puts back on their own tile from somewhere else: nothing they were playing comes with them.

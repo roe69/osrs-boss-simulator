@@ -88,6 +88,40 @@ describe('stage scene real places', () => {
     }
   });
 
+  it('walks an npc bigger than a tile onto the footprint its map SW tile names', () => {
+    const defs: SceneDefs = { ...DEFS, npc: (id) => (id === 2 ? { size: 2, standSeq: -1, name: 'Big' } : undefined) };
+    const me: [number, number] = [3211, 3215];
+    for (const o of [0, 512, 1024, 1536]) {
+      for (const view of [0, 1, 2, 3]) {
+        const scene: StageScene = {
+          loop: 12,
+          actors: [{ id: 'big', npc: 2, at: placeAt(me, view, [3213, 3214]) }],
+          steps: [{ at: 1, actor: 'big', move: { to: placeAt(me, view, [3212, 3214]), click: false } }],
+          ground: { from: [3205, 3209, 0], size: [13, 13], place: me, view },
+        };
+        const p = createScenePlayer(scene, anchor(o), defs, 0);
+        const g = p.frame(0).ground!;
+        const q = g.orientation >> 9, c = [1, 0, -1, 0][q]!, s = [0, 1, 0, -1][q]!;
+        // World SW tile of the 2x2 footprint whose map SW tile is (mx, my).
+        const foot = (mx: number, my: number): [number, number] => {
+          let x = Infinity, y = Infinity;
+          for (const [i, j] of [[0, 0], [1, 0], [0, 1], [1, 1]] as const) {
+            const dx = mx + i + 0.5 - (3205 + 6.5), dy = my + j + 0.5 - (3209 + 6.5);
+            x = Math.min(x, Math.floor(g.x + dy * s + dx * c));
+            y = Math.min(y, Math.floor(g.y + dy * c - dx * s));
+          }
+          return [x, y];
+        };
+        const tile = (t: number): [number, number] => {
+          const a = p.frame(t).actors.find((v) => v.key === 'n100000')!;
+          return [a.tile.x, a.tile.y];
+        };
+        expect(tile(0), `${o} ${view}`).toEqual(foot(3213, 3214));
+        expect(tile(4), `${o} ${view}`).toEqual(foot(3212, 3214));
+      }
+    }
+  });
+
   it('turns the map so the viewer looks from the asked side', () => {
     // A slot facing south: view 0 keeps the map's north away, view 1 puts the viewer on its west (map east away).
     expect(createScenePlayer(kitchen(0), anchor(0), DEFS, 0).frame(0).ground!.orientation).toBe(0);
