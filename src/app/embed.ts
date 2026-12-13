@@ -60,8 +60,11 @@ export type EmbedCommand =
   | { readonly type: 'sim:solo'; readonly on: boolean }
   /** No slot on the stage (every one despawns), only the scene; off spawns the front slot (all of them unless solo) back. */
   | { readonly type: 'sim:empty'; readonly on: boolean }
-  /** A scene (stageScene.ts parseScene checks it) or null to clear it. */
-  | { readonly type: 'sim:scene'; readonly scene: unknown }
+  /**
+   * A scene (stageScene.ts parseScene checks it) or null to clear it. `swap: 'fade'` dissolves from the shown scene
+   * to this one in place instead of the despawn / spawn (docs/embed.md "Spawn and despawn").
+   */
+  | { readonly type: 'sim:scene'; readonly scene: unknown; readonly swap?: 'fade' }
   /** CSS px of the frame the host covers on each side: the camera centres the front slot in the rest. */
   | { readonly type: 'sim:inset'; readonly inset: Inset }
   /** With `preload=1`: every scene the host will send (each checked by parseScene), loaded before sim:ready. */
@@ -103,7 +106,9 @@ export function embedCommand(data: unknown): EmbedCommand | null {
   if (d?.type === 'sim:hold') return { type: 'sim:hold', on: !!d.on };
   if (d?.type === 'sim:solo') return { type: 'sim:solo', on: !!d.on };
   if (d?.type === 'sim:empty') return { type: 'sim:empty', on: !!d.on };
-  if (d?.type === 'sim:scene' && 'scene' in d) return { type: 'sim:scene', scene: d.scene ?? null };
+  if (d?.type === 'sim:scene' && 'scene' in d) {
+    return (d as { swap?: unknown }).swap === 'fade' && d.scene ? { type: 'sim:scene', scene: d.scene, swap: 'fade' } : { type: 'sim:scene', scene: d.scene ?? null };
+  }
   if (d?.type === 'sim:preload') {
     const scenes = (d as { scenes?: unknown }).scenes;
     return { type: 'sim:preload', scenes: Array.isArray(scenes) ? scenes.filter((x) => x !== null && x !== undefined) : [] };

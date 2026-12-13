@@ -73,8 +73,8 @@ a host may send its first select, scene, inset and so on as soon as it has the h
 | `{ type: 'sim:solo', on }` | `__sim.solo(on)`: on = only the front slot stays on the stage, the others despawn; off = they spawn again |
 | `{ type: 'sim:empty', on }` | `__sim.empty(on)`: on = every slot despawns and only the scene (if any) stays; off = the front slot spawns again (every slot unless solo). A select while empty moves the ring at once with nothing drawn (as a solo swap) |
 | `{ type: 'sim:hold', on }` | `__sim.hold(on)`: no showcase seqs while on |
-| `{ type: 'sim:scene', scene }` | set or replace the scene (below); `scene: null` clears it |
-| `{ type: 'sim:preload', scenes: [scene, ...] }` | with `preload=1`: load every slot's showcase seqs and every listed scene's assets before `sim:ready` (below); only the first one counts. A scene `parseScene` refuses is logged and skipped |
+| `{ type: 'sim:scene', scene, swap? }` | set or replace the scene (below); `scene: null` clears it. `swap: 'fade'` replaces the shown scene with a short dissolve in place instead of the despawn / spawn (see Spawn and despawn); any other value, or none, is the despawn / spawn |
+| `{ type: 'sim:preload', scenes: [scene, ...] }` | with `preload=1`: load every slot's showcase seqs and every listed scene's assets before `sim:ready` (below); only the first one gates ready. A later one loads its scenes' assets in the background, not counted in `sim:progress` or `sim:loading` (a host warming the next scene of a timed swap). A scene `parseScene` refuses is logged and skipped |
 | `{ type: 'sim:inset', left?, right?, top?, bottom? }` | CSS px of the frame the host covers on each side (a panel over the frame); the stage is the rest, so the front slot is fitted and centred there. A missing or bad value is 0; each axis keeps at least 0.3 of the frame (`insetStage` in `src/app/embed.ts`). The camera eases to the new fit. Send it again whenever the covered area changes |
 
 It posts to the parent with target origin `'*'` (the messages carry no private data); a host should still check
@@ -165,6 +165,16 @@ its distance).
   the next tick, its clock (`arrive`, camera move) counted from there. A host lays both scenes out alike (same
   tiles, looks and `frame` as the new one's camera `from`) so the change reads as one shot going on. Any other
   scene, or a carrying one on other ground, swaps as above.
+- Fade swap: a `sim:scene` with `swap: 'fade'` while a scene is shown (or growing in) does not despawn it either:
+  it plays on while the new one loads (no empty stage on a cold cache; warm the next one with a later
+  `sim:preload` and the swap is at once). Then the stage as it stood (3D view and scene sprites) is copied onto a
+  canvas over the frame (`src/app/sceneFade.ts`), the new scene takes the stage in place at real size (held at its
+  first tick, playing from the next, as a carry), the camera snaps to its fit under the copy, and the copy, opaque
+  for two frames, fades out over 450 ms (`SCENE_FADE`, smoothstep): a cross-dissolve of about 0.5 s, no glow and
+  no scaling. The old scene is still in the copy (it stops moving at the swap). With no scene on the stage, or one
+  leaving (a solo swap meanwhile), it spawns as above. Carry over wins over a fade. `__sim.ring.sceneFade` is the
+  copy's opacity (0 = none up). A host swapping scenes on a timer this way loses up to one tick (0.6 s) per swap
+  instead of about 2 s.
 - Solo: the spotlight (shaft and lit floor) fades out over a swap and back in with the new slot, and stays off while the
   stage is empty (`sim:empty`: a scene alone has nothing to spotlight; time constant
   120 ms), so the cut never moves a lit spot; the clear ring the stage fog leaves round the front stand eases to a

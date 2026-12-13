@@ -47,6 +47,7 @@ import { argbOf, cssOf, groundMarkerStore, visibleMarkers } from '../ui/settings
 import { fightManifest, manifestSounds, selectManifest, setupManifest } from './manifest';
 import { frameTime } from './timeline';
 import { PRESENCE, PRESENCE_SHOWN, createPresence, type PresenceLook } from './presence';
+import { createSceneFade } from './sceneFade';
 import {
   createRecorder, createReplayBar, createReplayList, createReplayRunner, createReplayStore, decodeRecording, encodeRecording, freeCameraDrag,
   replayFileName, stateHash, withPractice, type Recorder, type Recording, type ReplayBar, type ReplayRunner,
@@ -582,7 +583,10 @@ async function boot(): Promise<void> {
   let sceneNext: { scene: StageScene | null; ask: number } | null = null;
   /** The ask (0 = none) of a scene that carries over from the shown one (`carriesOver`): the shown one stays meanwhile. */
   let carryAsk = 0;
-  const applyScene = (scene: StageScene | null): void => {
+  /** The ask (0 = none) of a `swap: 'fade'` scene: the shown one stays while it loads, then dissolves into it in place. */
+  let fadeAsk = 0;
+  const sceneFade = embed ? createSceneFade([gameCanvas, overlayLayer.canvas], overlay) : null;
+  const applyScene =(scene: StageScene | null): void => {
     stageScene = scene;
     // fit=front fits the scene's props too.
     viewsKey = '';
@@ -793,6 +797,20 @@ async function boot(): Promise<void> {
    * distance, lens shift), worked out when the size changes; the yaw looks straight in at the ring's position.
    */
   const ringCamera = (w: number, h: number, now: number, cycle: number): void => {
+    // A fade swap, loaded: the stage as it stood is copied over the frame, the new scene takes it in place (held at its
+    // first tick, as a carry) and the camera snaps to its fit under the copy. Before the fit below, so this frame has it.
+    if (fadeAsk && sceneNext?.ask === fadeAsk) {
+      const st = scenePresence?.state(0);
+      if (st === 'shown' || st === 'spawning') {
+        sceneFade?.capture();
+        applyScene(sceneNext.scene);
+        if (sceneChanging === sceneNext.ask) sceneChanging = 0;
+        sceneNext = null;
+        camSnap = true;
+      }
+      // Gone or going meanwhile (a solo swap): it spawns as any other scene.
+      carryAsk = fadeAsk = 0;
+    }
     if (fitEmpty !== empty && (!stageScene || stageScene.fixed || !scenePresence || scenePresence.state(0) === 'hidden')) fitEmpty = empty;
     const size = `${w}x${h}`, key = `${size}:${inset.left},${inset.right},${inset.top},${inset.bottom}:${fitEmpty}`;
     if (key !== viewsKey) {
@@ -1641,6 +1659,7 @@ async function boot(): Promise<void> {
       const drawn = select ? ringSnapshot(snapshot) : snapshot;
       const carry = select ? fixedCarry(snapshot.tick) : undefined;
       const res = renderer.render({ snapshot: drawn, now, cycle, alpha, focus, carry });
+      sceneFade?.step(now);
       if (fitBoss && !select) fitBossStep(sized.w / sized.dpr, sized.h / sized.dpr);
       const sf = select && scenePlay ? lookedScene(sceneFrame(snapshot.tick)) : null;
       const sprites = sf?.sprites ?? null;
@@ -1714,13 +1733,17 @@ async function boot(): Promise<void> {
   // the sim's messages too.
   /** sim:preload: every slot's showcase seqs and every scene's assets, counted in sim:progress; sim:ready waits for them. */
   const preload = (scenes: readonly unknown[]): void => {
-    if (preloadAsked) return;
-    preloadAsked = true;
     const ok = scenes.flatMap((d) => {
       const r = parseScene(d);
       if ('error' in r) console.warn('[sim] preload scene', r.error);
       return 'error' in r ? [] : [r.scene];
     });
+    // A later one only loads its scenes in the background (a host warming the next scene of a timed swap).
+    if (preloadAsked) {
+      for (const s of ok) void loadSceneAssets(s);
+      return;
+    }
+    preloadAsked = true;
     void Promise.all([
       ...lobbyModels.map((_, i) => warmPresence(i, `seqs:${i}`)),
       ...ok.map((s, i) => loadSceneAssets(s, `scene:${i}`)),
@@ -1737,7 +1760,7 @@ async function boot(): Promise<void> {
       else if (c.type === 'sim:hold') holdShow = c.on;
       else if (c.type === 'sim:solo') setSolo(c.on);
       else if (c.type === 'sim:empty') setEmpty(c.on);
-      else if (c.type === 'sim:scene') void setScene(c.scene);
+      else if (c.type === 'sim:scene') void setScene(c.scene, c.swap);
       else if (c.type === 'sim:inset') inset = c.inset;
       else if (c.type === 'sim:preload') preload(c.scenes);
     };
@@ -1769,7 +1792,7 @@ async function boot(): Promise<void> {
    * Set (after its assets load; the one shown stays until then), replace or clear (null) the embed scene. In embed
    * the shown one despawns from the ask on and the new one takes the stage once it has gone (ringCamera).
    */
-  async function setScene(data: unknown): Promise<boolean> {
+  async function setScene(data: unknown, swap?: 'fade'): Promise<boolean> {
     const ask = ++sceneAsks;
     const take = (scene: StageScene | null): void => {
       if (scenePresence) sceneNext = { scene, ask };
@@ -1790,7 +1813,10 @@ async function boot(): Promise<void> {
     sceneChanging = ask;
     // Shown or growing in on the same ground: the new scene takes over in place once loaded.
     const st = scenePresence?.state(0);
-    carryAsk = scenePresence && (st === 'shown' || st === 'spawning') && carriesOver(stageScene, r.scene) ? ask : 0;
+    const inPlace = !!scenePresence && !!stageScene && (st === 'shown' || st === 'spawning');
+    carryAsk = inPlace && (swap === 'fade' || carriesOver(stageScene, r.scene)) ? ask : 0;
+    // A fade swap that is not a carry: the shown one also stays while this one loads, then dissolves into it.
+    fadeAsk = carryAsk && swap === 'fade' && !carriesOver(stageScene, r.scene) ? ask : 0;
     scenesLoading++;
     // Progress only before sim:ready (a preloaded scene loads at once after it).
     await loadSceneAssets(r.scene, told < 0 ? `set:${ask}` : undefined);
@@ -1849,6 +1875,8 @@ async function boot(): Promise<void> {
         solo, empty, soloNext, presence: presence ? lobbyModels.map((_, i) => presence.state(i)) : null,
         // The scene's spawn state and size (0..1): one presence for all its views.
         scenePresence: scenePresence?.state(0) ?? null, sceneScale: sceneLook.visible ? sceneLook.scale : 0, arena: arenaFade,
+        // A fade swap's copy of the stage before it (1 -> 0; 0 = none up).
+        sceneFade: sceneFade?.opacity ?? 0,
         seq: { performer, playing: seqr.playing, next: seqr.next, dueAt: seqr.dueAt, engineMs: engine.world.tick * TICK_MS, loaded: swingExtent.has(m.info.id) },
       };
     },

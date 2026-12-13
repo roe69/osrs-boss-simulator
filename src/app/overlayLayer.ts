@@ -73,6 +73,8 @@ export interface OverlayLayer {
     extra?: ((g: CanvasRenderingContext2D) => void) | null,
   ): void;
   clear(): void;
+  /** The layer's own canvas (over the game canvas). */
+  readonly canvas: HTMLCanvasElement;
 }
 
 /** Game sprite frames for the add-on's items; null until loaded. */
@@ -103,6 +105,7 @@ export function createOverlayLayer(
   });
 
   return {
+    canvas,
     draw(snap, anchors, marks = [], withItems = true, extra = null) {
       const items = withItems && addon?.drawOverlay ? snap.overlay ?? [] : [];
       const said = withItems ? snap.actors.filter((a) => a.overheadText) : [];
