@@ -1384,6 +1384,10 @@ export function createScenePlayer(scene: StageScene, anchor: SceneAnchor, defs: 
       }
       out[k] = o;
     }
+    // Before its first step of a loop (held, tick 0, after the loop restarts) he already faces his way, never the
+    // viewer: put back on his tile, along his first step; one that ends the loop at home, the way he came back.
+    const lead = out.findIndex((v) => v >= 0);
+    if (lead > 0) out.fill(jumps.has(id) || scene.once ? out[lead]! : out[L - 1]!, 0, lead);
     moveFaces.set(id, out);
   }
   let attackSeq = anchor.attackSeq, attackSeqs = anchor.attackSeqs, deathSeq = anchor.deathSeq ?? -1;

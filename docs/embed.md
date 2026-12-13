@@ -358,7 +358,9 @@ The front boss is never scaled. Orientations are JAU11 (0 south, 512 west, 1024 
 - `move` walks the actor from where it stands (one tile a tick; two with `run`, or always two in a scaled scene)
   along the client's straight-then-diagonal line to the tile (`lineTiles` / `moveAt`); while it moves it faces its
   steps, then its `face` again; an actor with no `face` (its own, `beside` or a step's this loop) keeps facing the
-  way it last stepped until the loop starts again (an exact move turns nobody). Every loop starts it back on its own `at`, so a scene moves it back itself. A seq
+  way it last stepped, and before its first step of a loop (held, tick 0, after a restart) it already faces that
+  first step, or, when the loop brings it home, the way it came back; it never turns to the viewer unless its steps
+  go that way (an exact move turns nobody). Every loop starts it back on its own `at`, so a scene moves it back itself. A seq
   the actor is playing goes on over a step only where the game's client lets both run (`playsOverStep`: the seq
   def's op 9 for a seq started on a step tick, op 10 for one started standing, both defaulting to "plays over
   movement" when the seq has an interleave order or bone mask) - an npc's jab thrown as it steps in; any other seq

@@ -96,11 +96,58 @@ describe('facing after a move', () => {
     const p = createScenePlayer(s, SOUTH, DEFS, 0);
     const me = (t: number) => p.frame(t).actors.find((a) => a.tile.x === sceneTile(SOUTH, [0, 0]).x)!;
     const other = (t: number) => p.frame(t).actors.find((a) => a.tile.x === sceneTile(SOUTH, [2, 0]).x)!;
-    // Before it moves it faces the viewer (south); walking away from the viewer is north (1024).
-    expect(me(0).orientation).toBe(0);
+    // Before it moves it already faces its first step (north, 1024: away from the viewer), never the viewer (south).
+    expect(me(0).orientation).toBe(1024);
     expect(me(2)).toMatchObject({ moveMode: 'walk', orientation: 1024 });
     expect(me(4)).toMatchObject({ moveMode: 'none', orientation: 1024 });
     expect(me(6).orientation).toBe(0);
     expect(other(4)).toMatchObject({ moveMode: 'none', facing: me(4).key });
+  });
+
+  it('an actor with no face stands facing its first move while held, before it and after each loop restart', () => {
+    // A runner put back on his tile each loop (he ends elsewhere, then hides): north from the first frame on.
+    const s: StageScene = {
+      loop: 12,
+      actors: [{ id: 'me', player: [], at: [0, 4] }],
+      steps: [
+        { at: 3, actor: 'me', move: { to: [0, 0], run: true, click: false } },
+        { at: 6, actor: 'me', move: { to: [-2, 0], click: false } },
+        { at: 9, hide: ['me'] },
+      ],
+    };
+    expect('scene' in parseScene(s)).toBe(true);
+    const p = createScenePlayer(s, SOUTH, DEFS, 10, true);
+    const me = (t: number) => p.frame(t).actors[0]!;
+    expect(me(5)).toMatchObject({ moveMode: 'none', orientation: 1024 });
+    p.begin(10);
+    for (const t of [10, 11, 12]) expect(me(t)).toMatchObject({ moveMode: 'none', orientation: 1024 });
+    expect(me(13)).toMatchObject({ moveMode: 'run', orientation: 1024 });
+    // After his last move (sideways) he keeps that way until he hides; the next loop opens facing north again.
+    const side = me(17);
+    expect(side.moveMode).toBe('walk');
+    expect([512, 1536]).toContain(side.orientation);
+    expect(me(18)).toMatchObject({ moveMode: 'none', orientation: side.orientation });
+    expect(p.frame(19).actors).toHaveLength(0);
+    for (const t of [22, 23, 24]) expect(me(t)).toMatchObject({ moveMode: 'none', orientation: 1024 });
+  });
+
+  it('an actor whose loop ends at home stands the way it came back, so the loop restart turns nobody', () => {
+    const s: StageScene = {
+      loop: 10,
+      actors: [{ id: 'me', player: [], at: [0, 2] }],
+      steps: [
+        { at: 2, actor: 'me', move: { to: [2, 2], click: false } },
+        { at: 6, actor: 'me', move: { to: [0, 2], click: false } },
+      ],
+    };
+    const p = createScenePlayer(s, SOUTH, DEFS, 0);
+    const me = (t: number) => p.frame(t).actors[0]!;
+    const out = me(3).orientation, back = me(7).orientation;
+    expect(me(7).moveMode).toBe('walk');
+    expect([512, 1536]).toContain(back);
+    expect(out).toBe((back + 1024) & 2047);
+    // Home again sideways: he stands that way to the loop's end, through the restart, up to his first step.
+    for (const t of [9, 10, 11]) expect(me(t)).toMatchObject({ moveMode: 'none', orientation: back });
+    expect(me(12)).toMatchObject({ moveMode: 'walk', orientation: out });
   });
 });
