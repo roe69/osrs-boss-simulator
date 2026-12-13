@@ -86,9 +86,9 @@ export function createTopBar(handlers: TopBarHandlers, menuKey: () => string): {
   return {
     left,
     plugins,
-    // Boss select shows Menu alone (saved replays are under Menu there).
+    // Boss select shows Menu and Plugins (saved replays are under Menu there).
     setFight(on) {
-      for (const b of [plugins, lobby, practice, actions, replay]) b.style.display = on ? '' : 'none';
+      for (const b of [lobby, practice, actions, replay]) b.style.display = on ? '' : 'none';
     },
   };
 }
