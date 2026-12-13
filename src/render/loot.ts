@@ -26,29 +26,55 @@ export const MOTE = {
   /** Born this far from the item's centre (inside the item, so it seems to come off it). */
   spread: 24,
   /** Over its life it rises this far and drifts this far outward. */
-  rise: 80,
-  out: 22,
+  rise: 44,
+  out: 16,
   /** Half size on screen, px. */
   size: [3, 4.6],
   /** Peak brightness (added light) and the share of white mixed into the item's colour. */
   gain: 1.1,
   white: 0.45,
-  /**
-   * A soft narrow light from above on the item (the boss spotlight's shaft shape, fx mode 4): half width at its foot
-   * and height in units per 128 of item scale, its foot this far under the item's centre (negative = above), set
-   * this far behind the item from the eye, brightness. No floor pool.
-   */
-  coneHalf: 22,
-  coneHeight: 80,
-  coneBelow: -34,
-  coneBack: 40,
-  coneGain: 0.3,
-  /** The motes swell in over this many cycles from the item's appearance or landing. */
+  /** The motes and the rim swell in over this many cycles from the item's appearance or landing. */
   swell: 36,
   /** Default motes per item, and the most an item may ask for. */
   count: 4,
   max: 8,
 } as const;
+
+/**
+ * Rarity rim (own values, by eye): the item's own faces drawn again pushed out along their normals and seen from
+ * behind (an inverted hull), so only a thin band in the rarity colour shows round the item's silhouette. Two shells
+ * make it soft and readable on any floor: a bright inner line and a wider, deeper, fainter outer one. Widths are
+ * screen px, light the game HSL lightness 0..127, alpha 0..255 opacity.
+ */
+export const RIM = {
+  inner: { px: 1.1, light: 92, alpha: 170 },
+  outer: { px: 2.4, light: 56, alpha: 90 },
+  /** Widths are at most this share of the model's size on screen (scaled alike for both shells). */
+  fit: 0.06,
+  /** Saturation 0..7 of both shells. */
+  sat: 7,
+  /** Per extra mote over MOTE.count, the opacity grows by this share (a mega item's rim is a little richer). */
+  perGlint: 0.12,
+  /** How much an edge vertex is pushed out from the item's centre as well as along its normal (flat parts get a rim too). */
+  radial: 0.6,
+  /** Pushed back from the eye by this share of the item's box diagonal: the item's nearer parts hide the band inside it. */
+  back: 0.2,
+} as const;
+
+/** The game hue 0..63 of an rgb colour (0..255). */
+function hue64(r: number, g: number, b: number): number {
+  const mx = Math.max(r, g, b), d = mx - Math.min(r, g, b);
+  let hue = 0;
+  if (d > 0) {
+    if (mx === r) hue = ((g - b) / d + 6) % 6;
+    else if (mx === g) hue = (b - r) / d + 2;
+    else hue = (r - g) / d + 4;
+  }
+  return Math.min(63, Math.round((hue / 6) * 64));
+}
+
+/** Packed game HSL of a rim shell: the rgb colour's hue at RIM.sat and lightness `light` 0..127. */
+export const rimHsl = (r: number, g: number, b: number, light: number): number => (hue64(r, g, b) << 10) | (RIM.sat << 7) | (light & 127);
 
 /** Floats per mote in a moteField: age (cycles), dx, dy (up), dz (scene-tile units), half size px, brightness 0..1. */
 export const MOTE_FLOATS = 6;
@@ -208,14 +234,7 @@ export interface LootTint { readonly h: number; readonly s: number; readonly l: 
 
 /** The tint a beam colour (r, g, b 0..255) gives the item under it: its hue (0..63) a little, no lift (the item is not a light). */
 export function beamTint(r: number, g: number, b: number): LootTint {
-  const mx = Math.max(r, g, b), d = mx - Math.min(r, g, b);
-  let hue = 0;
-  if (d > 0) {
-    if (mx === r) hue = ((g - b) / d + 6) % 6;
-    else if (mx === g) hue = (b - r) / d + 2;
-    else hue = (r - g) / d + 4;
-  }
-  return { h: Math.min(63, Math.round((hue / 6) * 64)), s: -1, l: -1, amount: LOOT.tintAmount };
+  return { h: hue64(r, g, b), s: -1, l: -1, amount: LOOT.tintAmount };
 }
 
 /** The cycle a dropped item has landed. */

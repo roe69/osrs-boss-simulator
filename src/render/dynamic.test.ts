@@ -139,4 +139,35 @@ describe('DynamicEmitter', () => {
     // A wall face half a tile nearer on the same ray still hides the actor.
     expect(depth(toward([1000, -100, 1000], 64), 0)).toBeGreaterThan(depth([1000, -100, 1000], OVER_FLOOR_BIAS));
   });
+
+  it('emitRim draws a band round the silhouette: the faces seen from behind, pushed out, flat colour, behind the model', () => {
+    // A closed cube (y up is negative), each quad wound as the up-facing quad above: (b - a) x (c - a) points out.
+    const v: [number, number, number][] = [];
+    for (const y of [0, -100]) for (const [x, z] of [[-50, -50], [50, -50], [50, 50], [-50, 50]] as const) v.push([x, y, z]);
+    const quads = [[3, 2, 1, 0], [4, 5, 6, 7], [0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7]];
+    const cube = lightModel(testModel({ verts: v, faces: quads.flatMap(([a, b, c, d]) => [[a!, b!, c!], [a!, c!, d!]] as [number, number, number][]) }), itemLight(0, 0));
+    const cam2 = new OrbitCamera();
+    cam2.setFocus({ x: 1000, y: -50, z: 1000 });
+    const view2 = cam2.view(800, 600);
+    const e = new DynamicEmitter(), o2 = new VertexWriter(), rim = new VertexWriter();
+    const shown = e.emit(cube, newPose(cube), at, view2, o2, new VertexWriter(), null, 0).faces;
+    expect(shown).toBeGreaterThanOrEqual(4);
+    e.emitRim(cube, newPose(cube), view2, rim, 0x1234, 100, 3, 1);
+    // The rest of the faces (seen from behind), give or take one edge-on side.
+    expect(Math.abs(rim.count / 3 - (12 - shown))).toBeLessThanOrEqual(2);
+    for (let i = 0; i < rim.count; i++) {
+      expect(rim.abhsl(i) & 0xffff).toBe(0x1234);
+      expect(rim.abhsl(i) >>> 24).toBe(155);
+      expect(rim.i16[i * 12 + 11]).toBe(2);
+    }
+    // Wider on screen than the cube, and pushed back: its nearest corner is well behind the cube's nearest one.
+    const span = (w: VertexWriter): number => {
+      const xs = Array.from({ length: w.count }, (_, i) => projectPoint(view2, ...w.pos(i))!.x);
+      return Math.max(...xs) - Math.min(...xs);
+    };
+    expect(span(rim)).toBeGreaterThan(span(o2) + 2);
+    const near = (w: VertexWriter): number =>
+      Math.min(...Array.from({ length: w.count }, (_, i) => { const p = w.pos(i); return Math.hypot(p[0] - view2.eyeX, p[1] - view2.eyeY, p[2] - view2.eyeZ); }));
+    expect(near(rim)).toBeGreaterThan(near(o2) + 20);
+  });
 });

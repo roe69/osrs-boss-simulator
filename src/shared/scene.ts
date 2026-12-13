@@ -278,9 +278,9 @@ export interface ObjView {
   readonly drop?: { readonly x: number; readonly y: number; readonly height: number; readonly start: number };
   /** Rolls in place about its own centre on a fixed unit axis, JAU11 per client cycle; replaces `spin`. */
   readonly tumble?: { readonly x: number; readonly y: number; readonly z: number; readonly speed: number; readonly wobble?: number };
-  /** Rarity colour: rgb 0..255, the scene's scale, client cycle its motes swell in from, motes (render/loot.ts MOTE). */
+  /** Rarity colour: rgb 0..255, the scene's scale, client cycle its rim and motes swell in from, motes (render/loot.ts MOTE, RIM). */
   readonly beam?: { readonly rgb: readonly [number, number, number]; readonly k: number; readonly from: number; readonly glints: number };
-  /** 0..1 size of the scene about its feet while it spawns / despawns (scales the motes); absent = 1. */
+  /** 0..1 size of the scene about its feet while it spawns / despawns (scales the motes and rim); absent = 1. */
   readonly grow?: number;
 }
 

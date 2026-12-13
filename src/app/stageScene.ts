@@ -108,7 +108,7 @@ export interface SceneItem {
   readonly flat?: boolean;
   /** Tick of the loop it appears on (scaling in), as a show step; default: with the scene. */
   readonly appear?: number;
-  /** Rarity colour 0..255: a slight tint and a few motes drifting off the item, swelling in as it appears or lands. */
+  /** Rarity colour 0..255: a slight tint, a soft rim and a few motes off the item, swelling in as it appears or lands. */
   readonly beam?: readonly [number, number, number];
   /** Motes off a `beam` item, 0..8; default 4 (MOTE.count). */
   readonly glints?: number;

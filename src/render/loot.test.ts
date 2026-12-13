@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { LOOT, MOTE, MOTE_FLOATS, beamTint, bobAt, dropAt, landedAt, moteField, orbitAt, smooth, tumbleAt } from './loot';
+import { LOOT, MOTE, MOTE_FLOATS, RIM, beamTint, bobAt, dropAt, landedAt, moteField, orbitAt, rimHsl, smooth, tumbleAt } from './loot';
 
 describe('tumble', () => {
   const m = new Array<number>(9).fill(0);
@@ -112,6 +112,16 @@ describe('loot motion', () => {
     expect(beamTint(176, 96, 255).h).toBeGreaterThan(43);
     expect(beamTint(176, 96, 255).h).toBeLessThanOrEqual(63);
     expect(beamTint(90, 90, 90).h).toBe(0);
+  });
+
+  it('colours a rim shell with the beam hue at its own lightness and full saturation', () => {
+    const hsl = rimHsl(176, 96, 255, RIM.inner.light);
+    expect(hsl >> 10).toBe(beamTint(176, 96, 255).h);
+    expect((hsl >> 7) & 7).toBe(RIM.sat);
+    expect(hsl & 127).toBe(RIM.inner.light);
+    // The outer shell is the deeper one (it gives the band an edge on pale floors).
+    expect(RIM.outer.light).toBeLessThan(RIM.inner.light);
+    expect(RIM.outer.px).toBeGreaterThan(RIM.inner.px);
   });
 
   it('drifts each mote up off the item, fading in and out with no flare, the same for the same cycle', () => {

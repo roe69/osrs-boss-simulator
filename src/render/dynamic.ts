@@ -6,6 +6,7 @@ import { faceTransparency, shade, type LitModel } from './lighting';
 import { convexHull } from './hull';
 import { FaceSorter } from './order';
 import { modelBox, type PickBuffer } from './pick';
+import { RIM } from './loot';
 import { interpolateHsl } from './palette';
 import type { Pose } from './pose';
 import { cos11, cos14, sin11, sin14 } from './trig';
@@ -258,5 +259,114 @@ export class DynamicEmitter {
       }
     }
     return { topY: topY, faces: n };
+  }
+
+  private nx = new Float32Array(0);
+  private ny = new Float32Array(0);
+  private nz = new Float32Array(0);
+  private rx = new Float32Array(0);
+  private ry = new Float32Array(0);
+  private rz = new Float32Array(0);
+  private rsx = new Float32Array(0);
+  private rsy = new Float32Array(0);
+
+  /**
+   * A band round the silhouette of the model `emit` just drew (loot rarity rim, loot.ts RIM): its faces pushed out
+   * `px` screen px (at most `fit` of the model's size on screen) along the vertex normals, plus RIM.radial of that away
+   * from its centre so flat parts get a band too, and only those then seen from behind drawn (an inverted hull), one
+   * flat colour at `opacity` 0..255 into the alpha stream. Reads the last emit's world positions: call right after it.
+   */
+  emitRim(m: LitModel, pose: Pose, view: ViewState, alpha: VertexWriter, hsl: number, opacity: number, px: number, fit: number): void {
+    const nv = m.vertexCount, radial = RIM.radial;
+    if (nv === 0 || opacity <= 0) return;
+    if (this.nx.length < nv) {
+      this.nx = new Float32Array(nv); this.ny = new Float32Array(nv); this.nz = new Float32Array(nv);
+      this.rx = new Float32Array(nv); this.ry = new Float32Array(nv); this.rz = new Float32Array(nv);
+      this.rsx = new Float32Array(nv); this.rsy = new Float32Array(nv);
+    }
+    const { wx, wy, wz, sx, sy, sd, nx, ny, nz, rx, ry, rz, rsx, rsy } = this;
+    nx.fill(0, 0, nv); ny.fill(0, 0, nv); nz.fill(0, 0, nv);
+    let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity;
+    for (let v = 0; v < nv; v++) {
+      const x = wx[v]!, y = wy[v]!, z = wz[v]!;
+      if (x < x0) x0 = x;
+      if (x > x1) x1 = x;
+      if (y < y0) y0 = y;
+      if (y > y1) y1 = y;
+      if (z < z0) z0 = z;
+      if (z > z1) z1 = z;
+    }
+    const mx = (x0 + x1) / 2, my = (y0 + y1) / 2, mz = (z0 + z1) / 2;
+    // Area-weighted face normals summed per vertex. Which way is out is voted on from the faces' screen winding (the
+    // model's faces are wound one way; this keeps it right whatever the world axes' handedness).
+    let vote = 0;
+    const ys = sin14(view.yaw), yc = cos14(view.yaw), vs = sin14(view.pitch), vc = cos14(view.pitch);
+    for (let f = 0; f < m.faceCount; f++) {
+      if (m.color3[f] === -2 || (pose.alphas && pose.alphas[f]! >= 254)) continue;
+      const a = m.fa[f]!, b = m.fb[f]!, c = m.fc[f]!;
+      const ux = wx[b]! - wx[a]!, uy = wy[b]! - wy[a]!, uz = wz[b]! - wz[a]!;
+      const tx = wx[c]! - wx[a]!, ty = wy[c]! - wy[a]!, tz = wz[c]! - wz[a]!;
+      const fx = uy * tz - uz * ty, fy = uz * tx - ux * tz, fz = ux * ty - uy * tx;
+      nx[a] = nx[a]! + fx; ny[a] = ny[a]! + fy; nz[a] = nz[a]! + fz;
+      nx[b] = nx[b]! + fx; ny[b] = ny[b]! + fy; nz[b] = nz[b]! + fz;
+      nx[c] = nx[c]! + fx; ny[c] = ny[c]! + fy; nz[c] = nz[c]! + fz;
+      if (sd[a]! >= NEAR && sd[b]! >= NEAR && sd[c]! >= NEAR) {
+        const front = (sx[a]! - sx[b]!) * (sy[c]! - sy[b]!) - (sx[c]! - sx[b]!) * (sy[a]! - sy[b]!) > 0;
+        const toEye = fx * (view.eyeX - wx[a]!) + fy * (view.eyeY - wy[a]!) + fz * (view.eyeZ - wz[a]!) > 0;
+        vote += front === toEye ? 1 : -1;
+      }
+    }
+    const sign = vote < 0 ? -1 : 1;
+    // A small model on screen gets a thinner band (a far pet's legs would drown in it).
+    let s0 = Infinity, s1 = -Infinity, t0 = Infinity, t1 = -Infinity;
+    for (let v = 0; v < nv; v++) {
+      if (sd[v]! < NEAR) continue;
+      if (sx[v]! < s0) s0 = sx[v]!;
+      if (sx[v]! > s1) s1 = sx[v]!;
+      if (sy[v]! < t0) t0 = sy[v]!;
+      if (sy[v]! > t1) t1 = sy[v]!;
+    }
+    px = Math.min(px, Math.max(s1 - s0, t1 - t0, 0) * fit);
+    if (!(px > 0.05)) return;
+    // Pushed back along the eye's ray (same spot on screen) by a share of the model's size, so its own nearer parts
+    // hide the band where they overlap each other and the outer silhouette keeps it.
+    const back = Math.hypot(x1 - x0, y1 - y0, z1 - z0) * RIM.back;
+    for (let v = 0; v < nv; v++) {
+      const nl = Math.hypot(nx[v]!, ny[v]!, nz[v]!), ox = wx[v]! - mx, oy = wy[v]! - my, oz = wz[v]! - mz, ol = Math.hypot(ox, oy, oz);
+      let dx = (nl > 0 ? (sign * nx[v]!) / nl : 0) + (ol > 0 ? (radial * ox) / ol : 0);
+      let dy = (nl > 0 ? (sign * ny[v]!) / nl : 0) + (ol > 0 ? (radial * oy) / ol : 0);
+      let dz = (nl > 0 ? (sign * nz[v]!) / nl : 0) + (ol > 0 ? (radial * oz) / ol : 0);
+      const dl = Math.hypot(dx, dy, dz) || 1, e = (px * Math.max(sd[v]!, NEAR)) / view.scale / dl;
+      dx *= e; dy *= e; dz *= e;
+      const x = wx[v]! + dx, y = wy[v]! + dy, z = wz[v]! + dz;
+      const ex = x - view.eyeX, ey = y - view.eyeY, ez = z - view.eyeZ, el = back / (Math.hypot(ex, ey, ez) || 1);
+      rx[v] = x + ex * el; ry[v] = y + ey * el; rz[v] = z + ez * el;
+      const q = ez * yc - ex * ys, d = q * vc + ey * vs;
+      rsx[v] = d >= NEAR ? view.cx + ((ex * yc + ez * ys) * view.scale) / d : NaN;
+      rsy[v] = d >= NEAR ? view.cy + ((ey * vc - q * vs) * view.scale) / d : NaN;
+    }
+    const packed = packAbhsl(255 - Math.min(255, Math.round(opacity)), overFloor(0), hsl);
+    for (let f = 0; f < m.faceCount; f++) {
+      if (m.color3[f] === -2 || (pose.alphas && pose.alphas[f]! >= 254)) continue;
+      const a = m.fa[f]!, b = m.fb[f]!, c = m.fc[f]!;
+      const cross = (rsx[a]! - rsx[b]!) * (rsy[c]! - rsy[b]!) - (rsx[c]! - rsx[b]!) * (rsy[a]! - rsy[b]!);
+      // Seen from behind only (NaN = a corner behind the eye: skipped); wound the other way so the GPU keeps it.
+      if (!(cross <= 0)) continue;
+      const o = alpha.reserve(3);
+      const F = alpha.f32, I = alpha.i32, H = alpha.i16;
+      for (let j = 0; j < 3; j++) {
+        const vi = j === 0 ? a : j === 1 ? c : b;
+        const ok = o + j * WORDS;
+        F[ok] = rx[vi]!;
+        F[ok + 1] = ry[vi]!;
+        F[ok + 2] = rz[vi]!;
+        I[ok + 3] = packed;
+        const h = ok * 2 + 8;
+        H[h] = 0;
+        H[h + 1] = 0;
+        H[h + 2] = 0;
+        H[h + 3] = 2;
+      }
+    }
   }
 }

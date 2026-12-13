@@ -16,7 +16,7 @@ import {
   FX_FLOATS, FxWriter, REFLECTION, SPARKLE, SPARKLE_FLOATS, SPOTLIGHT, STAGE_CLIP_Y, STAGE_FOG, emitBackdrop, emitFloor, emitFogSheets, emitShaft,
   emitSparkles, sparkleField, spotColor, stageFogColor, type LobbyStage,
 } from './fx';
-import { LOOT, MOTE, MOTE_FLOATS, bobAt, beamTint, dropAt, moteField, orbitAt, smooth, tumbleAt, type LootTint } from './loot';
+import { LOOT, MOTE, MOTE_FLOATS, RIM, bobAt, beamTint, dropAt, moteField, orbitAt, rimHsl, smooth, tumbleAt, type LootTint } from './loot';
 import { cos11, cos14, sin11, sin14 } from './trig';
 import { ICON_BRIGHTNESS, ICON_H, ICON_W, iconRgba, rasterIcon, stackDef } from './icon';
 import type { LitModel } from './lighting';
@@ -106,6 +106,8 @@ export type SimRenderer = Renderer & {
 export const BACKDROP_EASE = 0.2;
 /** A screen-facing quad's two triangles (mode 5 specks). */
 const MOTE_CORNERS = [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]] as const;
+/** A loot rim's two shells, the wide faint one first (loot.ts RIM). */
+const RIM_SHELLS = [RIM.outer, RIM.inner] as const;
 
 /** Ease `cur` toward `target` in place over `dt` seconds with time constant `tau` (frame-rate independent). */
 export function easeToward(cur: Float32Array, target: ArrayLike<number>, dt: number, tau: number): void {
@@ -333,10 +335,6 @@ const createSimRenderer = (canvas: HTMLCanvasElement, assets: Assets, initial: R
   const MAX_MOTES = 256;
   const motes = new Float32Array(MAX_MOTES * 8), moteBuf = new Float32Array(MOTE.max * MOTE_FLOATS);
   let moteCount = 0;
-  /** This frame's item lights from above (x, foot y, z, half width, height, brightness, r, g, b each; MAX_CONES). */
-  const MAX_CONES = 32;
-  const cones = new Float32Array(MAX_CONES * 9);
-  let coneCount = 0;
   // One tint per beam colour (never built per frame).
   const beamTints = new Map<number, LootTint>();
   const beamTintOf = (c: readonly [number, number, number]): LootTint => {
@@ -776,7 +774,7 @@ const createSimRenderer = (canvas: HTMLCanvasElement, assets: Assets, initial: R
       }
 
       // Floating item models (stage embed scenes): pitched as their icon (xan2d), turning about the vertical.
-      moteCount = coneCount = 0;
+      moteCount = 0;
       let objIndex = 0;
       for (const o of snap.objs ?? []) {
         const seed = o.item * 7 + objIndex++ * 131;
@@ -812,16 +810,6 @@ const createSimRenderer = (canvas: HTMLCanvasElement, assets: Assets, initial: R
           const w = smooth((frame.cycle - o.beam.from) / MOTE.swell) * (o.grow ?? 1);
           const n = w > 0.002 ? moteField(seed, o.beam.glints, frame.cycle, moteBuf) : 0;
           const k = o.beam.k, c = o.beam.rgb, wh = MOTE.white * 255;
-          if (w > 0.002 && coneCount < MAX_CONES) {
-            // Sized by the item (a pet's scale is its creature's, so it takes the scene's).
-            const ks = creature ? k : sc / 128, q = coneCount++ * 9;
-            // Its foot just under the item's top, the quad set back behind the item from the eye: it lights from above
-            // and never adds over the item itself.
-            const fy = gy - up + MOTE.coneBelow * ks, d = Math.hypot(x - view.eyeX, fy - view.eyeY, z - view.eyeZ) || 1, b = (MOTE.coneBack * ks) / d;
-            cones[q] = x + (x - view.eyeX) * b; cones[q + 1] = fy + (fy - view.eyeY) * b; cones[q + 2] = z + (z - view.eyeZ) * b;
-            cones[q + 3] = MOTE.coneHalf * ks; cones[q + 4] = MOTE.coneHeight * ks; cones[q + 5] = w * MOTE.coneGain * (0.75 + o.beam.glints / 16);
-            cones[q + 6] = (c[0] * (1 - MOTE.white) + wh) / 255; cones[q + 7] = (c[1] * (1 - MOTE.white) + wh) / 255; cones[q + 8] = (c[2] * (1 - MOTE.white) + wh) / 255;
-          }
           for (let i = 0; i < n && moteCount < MAX_MOTES; i++) {
             const f = i * MOTE_FLOATS;
             // An orbiting item's mote stays where it left the item (a short trail behind it), not dragged round.
@@ -851,7 +839,16 @@ const createSimRenderer = (canvas: HTMLCanvasElement, assets: Assets, initial: R
           twoSided: !creature,
         };
         owners.push(o.npc !== undefined ? `o${o.item}/${o.npc}` : `o${o.item}`);
-        emitter.emit(m, posed(m, null, creature ? npcDef!.standSeq : -1, frame.cycle, false), { ...at, boundsOnly: true }, view, opaque, alpha, pick, owners.length - 1);
+        const itemPose = posed(m, null, creature ? npcDef!.standSeq : -1, frame.cycle, false);
+        emitter.emit(m, itemPose, { ...at, boundsOnly: true }, view, opaque, alpha, pick, owners.length - 1);
+        if (o.beam) {
+          // The rarity rim (loot.ts RIM): a soft band in the colour round the item's silhouette, richer with more motes.
+          const w = smooth((frame.cycle - o.beam.from) / MOTE.swell) * (o.grow ?? 1) * (1 + (o.beam.glints - MOTE.count) * RIM.perGlint);
+          const [r, g, b] = o.beam.rgb;
+          for (const s of RIM_SHELLS) {
+            emitter.emitRim(m, itemPose, view, alpha, rimHsl(r, g, b, s.light), s.alpha * w, s.px, (RIM.fit * s.px) / RIM.outer.px);
+          }
+        }
       }
 
       for (const ma of snap.mapAnims) {
@@ -1186,17 +1183,7 @@ const createSimRenderer = (canvas: HTMLCanvasElement, assets: Assets, initial: R
           emitSparkles(fxDyn, s, glints, sparkleField(stageSeconds, s.radius, s.top, glints), w, spotRgb);
         }
       }
-      if (pass === 0) {
-        // Each loot item's soft light from above: the shaft shape (mode 4), facing the eye.
-        for (let i = 0; i < coneCount; i++) {
-          const q = i * 9, hw = cones[q + 3]!, h = cones[q + 4]!;
-          for (const [cx, cy] of MOTE_CORNERS) {
-            const u = (cy + 1) / 2;
-            fxDyn.push(cones[q]! + rx * hw * cx, cones[q + 1]! - h * u, cones[q + 2]! + rz * hw * cx, cx, u, 0, cones[q + 6]!, cones[q + 7]!, cones[q + 8]!, cones[q + 5]!);
-          }
-        }
-        shaftVerts = fxDyn.count;
-      }
+      if (pass === 0) shaftVerts = fxDyn.count;
     }
     // Loot rarity motes: soft specks like the glints (mode 5), in each item's colour.
     for (let i = 0; i < moteCount; i++) {
