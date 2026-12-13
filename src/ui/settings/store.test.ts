@@ -59,6 +59,9 @@ describe('settings store', () => {
     expect(store.get().plugins.tileGrid.on).toBe(false);
     store.reset('graphics');
     expect(store.get().graphics).toEqual(DEFAULT_SETTINGS.graphics);
+    store.set('keybinds', { 'tab.inventory': 'KeyQ' });
+    store.reset('keybinds');
+    expect(store.get().keybinds).toEqual(DEFAULT_SETTINGS.keybinds);
     store.set('audio', { master: 1 });
     store.reset();
     expect(store.get()).toEqual(DEFAULT_SETTINGS);

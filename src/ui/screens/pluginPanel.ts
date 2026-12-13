@@ -9,7 +9,7 @@ import { h, readSetting, writeSetting } from './dom';
 import {
   backToList, filterEntries, LIST_VIEW, onSearch, openPage, pluginEntries, resetPaths, type PanelView, type PluginEntry,
 } from './pluginList';
-import { rowView } from './rows';
+import { renderKeybinds, rowView } from './rows';
 
 /** Extra controls for a plugin's page, keyed by the plugin's toggle path. */
 export type PluginExtras = Readonly<Record<string, () => HTMLElement>>;
@@ -77,6 +77,8 @@ export function createPluginPanel(store: SettingsStore, addon: SimAddon | null, 
     if (sw) syncs.push(sw.sync);
     const rows = e.group.rows.map((r) => rowView(r, store, hooks));
     syncs.push(...rows.map((r) => r.sync));
+    const keybinds = e.group.keybinds ? renderKeybinds(store, hooks ?? {}, true) : null;
+    if (keybinds) syncs.push(keybinds.sync);
     const reset = h('button', {
       class: 'rl-pp-reset', text: 'Reset', title: 'Reset this plugin\'s settings to their defaults (the on / off switch stays)',
       onclick: () => resetPaths(e.group).forEach((p) => store.reset(p)),
@@ -93,6 +95,7 @@ export function createPluginPanel(store: SettingsStore, addon: SimAddon | null, 
         ),
         e.group.help ? h('div', { class: 'rl-hint', text: e.group.help }) : null,
         ...rows.map((r) => r.el),
+        keybinds?.el,
         extra ?? null,
         h('div', { class: 'rl-pp-foot' }, reset),
       ),

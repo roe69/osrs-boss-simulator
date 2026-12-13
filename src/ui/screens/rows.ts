@@ -2,7 +2,7 @@
 // never rebuilt). Each row has a "Reset to default" button shown only when the value differs.
 
 import { KEY_ACTIONS, type KeyAction, type SettingsStore } from '../../shared';
-import { createKeyCapture, keyCodeText, keyText, type SettingsHooks } from '../hud/settingsUi';
+import { createKeyCapture, keyText, type SettingsHooks } from '../hud/settingsUi';
 import { rebind } from '../input/keys';
 import { ACTION_LABEL } from '../settings/osrs';
 import type { RowGroup, SettingRow } from '../settings/schema';
@@ -76,26 +76,6 @@ function control(row: SettingRow, store: SettingsStore, hooks?: SettingsHooks): 
       );
       return { el: h('span', { class: 'ctl' }, ...inputs), sync: () => inputs.forEach((inp, i) => (inp.value = (get() as string[])[i] ?? '#ffffff')) };
     }
-    case 'key': {
-      let waiting = false;
-      const b = h('button', {
-        title: 'Click, then press a key (Backspace clears, Escape cancels)',
-        style: 'min-width:90px',
-        onclick: () => {
-          if (!hooks?.captureKey) return;
-          b.blur(); // Enter or Space goes to the capture, not to a second click
-          waiting = true;
-          sync();
-          hooks.captureKey((chord) => {
-            waiting = false;
-            if (chord !== null) set(chord === 'Backspace' ? '' : (chord.split('+').at(-1) ?? ''));
-            sync();
-          });
-        },
-      });
-      const sync = (): void => void (b.textContent = keyCodeText(get(), waiting));
-      return { el: b, sync };
-    }
     case 'reset': {
       const b = h('button', { text: row.button, onclick: () => store.reset(row.path) });
       return { el: b, sync: () => void (b.disabled = !isChanged(store, row.path)) };
@@ -168,8 +148,11 @@ export function createDrawerCapture(store: SettingsStore, hooks: SettingsHooks, 
   };
 }
 
-/** The Keybinds group: one rebind button per action, on the same store as the All Settings window. */
-export function renderKeybinds(store: SettingsStore, hooks: SettingsHooks): RowsView {
+/**
+ * The Keybinds group: one rebind button per action, on the same store as the All Settings window. `page`: the rows
+ * only, for a plugin page that has its own title and syncs from its own store subscription.
+ */
+export function renderKeybinds(store: SettingsStore, hooks: SettingsHooks, page = false): RowsView {
   const title = 'Keybinds';
   const buttons = new Map<KeyAction, HTMLButtonElement>();
   const sync = (): void => buttons.forEach((b, a) => void (b.textContent = capture.text(a)));
@@ -178,15 +161,16 @@ export function renderKeybinds(store: SettingsStore, hooks: SettingsHooks): Rows
     const b = h('button', {
       title: 'Click, then press a key (Backspace clears, Escape cancels)',
       style: 'min-width:90px',
+      'data-action': a,
       // Blurred so Enter or Space goes to the capture, not to a second click.
       onclick: () => (b.blur(), capture.start(a)),
     });
     buttons.set(a, b);
     return { label: ACTION_LABEL[a], el: h('div', { class: 'rl-row' }, h('label', { text: ACTION_LABEL[a] }), h('span', { class: 'ctl' }, b)) };
   });
-  const el = h('div', { class: 'rl-group' }, h('h3', { text: title }), ...rows.map((r) => r.el));
+  const el = h('div', { class: 'rl-group' }, page ? null : h('h3', { text: title }), ...rows.map((r) => r.el));
   sync();
-  store.subscribe(sync);
+  if (!page) store.subscribe(sync);
   return {
     el,
     sync,

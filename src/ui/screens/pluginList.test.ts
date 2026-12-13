@@ -27,6 +27,14 @@ describe('plugin list', () => {
     expect(filterEntries(entries, 'qqqqzzzz')).toEqual([]);
   });
 
+  it('lists the keybinds plugin with no switch, a page and its action labels searchable', () => {
+    const k = byTitle('Key Remapping');
+    expect(k.group.toggle).toBeUndefined();
+    expect(k.key).toBe('Key Remapping');
+    expect(k.configurable).toBe(true);
+    expect(filterEntries(entries, 'inventory').map((e) => e.title)).toContain('Key Remapping');
+  });
+
   it('puts an add-on plugin in the list like any other', () => {
     const group: RowGroup = { title: 'Aardvark', toggle: 'plugins.aardvark.on', rows: [] };
     const all = pluginEntries([...PLUGIN_GROUPS, group]);
@@ -58,5 +66,9 @@ describe('panel view', () => {
     const paths = resetPaths(camera.group);
     expect(paths).toHaveLength(camera.group.rows.length);
     expect(paths).not.toContain(camera.group.toggle);
+  });
+
+  it('resets every keybind for the keybinds page', () => {
+    expect(resetPaths(byTitle('Key Remapping').group)).toEqual(['keybinds']);
   });
 });

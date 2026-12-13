@@ -19,7 +19,6 @@ import type { SettingsHooks } from './hud/settingsUi';
 import { createSidePanel } from './hud/sidePanel';
 import { createWorldOverlay } from './hud/world';
 import { createCameraMotion } from './input/camera';
-import { remapCode, remapKey } from './input/keyRemap';
 import { chordLabel, chordOf, HELD_ACTIONS, isTyping, keyPlan, releases, resolveAction } from './input/keys';
 import { createInputLayer, eventTime, type Press, type UiPanel } from './input/layer';
 import { createContextMenu, drawContextMenu } from './menu/contextMenu';
@@ -420,10 +419,9 @@ export const createUi: CreateUi = (deps: UiDeps): Ui => {
       return;
     }
     const typing = isTyping(e.target as HTMLInputElement | null);
-    const pressed = typing ? chord : chordOf(remapKey(e, settings.get().plugins.keyRemapping, mode === 'replay'));
-    if (!pressed) return;
-    const action = resolveAction(settings.get().keybinds, pressed, mode === 'replay');
-    const plan = keyPlan(pressed, action !== null, typing);
+    if (!chord) return;
+    const action = resolveAction(settings.get().keybinds, chord, mode === 'replay');
+    const plan = keyPlan(chord, action !== null, typing);
     if (plan.prevent) e.preventDefault();
     if (!action || !plan.act) return;
     if (HELD_ACTIONS.has(action)) {
@@ -453,8 +451,7 @@ export const createUi: CreateUi = (deps: UiDeps): Ui => {
   };
   const onKeyUp = (e: KeyboardEvent): void => {
     altHeld = e.altKey;
-    const code = remapCode(e.code, settings.get().plugins.keyRemapping, mode === 'replay');
-    for (const a of [...held]) if (releases(settings.get().keybinds, a, code)) held.delete(a);
+    for (const a of [...held]) if (releases(settings.get().keybinds, a, e.code)) held.delete(a);
   };
 
   // --- Pointer ----------------------------------------------------------------------------------------

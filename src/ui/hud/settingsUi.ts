@@ -167,23 +167,9 @@ export function hitAt(hits: readonly Hit[], x: number, y: number): Hit | undefin
 /** Keybind capture shared by the views: the action waiting for a key, if any. */
 export function createKeyCapture(store: SettingsStore, hooks: SettingsHooks, rebind: (kb: ReturnType<SettingsStore['get']>['keybinds'], a: KeyAction, chord: string) => ReturnType<SettingsStore['get']>['keybinds']) {
   let waiting: KeyAction | null = null;
-  let waitingPath: string | null = null;
   return {
     get waiting(): KeyAction | null {
       return waiting;
-    },
-    /** The `key` row (a plugin's remapped key) waiting for a press. */
-    get waitingPath(): string | null {
-      return waitingPath;
-    },
-    /** Capture a bare key code (modifiers dropped, Backspace clears) into a `key` row's path. */
-    startPath(path: string): void {
-      if (!hooks.captureKey) return;
-      waitingPath = path;
-      hooks.captureKey((chord) => {
-        waitingPath = null;
-        if (chord !== null) writeValue(store, path, chord === 'Backspace' ? '' : (chord.split('+').at(-1) ?? ''));
-      });
     },
     start(a: KeyAction): void {
       if (!hooks.captureKey) return;
@@ -310,11 +296,6 @@ export function drawSwatch(ctx: CanvasRenderingContext2D, r: Rect, color: string
     ctx.strokeStyle = TEXT.white;
     ctx.strokeRect(r.x + 0.5, r.y + 0.5, r.w - 1, r.h - 1);
   }
-}
-
-/** Button text of a `key` row: the key's label, or "Press a key" while it captures. */
-export function keyCodeText(code: unknown, waiting: boolean): string {
-  return waiting ? 'Press a key' : chordLabel(typeof code === 'string' ? code : '');
 }
 
 export function keyText(store: SettingsStore, a: KeyAction, waiting: KeyAction | null): string {

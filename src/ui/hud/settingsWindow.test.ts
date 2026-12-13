@@ -124,11 +124,6 @@ describe('settings tab -> All Settings', () => {
           s.win.press!(s.at(hs[2]!.rect));
           expect((get(s.store.get(), path) as string[])[2], path).toBe('#123456');
           break;
-        case 'key':
-          s.win.press!(s.at(h.rect));
-          s.key()!('Shift+KeyJ');
-          expect(get(s.store.get(), path), path).toBe('KeyJ'); // the bare key, modifiers dropped
-          break;
         case 'keybind':
           s.win.press!(s.at(h.rect));
           s.key()!('KeyJ');

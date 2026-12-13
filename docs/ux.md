@@ -229,12 +229,10 @@ What each plugin holds (defaults):
   (a miss starts the clock too); time is game ticks (0.6 s) so pausing or changing the speed does not skew it. A hit
   after an auto pause carries on from the pause. RuneLite's Reset / Pause overlay menu and party rows are not here.
 - Ground Markers [on]: Tile color yellow; Border width 2; Fill opacity 50. Shift+Right-click a tile to mark it.
-- Key Remapping [off]: Remap camera [on] with Camera up / down / left / right key W / S / A / D; Remap F-keys [off]
-  with F1..F12 on 1 2 3 4 5 6 7 8 9 0 - = and ESC on Esc. A button per key captures the next press (Backspace
-  clears). A pressed source key acts as the key it replaces, before the keybinds (Shift+1 acts as Shift+F1); text
-  fields keep their keys, and the camera keys are not remapped in a replay (the arrows step it). There is no
-  chat typing here, so the remaps apply whenever the plugin is on. RuneLite's Space and Control remaps are left
-  out (no dialogs, no Ctrl+Click remap).
+- Key Remapping (no on / off switch): one button per keybind action, the same keybinds as Settings > Keybinds and
+  All Settings > Controls (one store, both stay in step). Click a button, then press the key or chord you want (any
+  key, modifiers included); Backspace clears it, Escape cancels, and a key another action holds is taken from it.
+  Reset restores every keybind to its default. A bound plain key does not act while a text field has focus.
 - Metronome [off]: Tick count 1 (0 = none); Tick volume 96; Tock volume 0 (0..127 on the client's scale, scaling
   the Sound Effects volume). Every Nth tick of a fight or replay plays the game's tick sound (3929), alternating
   with the tock sound (3930) when its volume is above 0; a tock with no volume plays the tick, as in RuneLite.

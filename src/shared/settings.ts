@@ -126,25 +126,10 @@ export interface Settings {
     };
     /** RuneLite Metronome: a sound every tickCount ticks (0 = none), tick then tock, volumes 0..127 of the client's scale. */
     readonly metronome: { readonly on: boolean; readonly tickCount: number; readonly tickVolume: number; readonly tockVolume: number };
-    /** RuneLite Key Remapping: KeyboardEvent.code per key ('' = none); a pressed source acts as the key it replaces. */
-    readonly keyRemapping: KeyRemapping;
   };
 }
 
 export type BarModeSetting = 'disabled' | 'hitpoints' | 'prayer' | 'runEnergy' | 'specialAttack';
-
-export interface KeyRemapping {
-  readonly on: boolean;
-  readonly remapCamera: boolean;
-  readonly up: string;
-  readonly down: string;
-  readonly left: string;
-  readonly right: string;
-  readonly remapFKeys: boolean;
-  readonly f1: string; readonly f2: string; readonly f3: string; readonly f4: string; readonly f5: string; readonly f6: string;
-  readonly f7: string; readonly f8: string; readonly f9: string; readonly f10: string; readonly f11: string; readonly f12: string;
-  readonly esc: string;
-}
 
 /** Outline style of a tile indicator. */
 export interface TileStyle {
@@ -243,12 +228,6 @@ export const DEFAULT_SETTINGS: Settings = {
     statusBars: { on: false, counters: false, icons: true, left: 'hitpoints', right: 'prayer', barWidth: 20 },
     // MetronomePluginConfiguration defaults: off, every tick, tick volume 96, tock silent.
     metronome: { on: false, tickCount: 1, tickVolume: 96, tockVolume: 0 },
-    // KeyRemappingConfig defaults: plugin off, camera on WASD, F1..F12 on 1..0 - =, Esc on Esc.
-    keyRemapping: {
-      on: false, remapCamera: true, up: 'KeyW', down: 'KeyS', left: 'KeyA', right: 'KeyD', remapFKeys: false,
-      f1: 'Digit1', f2: 'Digit2', f3: 'Digit3', f4: 'Digit4', f5: 'Digit5', f6: 'Digit6',
-      f7: 'Digit7', f8: 'Digit8', f9: 'Digit9', f10: 'Digit0', f11: 'Minus', f12: 'Equal', esc: 'Escape',
-    },
   },
 };
 
