@@ -46,7 +46,8 @@ A second mode, `embed=music`, plays game music with no stage at all ("Music embe
   portrait), by `FRONT_FIT` (`frontView` in `src/app/ring.ts`): the drawn model is 0.55 of the stage's height,
   unless that would make it wider than 0.7 of the stage's width, at any frame aspect; with a scene set the model and
   the scene's props stay inside 0.9 of each side, and a scene with players keeps each player under 0.3 of the height (a
-  boss not much taller than a player is then drawn smaller than 0.55). The model and the props that stay put are centred on the stage; a
+  boss not much taller than a player is then drawn smaller than 0.55). The props are taken where their tiles are drawn
+  (`sceneSnap`: beside a slot of even size every scene tile stands half a tile across from its exact offset). The model and the props that stay put are centred on the stage; a
   `move` step's target tile (an actor only passes through it) is kept in view but does not pull the centre. The model's box is
   not its standing cylinder (loose round most models, Kree'arra's model is about half its height): at boot each
   slot is drawn alone once from its front, stand pose, and where its hull sits in the cylinder's screen box is kept
@@ -158,6 +159,12 @@ its distance).
   under way play out, no new step or loop restart): no animation shows on a half-sized actor, on a tile the actor
   has left, or carries from one scene into the next. A host that swaps scenes on a timer allows about 2 s for the
   swap (despawn 0.64 s, grow 0.6 s, up to one tick to start).
+- Carry over: a new scene with `carry: true` whose ground is the shown one's (`carriesOver` in
+  `src/app/stageScene.ts`: same `ground` fields, `scale` and `pitch`, neither `fixed`) does not despawn the shown
+  one. It stays (and plays on) while the new one loads, then the new one takes the stage in place and plays from
+  the next tick, its clock (`arrive`, camera move) counted from there. A host lays both scenes out alike (same
+  tiles, looks and `frame` as the new one's camera `from`) so the change reads as one shot going on. Any other
+  scene, or a carrying one on other ground, swaps as above.
 - Solo: the spotlight (shaft and lit floor) fades out over a swap and back in with the new slot, and stays off while the
   stage is empty (`sim:empty`: a scene alone has nothing to spotlight; time constant
   120 ms), so the cut never moves a lit spot; the clear ring the stage fog leaves round the front stand eases to a
@@ -238,6 +245,7 @@ The front boss is never scaled. Orientations are JAU11 (0 south, 512 west, 1024 
   scale?: 2,                // world tiles per scene tile, 1..6
   pitch?: 600,              // camera pitch (JAU14, 1..4160) while the scene has the stage to itself (below)
   fixed?: false,            // true = stays in front of the stage while the ring turns (above)
+  carry?: false,            // true = takes over from a shown scene on the same ground in place ("Carry over")
   actors?: [                // up to 32
     { id: 'me', player: [1163, 1127, 1079], at: [0, 0], face?: 'viewer' | 'boss' | '<actor>' | 0..2047,
       seq?: 808,            // looped while it stands (a player's stand seq, an npc's base seq)

@@ -34,7 +34,7 @@ import {
 import { CUE_NONE, createShowcaseSequencer, seqMs } from './showcaseSeq';
 import { cameraProgress } from './stageCrowd';
 import {
-  createScenePlayer, parseScene, placeOrientation, sceneTurn, FRONT_SCENE_SHARE, SCENE_SPLAT_CYCLES, sceneManifest, sceneProps, sceneScale, spriteFrameAt,
+  carriesOver, createScenePlayer, parseScene, placeOrientation, sceneSnap, sceneTurn, FRONT_SCENE_SHARE, SCENE_SPLAT_CYCLES, sceneManifest, sceneProps, sceneScale, spriteFrameAt,
   type SceneAnchor, type SceneDefs, type SceneFrame, type StageScene,
 } from './stageScene';
 import { arenaOf, arenaOffset, type StageArena } from './stageArena';
@@ -580,6 +580,8 @@ async function boot(): Promise<void> {
   let sceneLook: PresenceLook = PRESENCE_SHOWN;
   let sceneChanging = 0;
   let sceneNext: { scene: StageScene | null; ask: number } | null = null;
+  /** The ask (0 = none) of a scene that carries over from the shown one (`carriesOver`): the shown one stays meanwhile. */
+  let carryAsk = 0;
   const applyScene = (scene: StageScene | null): void => {
     stageScene = scene;
     // fit=front fits the scene's props too.
@@ -806,7 +808,9 @@ async function boot(): Promise<void> {
         return {
           extent: sceneOnly ? EMPTY_STAND : m.extent, pitch: sceneOnly ? (sc?.pitch ?? EMPTY_PITCH) : m.pitch, model: sceneOnly ? undefined : modelIn[i],
           z: sceneOnly ? ((sceneClear(m) + k) / 2) * 128 : 0,
-          props: fit === 'front' && sc ? sceneProps(sc, sceneClear(m), k, (id) => assets.npc(id)?.size ?? 1, locSize) : undefined,
+          props: fit === 'front' && sc ? sceneProps(sc, sceneClear(m), k, (id) => assets.npc(id)?.size ?? 1, locSize,
+            // Laid out on the slot's cardinal way (createScenePlayer), a place at real size.
+            sc.fixed ? undefined : sceneSnap({ ...m.spawn, orientation: placeOrientation(m.spawn.orientation), clear: sceneClear(m) }, sc.ground?.place ? 1 : sc.scale ?? k)) : undefined,
           capActors: fit === 'front' && !sceneOnly,
         };
       }), stage, w, h, embed ? RING_ENVELOPE_FILL * EMBED_FILL : RING_ENVELOPE_FILL);
@@ -822,7 +826,9 @@ async function boot(): Promise<void> {
     }
     turn.update(now);
     // A new or cleared scene takes the stage once the shown one has left it.
-    if (sceneNext && (!stageScene || !scenePresence || scenePresence.state(0) === 'hidden')) {
+    // A carrying scene takes it at once, in place (its play below starts on the next tick, nothing grows in).
+    if (sceneNext && (!stageScene || !scenePresence || scenePresence.state(0) === 'hidden' || sceneNext.ask === carryAsk)) {
+      if (sceneNext.ask === carryAsk) carryAsk = 0;
       applyScene(sceneNext.scene);
       if (sceneChanging === sceneNext.ask) sceneChanging = 0;
       sceneNext = null;
@@ -908,7 +914,8 @@ async function boot(): Promise<void> {
     if (scenePresence) {
       // Wanted while no other scene is on its way; a scene in front of a boss leaves with it on a solo swap, and to be
       // placed again for sim:empty.
-      const wanted = !!scenePlay && sceneChanging === 0 && !sceneNext
+      const carrying = carryAsk !== 0 && sceneChanging === carryAsk;
+      const wanted = !!scenePlay && (sceneChanging === 0 || carrying) && (!sceneNext || carrying)
         && (!!stageScene?.fixed || (soloNext < 0 && scenePlay.empty === empty));
       scenePresence.sync(0, wanted, true, cycle);
       sceneLook = scenePresence.look(0, cycle);
@@ -1770,6 +1777,9 @@ async function boot(): Promise<void> {
       return false;
     }
     sceneChanging = ask;
+    // Shown or growing in on the same ground: the new scene takes over in place once loaded.
+    const st = scenePresence?.state(0);
+    carryAsk = scenePresence && (st === 'shown' || st === 'spawning') && carriesOver(stageScene, r.scene) ? ask : 0;
     scenesLoading++;
     // Progress only before sim:ready (a preloaded scene loads at once after it).
     await loadSceneAssets(r.scene, told < 0 ? `set:${ask}` : undefined);

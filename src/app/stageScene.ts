@@ -233,6 +233,11 @@ export interface StageScene {
    * the front. Default false: in front of the front slot, hidden during a turn, restarted on each rest.
    */
   readonly fixed?: boolean;
+  /**
+   * Takes over from the shown scene in place when both stand on the same ground (`carriesOver`): no despawn and no
+   * grow-in, the new scene plays from the next tick (docs/embed.md "Carry over").
+   */
+  readonly carry?: boolean;
   readonly actors?: readonly SceneActor[];
   readonly items?: readonly SceneItem[];
   readonly locs?: readonly SceneLoc[];
@@ -275,6 +280,20 @@ export function placeAt(place: readonly [number, number], view: number, [x, y]: 
   const v = view & 3;
   const [a, b] = v === 0 ? [dx, -dy] : v === 1 ? [-dy, -dx] : v === 2 ? [-dx, dy] : [dy, dx];
   return [a + 0, b + 0];
+}
+
+const sameList = (a: readonly number[] | undefined, b: readonly number[] | undefined): boolean =>
+  a === b || (!!a && !!b && a.length === b.length && a.every((v, i) => v === b[i]));
+/**
+ * Whether `next` takes over from the shown scene in place (its `carry`): neither fixed, the same scale and pitch,
+ * and the same ground patch, so the floor and the camera's ground stay where they are.
+ */
+export function carriesOver(shown: StageScene | null, next: StageScene | null): boolean {
+  if (!shown || !next || next.carry !== true || shown.fixed || next.fixed) return false;
+  if (shown.scale !== next.scale || shown.pitch !== next.pitch) return false;
+  const a = shown.ground, b = next.ground;
+  return !!a && !!b && sameList(a.from, b.from) && sameList(a.size, b.size) && sameList(a.at, b.at) && a.fade === b.fade
+    && sameList(a.place, b.place) && (a.view ?? 0) === (b.view ?? 0) && !!a.open === !!b.open;
 }
 
 /** The cardinal orientation (JAU11) nearest `o`: a non-fixed scene is laid out facing it (docs/embed.md "Scenes"). */
@@ -351,6 +370,7 @@ export function parseScene(data: unknown): { scene: StageScene } | { error: stri
   if (data.scale !== undefined && !(Number.isInteger(data.scale) && (data.scale as number) >= 1 && (data.scale as number) <= SCENE_LIMITS.scale)) return err(`scale: 1..${SCENE_LIMITS.scale}`);
   if (data.pitch !== undefined && !(Number.isInteger(data.pitch) && (data.pitch as number) >= PITCH_MIN_EXPANDED && (data.pitch as number) <= PITCH_MAX_EXPANDED)) return err(`pitch: ${PITCH_MIN_EXPANDED}..${PITCH_MAX_EXPANDED}`);
   if (data.fixed !== undefined && typeof data.fixed !== 'boolean') return err('fixed: a boolean');
+  if (data.carry !== undefined && typeof data.carry !== 'boolean') return err('carry: a boolean');
   const list = (key: string, max: number): unknown[] | string => {
     const v = data[key];
     if (v === undefined) return [];
@@ -710,10 +730,11 @@ export interface ScenePropExtent {
  */
 export function sceneProps(
   s: StageScene, size: number, k: number, npcSize: (id: number) => number = () => 1, locExtent: (id: number) => { radius: number; top: number } | undefined = () => undefined,
+  snap: { x: number; z: number } = { x: 0, z: 0 },
 ): ScenePropExtent[] {
   const T = 128, out: ScenePropExtent[] = [];
   const at = (a: SceneAt, radius: number, top: number, loose = false, actor = false): void => {
-    out.push({ x: a[0] * k * T, z: (size / 2 + k / 2 + a[1] * k) * T, radius, top, ...(loose ? { loose } : {}), ...(actor ? { actor } : {}) });
+    out.push({ x: a[0] * k * T + snap.x, z: (size / 2 + k / 2 + a[1] * k) * T + snap.z, radius, top, ...(loose ? { loose } : {}), ...(actor ? { actor } : {}) });
   };
   if (s.frame) {
     for (const a of s.frame) at(a, 64 * k, PLAYER_TOP * k);
@@ -765,6 +786,20 @@ export function sceneTile(a: Pick<SceneAnchor, 'tile' | 'size' | 'orientation' |
 }
 
 /** The exact world point (fractional tiles) of a scene offset, as sceneTile before its rounding. */
+/**
+ * Where the scene's tiles are drawn against the exact offsets `sceneProps` fits (units, x to the viewer's right, z
+ * toward the viewer): an actor stands in the middle of the world tile `sceneTile` rounds to, so beside a slot of even
+ * size every tile is half a tile off its exact point, the same for all of them. The fit adds it, so the camera
+ * centres what is drawn.
+ */
+export function sceneSnap(a: Pick<SceneAnchor, 'tile' | 'size' | 'orientation' | 'clear'>, k = 1): { x: number; z: number } {
+  const t = sceneTile(a, [0, 0], k), p = scenePoint(a, [0, 0], k);
+  const ang = (a.orientation * Math.PI) / 1024;
+  const fx = -Math.sin(ang), fy = -Math.cos(ang);
+  const dx = t.x + 0.5 - p.x, dy = t.y + 0.5 - p.y;
+  return { x: (dx * -fy + dy * fx) * 128, z: (dx * fx + dy * fy) * 128 };
+}
+
 export function scenePoint(a: Pick<SceneAnchor, 'tile' | 'size' | 'orientation' | 'clear'>, at: SceneAt, k = 1): { x: number; y: number } {
   const ang = (a.orientation * Math.PI) / 1024;
   const fx = -Math.sin(ang), fy = -Math.cos(ang);
