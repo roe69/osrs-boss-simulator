@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { Assets, LocDef, ModelData, SpotAnimDef } from '../shared';
-import { DIAGONAL_YAW, ModelStore, locModelIds, mergeModels, transformModel } from './models';
+import type { Assets, LocDef, ModelData, PlayerAppearance, SpotAnimDef } from '../shared';
+import { DIAGONAL_YAW, ModelStore, locModelIds, mergeModels, seqHands, transformModel } from './models';
 import { testModel } from './testModel';
 
 const tri = testModel({ verts: [[100, 0, 0], [0, -50, 0], [0, 0, 100]], faces: [[0, 1, 2]] });
@@ -67,5 +67,24 @@ describe('mergeModels priorities', () => {
 
   it('stays table-free when every part shares one priority', () => {
     expect(mergeModels([part(4), part(4)]).facePriorities).toBeNull();
+  });
+});
+
+describe('seqHands', () => {
+  const look: PlayerAppearance = {
+    female: false, kits: [0], worn: { weapon: 21028, shield: 8850, body: 10939 }, colors: [0, 0, 0, 0, 0], standSeq: 808, walkSeq: 819, runSeq: 824,
+  };
+
+  it('keeps the worn look for a seq with no hand items', () => {
+    expect(seqHands(look, { leftHandItem: -1, rightHandItem: -1 })).toBe(look);
+    expect(seqHands(look, undefined)).toBe(look);
+  });
+
+  it('holds the seq\'s items (obj id + 512) and empties a hand under 512', () => {
+    // The dragon harpoon thrust (seq 7401): shield 0, weapon 4481 = obj 3969, a harpoon rigged to the seq's bones.
+    expect(seqHands(look, { leftHandItem: 0, rightHandItem: 4481 }).worn).toEqual({ weapon: 3969, body: 10939 });
+    // Woodcutting with a rune axe (seq 867): the axe (1359) in the shield slot, the weapon hand empty.
+    expect(seqHands(look, { leftHandItem: 1871, rightHandItem: 0 }).worn).toEqual({ shield: 1359, body: 10939 });
+    expect(look.worn.weapon).toBe(21028);
   });
 });

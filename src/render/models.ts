@@ -1,9 +1,27 @@
 // Turning cache defs into lit models: merge parts, recolour, bake loc rotation/scale, light once, cache.
 
-import type { Assets, LocDef, ModelData, PlayerAppearance } from '../shared';
+import type { Assets, LocDef, ModelData, PlayerAppearance, SeqDef } from '../shared';
 import { lightModel, locLight, lootLight, npcLight, recolorModel, spotLight, type LitModel } from './lighting';
 import { applyBodyColors } from './bodyColors';
 import { COSINE, SINE } from './trig';
+
+/**
+ * A player's look while a seq plays, as the game client builds it: the seq's hand items (op 6 shield, op 7 weapon;
+ * obj id + 512, under 512 = an empty hand, -1 = keep what is worn) replace the worn shield and weapon. Skilling seqs
+ * hold their own tool this way (the harpoon thrust holds an obj rigged to its bones, a woodcutting axe sits in the
+ * shield slot), and most emotes empty both hands. The same object when the seq changes nothing.
+ */
+export function seqHands(a: PlayerAppearance, seq: Pick<SeqDef, 'leftHandItem' | 'rightHandItem'> | undefined): PlayerAppearance {
+  if (!seq || (seq.leftHandItem < 0 && seq.rightHandItem < 0)) return a;
+  const worn: { -readonly [K in keyof PlayerAppearance['worn']]: PlayerAppearance['worn'][K] } = { ...a.worn };
+  const hold = (slot: 'shield' | 'weapon', v: number): void => {
+    if (v >= 512) worn[slot] = v - 512;
+    else if (v >= 0) delete worn[slot];
+  };
+  hold('shield', seq.leftHandItem);
+  hold('weapon', seq.rightHandItem);
+  return { ...a, worn };
+}
 
 /** Concatenate models (npc parts, player kits + worn items) into one; per-face arrays default where absent. */
 export function mergeModels(parts: readonly ModelData[]): ModelData {

@@ -290,7 +290,8 @@ export class CacheAssetsImpl implements Assets {
     if (manifest.seqs?.length || manifest.npcs?.length || manifest.spotAnims?.length || regionIds.length)
       groups.add(ConfigGroup.Seq);
     if (manifest.spotAnims?.length) groups.add(ConfigGroup.SpotAnim);
-    if (manifest.objs?.length || manifest.icons) groups.add(ConfigGroup.Obj);
+    // Players (kits) also need it for the hand items of their seqs (below).
+    if (manifest.objs?.length || manifest.icons || manifest.kits?.length) groups.add(ConfigGroup.Obj);
     if (manifest.kits?.length) groups.add(ConfigGroup.Identkit);
     if (regionIds.length) [ConfigGroup.Underlay, ConfigGroup.Overlay, ConfigGroup.Loc].forEach((g) => groups.add(g));
     const places = manifest.places ?? [];
@@ -326,6 +327,18 @@ export class CacheAssetsImpl implements Assets {
       if (!o) continue;
       addAll(models, [o.inventoryModel, ...o.male.models, ...o.female.models, ...o.maleHead, ...o.femaleHead]);
       addRetextures(textures, o.retexture);
+    }
+    // A player seq's hand items (op 6 / 7, obj id + 512) are drawn in place of the worn shield / weapon while it plays.
+    if (manifest.objs?.length || manifest.kits?.length) {
+      for (const id of manifest.seqs ?? []) {
+        const s = this.seq(id);
+        for (const v of s ? [s.leftHandItem, s.rightHandItem] : []) {
+          const o = v >= 512 ? this.obj(v - 512) : undefined;
+          if (!o) continue;
+          addAll(models, [...o.male.models, ...o.female.models]);
+          addRetextures(textures, o.retexture);
+        }
+      }
     }
     for (const id of manifest.icons ?? []) {
       const o = this.obj(id);
