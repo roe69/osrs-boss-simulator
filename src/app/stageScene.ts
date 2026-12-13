@@ -180,6 +180,10 @@ export interface SceneStep {
     readonly startHeight?: number; readonly endHeight?: number; readonly slope?: number;
     /** Client cycles after the step's tick it sets off (the game's projectile delay); default 0. */
     readonly delay?: number;
+    /** Client cycles after the step's tick it lands (the game's end time), over `delay`, up to `ticks` x 30; default `ticks` x 30. */
+    readonly cycles?: number;
+    /** Units it sets off from its source toward its target (the game's progress); default 64. */
+    readonly progress?: number;
   };
   /** A player actor's worn items from this tick to the end of the loop (a gear switch, all at once), as `player`. */
   readonly wear?: readonly number[];
@@ -201,8 +205,8 @@ export interface SceneStep {
    * ticks from this one, its number counting the ticks left (`ticks` on the first, 1 on the last), then gone.
    */
   readonly marks?: { readonly tiles: readonly SceneAt[]; readonly ticks: number; readonly colour?: readonly [number, number, number] };
-  /** A spotanim on a tile. */
-  readonly mapAnim?: { readonly id: number; readonly at: SceneAt; readonly height?: number };
+  /** A spotanim on a tile, `delay` client cycles after the step's tick (the game's map anim delay; default 0). */
+  readonly mapAnim?: { readonly id: number; readonly at: SceneAt; readonly height?: number; readonly delay?: number };
   /** Prop ids (actors, items, locs, sprites) shown or hidden from this tick to the end of the loop. */
   readonly show?: readonly string[];
   readonly hide?: readonly string[];
@@ -599,10 +603,13 @@ export function parseScene(data: unknown): { scene: StageScene } | { error: stri
       if ((s.actor === undefined) === (p.from === undefined) || (p.from !== undefined && !isAt(p.from))) return err(`${w}: projectile flies from the step's actor or from a tile, one of the two`);
       for (const k of ['startHeight', 'endHeight', 'slope'] as const) if (p[k] !== undefined && !(Number.isInteger(p[k]) && Math.abs(p[k] as number) <= 2048)) return err(`${w}: projectile ${k} is a whole number`);
       if (p.delay !== undefined && !(Number.isInteger(p.delay) && (p.delay as number) >= 0 && (p.delay as number) < (p.ticks as number) * CYCLES_PER_TICK)) return err(`${w}: projectile delay is 0..ticks x ${CYCLES_PER_TICK} - 1 client cycles`);
+      if (p.cycles !== undefined && !(Number.isInteger(p.cycles) && (p.cycles as number) > ((p.delay as number | undefined) ?? 0) && (p.cycles as number) <= (p.ticks as number) * CYCLES_PER_TICK)) return err(`${w}: projectile cycles is over its delay, up to ticks x ${CYCLES_PER_TICK}`);
+      if (p.progress !== undefined && !(Number.isInteger(p.progress) && (p.progress as number) >= 0 && (p.progress as number) <= 2048)) return err(`${w}: projectile progress is 0..2048`);
     }
     if (s.mapAnim !== undefined) {
       const m = s.mapAnim;
-      if (!isObj(m) || !isId(m.id) || !isAt(m.at) || (m.height !== undefined && !Number.isInteger(m.height))) return err(`${w}: mapAnim is { id, at, height? }`);
+      if (!isObj(m) || !isId(m.id) || !isAt(m.at) || (m.height !== undefined && !Number.isInteger(m.height))
+        || (m.delay !== undefined && !(Number.isInteger(m.delay) && (m.delay as number) >= 0 && (m.delay as number) <= 600))) return err(`${w}: mapAnim is { id, at, height?, delay? 0..600 }`);
     }
     if (s.move !== undefined) {
       const m = s.move;
@@ -1674,12 +1681,12 @@ export function createScenePlayer(scene: StageScene, anchor: SceneAnchor, defs: 
               source: s.actor && !mv ? keyOf.get(s.actor)! : null,
               sourceTile: s.actor ? (mv ? moveAt(tiles.get(s.actor)!, mv, s.at).tile : tiles.get(s.actor)!) : rawTileOf(p.from!),
               target: to ? keyOf.get(to)! : null, targetTile: to ? tiles.get(to)! : rawTileOf(p.to as SceneAt),
-              startCycle: t * C + (p.delay ?? 0), endCycle: (t + p.ticks) * C, startHeight: s.actor ? up(s.actor, p.startHeight ?? 172) : (p.startHeight ?? 172) * K,
-              endHeight: to ? up(to, p.endHeight ?? 124) : (p.endHeight ?? 124) * K, slope: p.slope ?? 16, progress: 64, scale: S,
+              startCycle: t * C + (p.delay ?? 0), endCycle: t * C + (p.cycles ?? p.ticks * C), startHeight: s.actor ? up(s.actor, p.startHeight ?? 172) : (p.startHeight ?? 172) * K,
+              endHeight: to ? up(to, p.endHeight ?? 124) : (p.endHeight ?? 124) * K, slope: p.slope ?? 16, progress: p.progress !== undefined ? p.progress * K : 64, scale: S,
             });
           }
           if (s.mapAnim && !quiet && tick - t < L) {
-            mapAnims.push({ id: SCENE_NPC_KEY + m * SCENE_LIMITS.steps + i, spotAnimId: s.mapAnim.id, tile: rawTileOf(s.mapAnim.at), height: (s.mapAnim.height ?? 0) * K, startCycle: t * C, scale: S });
+            mapAnims.push({ id: SCENE_NPC_KEY + m * SCENE_LIMITS.steps + i, spotAnimId: s.mapAnim.id, tile: rawTileOf(s.mapAnim.at), height: (s.mapAnim.height ?? 0) * K, startCycle: t * C + (s.mapAnim.delay ?? 0), scale: S });
           }
           const mk = s.marks;
           if (mk && tick < t + mk.ticks) {

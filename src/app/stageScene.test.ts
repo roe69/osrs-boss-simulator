@@ -673,6 +673,30 @@ describe('stage scene clicks, overheads and scenery', () => {
     expect(bad(-1)).toMatch(/delay/);
   });
 
+  it('lands a shot on its end cycle with its own progress and slope, and delays a map anim', () => {
+    // A tile-to-tile shot as the game sends it: start 0, end 100 cycles, angle 0, progress 0; its impact sent with it.
+    const s: StageScene = {
+      loop: 10, actors: [{ id: 'me', player: [], at: [0, 0] }],
+      steps: [
+        { at: 1, projectile: { id: 525, from: [1, 0], to: [6, 2], ticks: 4, cycles: 100, slope: 0, progress: 0, startHeight: 230, endHeight: 360 } },
+        { at: 1, mapAnim: { id: 1838, at: [6, 2], height: 24, delay: 100 } },
+      ],
+    };
+    expect(error(s)).toBe('');
+    const f = createScenePlayer(s, SOUTH, DEFS, 0).frame(2);
+    expect(f.projectiles[0]).toMatchObject({ startCycle: C, endCycle: C + 100, slope: 0, progress: 0, startHeight: 230, endHeight: 360 });
+    expect(f.mapAnims[0]).toMatchObject({ startCycle: C + 100, height: 24 });
+    // Without them: ticks x 30, progress 64, slope 16, no delay.
+    const plain = createScenePlayer({ ...s, steps: [{ at: 1, projectile: { id: 525, from: [1, 0], to: [6, 2], ticks: 4 } }, { at: 1, mapAnim: { id: 1838, at: [6, 2] } }] }, SOUTH, DEFS, 0).frame(2);
+    expect(plain.projectiles[0]).toMatchObject({ endCycle: 5 * C, progress: 64, slope: 16 });
+    expect(plain.mapAnims[0]!.startCycle).toBe(C);
+    const shot = (p: object) => error({ ...s, steps: [{ at: 1, projectile: { id: 525, from: [1, 0], to: [6, 2], ticks: 4, ...p } }] });
+    expect(shot({ cycles: 4 * C + 1 })).toMatch(/cycles/);
+    expect(shot({ cycles: 20, delay: 20 })).toMatch(/cycles/);
+    expect(shot({ progress: -1 })).toMatch(/progress/);
+    expect(error({ ...s, steps: [{ at: 1, mapAnim: { id: 1838, at: [6, 2], delay: -5 } }] })).toMatch(/mapAnim/);
+  });
+
   it('puts a point on the scene\'s axes before rounding to a tile', () => {
     expect(scenePoint(SOUTH, [0, 0])).toEqual({ x: 101.5, y: 99.5 });
     const p = scenePoint(SOUTH, [2, 1], 1);

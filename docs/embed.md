@@ -288,7 +288,7 @@ The front boss is never scaled. Orientations are JAU11 (0 south, 512 west, 1024 
   sprites?: [{ id, sprite, frames?: [0], frameMs?: 100, once?: false, at | on: '<actor>', hidden? }], // up to 48
   steps?: [                 // up to 1200
     { at: 0, actor: 'me' | 'boss', seq?: 10092 | 'attack', spot?: { id, height }, face?,
-      projectile?: { id, to: '<actor>' | 'boss' | [x, y], ticks: 1..20, startHeight?: 172, endHeight?: 124, slope?: 16, delay?: 0 },
+      projectile?: { id, to: '<actor>' | 'boss' | [x, y], ticks: 1..20, startHeight?: 172, endHeight?: 124, slope?: 16, delay?: 0, cycles?, progress?: 64 },
       fade?: { from?: 0, to: 0..255, ticks },
       move?: { to: [x, y], run?: false, click?: true, exact?: cycles },  // a scene actor with no path, or 'boss' (to = offset from home)
       overhead?: 'magic' | null,  // a scene actor's overhead icon from here on
@@ -297,7 +297,7 @@ The front boss is never scaled. Orientations are JAU11 (0 south, 512 west, 1024 
       by?: '<actor>' },  // whose attack this step shows (held while that actor walks, below)
     { at: 1, projectile: { id, from: [x, y], to: [x, y] | '<actor>', ticks } },  // no actor: flies from a tile
     { at: 1, marks: { tiles: [[0, 0], [1, 0]], ticks: 3, colour?: [255, 90, 30] } }, // up to 16 tiles
-    { at: 2, mapAnim: { id, at, height? } },
+    { at: 2, mapAnim: { id, at, height?, delay?: 0 } },
     { at: 4, show: ['<prop id>'], hide: ['<prop id>'] },
   ],
   ground?: { from: [x, y, plane], size: [w, h], at?: [0, 0], fade?: 3 },  // floor from the map (Scenery, below)
@@ -380,7 +380,11 @@ The front boss is never scaled. Orientations are JAU11 (0 south, 512 west, 1024 
   model's mid height for 50 client cycles (`SCENE_SPLAT_CYCLES`, 1 s) with no fade, in the client's four slots
   round the centre (the newest four per actor). Sized as the scene's sprites (1x on the boss).
 - A projectile's `delay` (client cycles, below `ticks` x 30) sets it off that long after the step's tick, as the
-  game's projectile delay; it still lands on `ticks`.
+  game's projectile delay; it still lands on `ticks`, or `cycles` client cycles after the step's tick (the game's
+  end time, which need not be a whole tick; up to `ticks` x 30). `progress` (default 64) is how far toward its
+  target it sets off, `slope` its climb angle (256 a turn), both as the game's projectile packet carries them
+  (a tile-to-tile shot often has 0 for both). A `mapAnim`'s `delay` starts it that many client cycles after the
+  step's tick, as the game's map anim delay (an impact sent with its shot, landing with it).
 - `move` walks the actor from where it stands (one tile a tick; two with `run`, or always two in a scaled scene)
   along the client's straight-then-diagonal line to the tile (`lineTiles` / `moveAt`); while it moves it faces its
   steps, then its `face` again; an actor with no `face` (its own, `beside` or a step's this loop) keeps facing the
