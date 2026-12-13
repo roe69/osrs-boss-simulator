@@ -88,7 +88,7 @@ It posts to the parent with target origin `'*'` (the messages carry no private d
 | `{ type: 'sim:selected', id }` | a turn settles on a new front boss |
 | `{ type: 'sim:loading', on }` | after `sim:ready`: `on` while a solo / empty boss swap or a `sim:scene` is still loading its assets, `false` once both are in; a host can show a small busy mark meanwhile |
 | `{ type: 'sim:camera', done: true }` | a scene's camera move (see Camera move) has reached its last framing, once per time the scene is played; a growing crowd is all in at the same moment, so a host can bring in what it held back for the full view |
-| `{ type: 'sim:actors', w, h, list: [{ id, x, y }] }` | where each visible scene actor stands: `id` the scene's actor id, `x` / `y` the point on the ground under it (its feet) and `w` / `h` the stage's size, all in the frame's CSS px (a host scales by its own frame size), so it can hang a label there. Sent when the positions change (`list: []` when none is on screen), at most every 100 ms, so it follows a walk, a camera move or a resize; never for `boss`, hidden or despawned actors |
+| `{ type: 'sim:actors', w, h, shown, list: [{ id, x, y }] }` | where each visible scene actor stands: `id` the scene's actor id, `x` / `y` the point on the ground under it (its feet) and `w` / `h` the stage's size, all in the frame's CSS px (a host scales by its own frame size), so it can hang a label there; `shown` is true once the scene has spawned in full (false while it grows in or despawns). Sent when the positions or `shown` change (`list: []` when none is on screen), at most every 100 ms, so it follows a walk, a camera move or a resize; never for `boss`, hidden or despawned actors |
 | `{ type: 'sim:menu', open }` | the right-click menu opened or closed (below) |
 
 ## Right-click menu
@@ -346,7 +346,8 @@ The front boss is never scaled. Orientations are JAU11 (0 south, 512 west, 1024 
   game's projectile delay; it still lands on `ticks`.
 - `move` walks the actor from where it stands (one tile a tick; two with `run`, or always two in a scaled scene)
   along the client's straight-then-diagonal line to the tile (`lineTiles` / `moveAt`); while it moves it faces its
-  steps, then its `face` again. Every loop starts it back on its own `at`, so a scene moves it back itself. A seq
+  steps, then its `face` again; an actor with no `face` (its own, `beside` or a step's this loop) keeps facing the
+  way it last stepped until the loop starts again (an exact move turns nobody). Every loop starts it back on its own `at`, so a scene moves it back itself. A seq
   the actor is playing goes on over a step only where the game's client lets both run (`playsOverStep`: the seq
   def's op 9 for a seq started on a step tick, op 10 for one started standing, both defaulting to "plays over
   movement" when the seq has an interleave order or bone mask) - an npc's jab thrown as it steps in; any other seq

@@ -1093,9 +1093,11 @@ export const SCENE_NPC_KEY = 100000;
 
 /**
  * Plays a scene in front of an anchor from engine tick `t0`: `frame(tick)` builds that tick's views, once per tick
- * (the same object for the same tick, so a frame loop reads it without allocating).
+ * (the same object for the same tick, so a frame loop reads it without allocating). `gen` numbers the play: each
+ * play's actors draw under keys of their own, so the renderer's per-key movers (position, mid-walk, turn) never
+ * carry an actor of one scene into the next.
  */
-export function createScenePlayer(scene: StageScene, anchor: SceneAnchor, defs: SceneDefs, t0: number, held = false): {
+export function createScenePlayer(scene: StageScene, anchor: SceneAnchor, defs: SceneDefs, t0: number, held = false, gen = 0): {
   frame(tick: number): SceneFrame;
   /**
    * Start a held scene's clock at `tick`. Until then (and on any tick before the scene's first) `frame` is the
@@ -1123,7 +1125,7 @@ export function createScenePlayer(scene: StageScene, anchor: SceneAnchor, defs: 
   // A scene's own numeric face is a map one in a place (a beside face is worked out in the world already).
   const mapFace = <T,>(f: T): T => (typeof f === 'number' ? (((f + quarter * 512) & 2047) as T) : f);
   const keyOf = new Map<string, ActorKey>([['boss', anchor.key]]);
-  let np = 0, nn = 0;
+  let np = gen * SCENE_LIMITS.actors, nn = np;
   for (const a of actors) keyOf.set(a.id, a.player ? `p${SCENE_NPC_KEY + np++}` : `n${SCENE_NPC_KEY + nn++}`);
   // World tiles per scene tile: positions, models, spotanim and item heights all grow with it. A place is real size.
   const K = placeTile ? 1 : scene.scale ?? anchor.scale, S = K * 128;
@@ -1269,6 +1271,21 @@ export function createScenePlayer(scene: StageScene, anchor: SceneAnchor, defs: 
   for (const [id, mv] of moves) {
     const end = moveAt(tiles.get(id)!, mv, L - 1).tile, from = tiles.get(id)!;
     if (end.x !== from.x || end.y !== from.y) jumps.add(id);
+  }
+  // The way each mover's last step went, per loop tick (-1 = none yet this loop): an actor with no face of its own
+  // keeps it while standing, as in the game, instead of turning back to the viewer. An exact move turns nobody.
+  const moveFaces = new Map<string, Int16Array>();
+  for (const [id, mv] of moves) {
+    const out = new Int16Array(L).fill(-1);
+    for (let k = 0, o = -1; k < L; k++) {
+      const at = moveAt(tiles.get(id)!, mv, k);
+      if (at.steps.length && !at.exact) {
+        const from = at.steps.length > 1 ? at.steps[at.steps.length - 2]! : at.prev;
+        o = stepDirection(at.tile.x - from.x, at.tile.y - from.y, o < 0 ? anchor.orientation : o);
+      }
+      out[k] = o;
+    }
+    moveFaces.set(id, out);
   }
   let attackSeq = anchor.attackSeq, attackSeqs = anchor.attackSeqs, deathSeq = anchor.deathSeq ?? -1;
   // A boss with several attack seqs swings a seeded pick of them per attack (step, loop number), never one every time.
@@ -1535,7 +1552,8 @@ export function createScenePlayer(scene: StageScene, anchor: SceneAnchor, defs: 
         const st = act.get(a.id)!;
         const key = keyOf.get(a.id)!;
         const path = paths.get(a.id);
-        let tile = tiles.get(a.id)!, prev = tile, steps: Tile[] | undefined, orientation = faceAngle(st.face, tile, a.npc !== undefined ? defs.npc(a.npc)?.size ?? 1 : 1);
+        const went = st.face === undefined ? moveFaces.get(a.id)?.[k] ?? -1 : -1;
+        let tile = tiles.get(a.id)!, prev = tile, steps: Tile[] | undefined, orientation = went >= 0 ? went : faceAngle(st.face, tile, a.npc !== undefined ? defs.npc(a.npc)?.size ?? 1 : 1);
         let mode: ActorView['moveMode'] = 'none', force: ForceMove | undefined;
         if (path && pre) tile = prev = path[(rel * stride) % path.length]!;
         else if (path) {
