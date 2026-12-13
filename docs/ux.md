@@ -193,7 +193,22 @@ prayer is "None" when no prayer was up and "-" for typeless hits). Buttons: `Res
 Every row has a per-row "Reset to default" button, shown only when the value has been changed. Settings are kept
 in the browser's local storage.
 
-## 6. Plugins drawer: every plugin (on/off default, options with defaults)
+## 6. Plugins panel: every plugin (on/off default, options with defaults)
+
+A panel under the top bar's Plugins button (340 x up to 560 px, a fixed size in both views, inner scroll), moved
+with Alt + drag and closed by its X, the button or Escape. It works like RuneLite's configuration panel.
+
+- List view (default): a search box (always shown) over one 30 px row per plugin, alphabetical by title: the name,
+  a chevron button and an on/off switch. The plugin's help is the row's tooltip. A plugin with no setting rows and
+  no extra controls has no chevron. Search matches the title and every setting label (typo tolerant), so "zoom"
+  finds Camera.
+- Config view: a click on the name or chevron replaces the list with that plugin's page: Back (chevron + label),
+  the title and its switch, the help text, its setting rows, any extra controls (Ground Markers: Import / Export /
+  Clear) and Reset, which restores every setting row of that plugin to its default and leaves the on/off switch
+  as set. Back or Escape returns to the list at the same scroll position; typing in the search box does too.
+- Add-on plugins are listed like the built-in ones.
+
+What each plugin holds (defaults):
 
 - Anti Drag [on]: Require Shift to drag [off]; Ctrl to drag immediately [on]; Drag delay 300 ms.
 - Attack Timer Metronome [on]: Show Attack Bar [on]; Show Attack Cooldown Ticks [off].

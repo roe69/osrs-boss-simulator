@@ -1,10 +1,10 @@
 // HTML chrome over the game: top bar (Menu, Plugins, Boss select, Practice, Actions, Replay), the Settings and
 // Plugins drawers, the keyboard shortcuts sheet, the software rendering toast.
 
-import { KEY_ACTIONS, type EncounterInfo, type SettingsStore, type SimAddon } from '../../shared';
+import { KEY_ACTIONS, type EncounterInfo, type SettingsStore } from '../../shared';
 import { chordLabel } from '../input/keys';
 import { ACTION_LABEL } from '../settings/osrs';
-import { AUDIO_ROWS, matchesSearch, pluginGroups, SETTINGS_GROUPS } from '../settings/schema';
+import { AUDIO_ROWS, matchesSearch, SETTINGS_GROUPS } from '../settings/schema';
 import { buildLine } from './build';
 import { h } from './dom';
 import { renderGroups, renderKeybinds } from './rows';
@@ -12,27 +12,26 @@ import { softwareTips } from './softwareTips';
 import type { SettingsHooks } from '../hud/settingsUi';
 
 /**
- * A drawer (Settings left, Plugins right) with search and close. The Settings drawer ends with the Keybinds,
- * rebound like the All Settings window's (`hooks.captureKey`).
+ * The Settings drawer (left) with search and close; it ends with the Keybinds, rebound like the All Settings
+ * window's (`hooks.captureKey`). The Plugins panel is pluginPanel.ts.
  */
-export function createDrawer(side: 'left' | 'right', title: string, store: SettingsStore, onClose: () => void, extra?: HTMLElement, hooks: SettingsHooks = {}, addon: SimAddon | null = null): HTMLElement {
-  const groups = side === 'left' ? [...SETTINGS_GROUPS, { title: 'Audio', rows: AUDIO_ROWS }] : pluginGroups(addon);
-  const rows = renderGroups(groups, store);
-  const keys = side === 'left' ? renderKeybinds(store, hooks) : null;
+export function createDrawer(title: string, store: SettingsStore, onClose: () => void, extra?: HTMLElement, hooks: SettingsHooks = {}): HTMLElement {
+  const rows = renderGroups([...SETTINGS_GROUPS, { title: 'Audio', rows: AUDIO_ROWS }], store);
+  const keys = renderKeybinds(store, hooks);
   const search = h('input', {
     type: 'search',
     placeholder: `Search ${title.toLowerCase()} (even with a typo)`,
     oninput: () => {
       const q = (label: string): boolean => matchesSearch(label, search.value);
       rows.filter(q);
-      keys?.filter(q);
+      keys.filter(q);
     },
   });
   return h(
     'aside',
-    { class: `rl-drawer ${side}` },
+    { class: 'rl-drawer left' },
     h('header', {}, search, h('button', { text: 'X', title: 'Close', onclick: onClose })),
-    h('div', { class: 'body' }, extra ?? null, rows.el, keys?.el ?? null, side === 'left' ? h('p', { class: 'rl-build', text: buildLine() }) : null),
+    h('div', { class: 'body' }, extra ?? null, rows.el, keys.el, h('p', { class: 'rl-build', text: buildLine() })),
   );
 }
 

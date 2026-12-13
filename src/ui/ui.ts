@@ -24,7 +24,7 @@ import { createContextMenu, drawContextMenu } from './menu/contextMenu';
 import { buildCastMenu, buildUseMenu, buildWorldMenu, MARKER_TARGET, type GroundMarkerMenu, type MenuDeps, type UseTarget } from './menu/entries';
 import { argbOf, groundMarkerStore } from './settings/groundMarkers';
 import { createMarkerControls, createMarkerDialog } from './screens/groundMarkers';
-import { pluginGroups } from './settings/schema';
+import { createPluginPanel, type PluginPanel } from './screens/pluginPanel';
 import { createDrawer, createPracticePanel, createShortcuts, createSoftwareWarning, createTopBar } from './screens/chrome';
 import { createStaleBanner, newerBuild, SIM_BUILD } from './screens/build';
 import { injectStyles } from './screens/dom';
@@ -294,16 +294,18 @@ export const createUi: CreateUi = (deps: UiDeps): Ui => {
       }),
     );
 
+  /** The open Plugins panel: Escape leaves a plugin's page before it closes the panel. */
+  let pluginPanel: PluginPanel | null = null;
   const toggleDrawer = (id: 'settings' | 'plugins'): void => {
     if (closeLayer(id)) return;
-    const el =
-      id === 'settings'
-        ? createDrawer('left', 'Settings', settings, () => closeLayer('settings'), restartButton(), settingsHooks)
-        : createDrawer('right', 'Plugins', settings, () => closeLayer('plugins'), undefined, {}, addon);
+    const panel =
+      id === 'plugins'
+        ? createPluginPanel(settings, addon, () => closeLayer('plugins'), { 'plugins.groundMarkers.on': () => createMarkerControls(markers) })
+        : null;
+    pluginPanel = panel;
+    const el = panel?.el ?? createDrawer('Settings', settings, () => closeLayer('settings'), restartButton(), settingsHooks);
     openLayer(id, el, mode !== 'lobby');
     if (id === 'plugins') {
-      // Import / Export / Clear inside the Ground Markers group (renderGroups makes one .rl-group per group, in order).
-      el.querySelectorAll('.rl-group')[pluginGroups(addon).findIndex((g) => g.toggle === 'plugins.groundMarkers.on')]?.append(createMarkerControls(markers));
       // A panel under the top bar's Plugins button, moved with Alt + drag.
       el.classList.add('floating');
       el.addEventListener('pointerdown', pluginsPointerDown, { capture: true });
@@ -437,6 +439,9 @@ export const createUi: CreateUi = (deps: UiDeps): Ui => {
       if (what === 'context') menu.close();
       else if (!top && allSettings.isOpen) allSettings.close();
       else if (top === 'modal') pendingModal?.(null);
+      else if (top === 'plugins' && pluginPanel?.back()) {
+        // left a plugin's page for the list; the panel stays
+      }
       else if (top) closeLayer(top);
       else toggleGameMenu();
     }

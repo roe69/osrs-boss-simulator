@@ -83,7 +83,7 @@ function control(row: SettingRow, store: SettingsStore): { el: HTMLElement; sync
   }
 }
 
-function rowView(row: SettingRow, store: SettingsStore): { el: HTMLElement; sync(): void; label: string } {
+export function rowView(row: SettingRow, store: SettingsStore): { el: HTMLElement; sync(): void; label: string } {
   const c = control(row, store);
   const reset = h('button', { class: 'reset', title: 'Reset to default', text: 'Reset', onclick: () => store.reset(row.path) });
   const el = h('div', { class: 'rl-row', title: row.help }, h('label', { text: row.label }), h('span', { class: 'ctl' }, c.el, reset));

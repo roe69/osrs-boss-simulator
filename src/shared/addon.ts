@@ -86,7 +86,7 @@ export interface AddonPlugin {
   readonly defaults: Readonly<Record<string, boolean | number | string>>;
   /** Its group in the Plugins drawer (and, as "<title> - <label>" rows, the All Settings window). */
   readonly group: RowGroup;
-  /** Title of the built-in drawer group it is listed before; absent = last. */
+  /** Kept for add-ons that set it; no longer used, the Plugins panel lists every plugin alphabetically. */
   readonly drawerBefore?: string;
   /** Title of the All Settings window's Plugins section it is listed before; absent = last. */
   readonly windowBefore?: string;

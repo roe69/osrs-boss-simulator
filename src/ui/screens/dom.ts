@@ -68,6 +68,30 @@ export const CSS = `
 .rl-drawer .body { overflow-y: auto; padding: 4px 10px 20px; }
 .rl-drawer.floating { top: 40px; bottom: auto; left: 4px; right: auto; max-height: calc(100% - 48px); border: 1px solid var(--line); }
 .rl-drawer.floating .body { min-height: 0; }
+.rl-drawer.plugins { width: 340px; height: min(560px, calc(100% - 48px)); }
+.rl-drawer.plugins .body { flex: 1; padding: 4px 6px 12px; }
+.rl-pl-row { display: flex; align-items: center; gap: 4px; height: 30px; padding: 0 4px 0 8px; border: 1px solid transparent; }
+.rl-pl-row:hover { background: #2a231b; border-color: var(--line); }
+.rl-pl-row .rl-pl-name { flex: 1; min-width: 0; height: 100%; text-align: left; background: transparent; border: 0; padding: 0; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rl-pl-row .rl-pl-name:hover { color: #f0d9a8; }
+.rl-pl-row .rl-pl-name.plain { display: flex; align-items: center; cursor: default; }
+.rl-pl-row .rl-pl-gear { width: 26px; height: 24px; padding: 0; display: flex; align-items: center; justify-content: center; background: transparent; border-color: transparent; }
+.rl-pl-row .rl-pl-gear:hover { border-color: var(--gold); }
+.rl-pl-row .rl-pl-gear.none { visibility: hidden; }
+.rl-pl-none { padding: 12px 8px; }
+.rl-pp-head { display: flex; align-items: center; gap: 8px; height: 34px; border-bottom: 1px solid var(--line); margin-bottom: 4px; }
+.rl-pp-head .rl-pp-title { flex: 1; min-width: 0; color: #e8c88a; font-weight: bold; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rl-pp-back { display: flex; align-items: center; gap: 4px; padding: 3px 8px 3px 4px; }
+.rl-pp-page .rl-hint { margin: 4px 2px 6px; }
+.rl-pp-page .rl-row { padding: 0 4px; }
+.rl-pp-foot { display: flex; justify-content: flex-end; margin-top: 12px; padding: 0 4px; }
+.rl-ui .chev { display: inline-block; width: 7px; height: 7px; border-top: 2px solid var(--gold); border-right: 2px solid var(--gold); transform: rotate(45deg); margin-right: 3px; }
+.rl-ui .chev.left { transform: rotate(-135deg); margin: 0 0 0 3px; }
+.rl-ui input.rl-switch { appearance: none; -webkit-appearance: none; flex: none; position: relative; width: 30px; height: 16px; padding: 0; margin: 0; border: 1px solid var(--line); background: #120f0c; cursor: pointer; }
+.rl-ui input.rl-switch::after { content: ''; position: absolute; top: 2px; left: 2px; width: 10px; height: 10px; background: var(--dim); }
+.rl-ui input.rl-switch:checked { border-color: var(--gold); background: #3a2f20; }
+.rl-ui input.rl-switch:checked::after { left: 16px; background: var(--gold); }
+.rl-ui input.rl-switch:focus-visible, .rl-pl-row button:focus-visible { outline: 1px solid var(--gold); outline-offset: 1px; }
 .rl-build { color: var(--dim); font-size: 11px; margin: 14px 0 0; user-select: text; }
 .rl-stale { position: absolute; top: 4px; left: 50%; transform: translateX(-50%); z-index: 12; display: flex; gap: 8px; align-items: center; padding: 6px 10px; background: #3a1410; border: 1px solid var(--gold); color: #ffd9a0; }
 .rl-group h3 { font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: var(--gold); margin: 14px 0 6px; display: flex; justify-content: space-between; align-items: center; }
