@@ -421,13 +421,27 @@ const union = (a: Rect, b: Rect): Rect => {
 
 /**
  * The front slot's model box (`model` of its cylinder's box), the box of it with its props (`all`) and with only the
- * props that stay put (`core`: no `loose` ones), at a distance. Screen px, no lens shift.
+ * props that stay put (`core`: no `loose` ones), and the middle of the ground those stand on (`ground`, a point),
+ * at a distance. Screen px, no lens shift.
  */
-export function frontBoxes(parts: readonly FitPart[], pitch: number, distance: number, w: number, h: number, model: ModelInBox = WHOLE_BOX): { model: Rect; all: Rect; core: Rect } {
+export function frontBoxes(parts: readonly FitPart[], pitch: number, distance: number, w: number, h: number, model: ModelInBox = WHOLE_BOX): { model: Rect; all: Rect; core: Rect; ground: Rect } {
   const m = subBox(partsBox(parts.slice(0, 1), pitch, distance, w, h), model);
   const rest = parts.slice(1), fixed = rest.filter((p) => !p.loose);
   const all = rest.length ? union(m, partsBox(rest, pitch, distance, w, h)) : m;
-  return { model: m, all, core: fixed.length === rest.length ? all : fixed.length ? union(m, partsBox(fixed, pitch, distance, w, h)) : m };
+  // The middle of the ground the slot and those props stand on, seen from the camera: a box of the drawn props would
+  // put it off centre (a far-off prop on a near row draws wider, a tall one leans out from the middle of the view).
+  let ground = m;
+  if (fixed.length) {
+    // The slot's own span across is its drawn model's share of the stand cylinder (loose round most models).
+    const p0 = parts[0]!;
+    const x0 = Math.min(p0.x + p0.radius * (2 * model.x0 - 1), ...fixed.map((p) => p.x - p.radius));
+    const x1 = Math.max(p0.x + p0.radius * (2 * model.x1 - 1), ...fixed.map((p) => p.x + p.radius));
+    const on = [p0, ...fixed];
+    const z0 = Math.min(...on.map((p) => p.z - p.radius)), z1 = Math.max(...on.map((p) => p.z + p.radius));
+    const c = partsBox([{ x: (x0 + x1) / 2, z: (z0 + z1) / 2, radius: 0.5, top: 0 }], pitch, distance, w, h);
+    ground = { x: c.x + c.w / 2, y: m.y, w: 0, h: 0 };
+  }
+  return { model: m, all, core: fixed.length === rest.length ? all : fixed.length ? union(m, partsBox(fixed, pitch, distance, w, h)) : m, ground };
 }
 
 /** One axis of the lens shift: centres the span [c0, c0 + cs] in the stage span [s0, s0 + ss] with [a0, a0 + as] still inside it (a wider one is centred itself). */
@@ -463,8 +477,10 @@ export function frontView(parts: readonly FitPart[], pitch: number, stage: Rect,
     else hi = mid;
   }
   const distance = Math.min(FRONT_DISTANCE.max, Math.max(FRONT_DISTANCE.min, hi));
-  const { all, core } = frontBoxes(parts, pitch, distance, w, h, model);
-  return { pitch, distance, shiftX: centred(stage.x, stage.w, core.x, core.w, all.x, all.w), shiftY: centred(stage.y, stage.h, core.y, core.h, all.y, all.h) };
+  const { all, core, ground } = frontBoxes(parts, pitch, distance, w, h, model);
+  // Across, the props are centred by where they stand: seen from close, a tall prop off to one side leans out from
+  // the middle of the view, and centring its whole box set the players a tile or more toward the other side.
+  return { pitch, distance, shiftX: centred(stage.x, stage.w, ground.x, ground.w, all.x, all.w), shiftY: centred(stage.y, stage.h, core.y, core.h, all.y, all.h) };
 }
 
 /** fit=front: a neighbour whose drawn box covers more than `from` of the stage fades, gone at `to`. Own values. */

@@ -447,6 +447,16 @@ describe('ring camera', () => {
     expect(near.y).toBeGreaterThan(feet.y);
   });
 
+  it('fit=front centres props off to one side by where they stand, not by their drawn boxes', () => {
+    // An empty stage's fit: the stand-in on row 0, then a frame two rows deep over columns 0..3 (three tiles to the right).
+    const w = 1280, h = 720, stage = { x: 0, y: 0, w, h }, z = 384, T = 128;
+    const frame = [0, 3].flatMap((x) => [0, 1].map((y) => ({ x: x * T, z: z + y * T, radius: 64, top: 200 })));
+    const v = ringViews('front', [{ extent: { radius: 64, top: 240 }, pitch: 1150, props: frame }], stage, w, h)[0]!;
+    const feet = (x: number): number => { const b = partsBox([{ x: x * T, z, radius: 1, top: 1 }], v.pitch, v.distance, w, h); return b.x + b.w / 2 + v.shiftX; };
+    // The players on columns 0 and 3 stand either side of the middle (the drawn boxes put them a tile left of it).
+    expect(Math.abs((feet(0) + feet(3)) / 2 - w / 2)).toBeLessThan(0.03 * w);
+  });
+
   it('fit=front centres on the props that stay put: a loose one (a move target) is kept in view without pulling the boss off centre', () => {
     const w = 960, h = 480, stage = { x: 0, y: 0, w, h };
     const extent = { radius: 200, top: 400 }, pitch = 1600;
