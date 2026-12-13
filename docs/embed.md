@@ -162,8 +162,10 @@ its distance).
 - Carry over: a new scene with `carry: true` whose ground is the shown one's (`carriesOver` in
   `src/app/stageScene.ts`: same `ground` fields, `scale` and `pitch`, neither `fixed`) does not despawn the shown
   one. It stays (and plays on) while the new one loads, then the new one takes the stage in place and plays from
-  the next tick, its clock (`arrive`, camera move) counted from there. A host lays both scenes out alike (same
-  tiles, looks and `frame` as the new one's camera `from`) so the change reads as one shot going on. Any other
+  the next tick, its clock (`arrive`, camera move) counted from there. Each actor's seq at the swap plays on for the
+  actor of the same `id` in the new scene until that actor's own first seq or step (`carried` in
+  `createScenePlayer`), so nobody snaps out of a gesture. A host lays both scenes out alike (same ids, tiles, looks
+  and `frame` as the new one's camera `from`) so the change reads as one shot going on. Any other
   scene, or a carrying one on other ground, swaps as above.
 - Fade swap: a `sim:scene` with `swap: 'fade'` while a scene is shown (or growing in) does not despawn it either:
   it plays on while the new one loads (no empty stage on a cold cache; warm the next one with a later

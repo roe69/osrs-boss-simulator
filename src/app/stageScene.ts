@@ -1150,9 +1150,10 @@ export const SCENE_NPC_KEY = 100000;
  * Plays a scene in front of an anchor from engine tick `t0`: `frame(tick)` builds that tick's views, once per tick
  * (the same object for the same tick, so a frame loop reads it without allocating). `gen` numbers the play: each
  * play's actors draw under keys of their own, so the renderer's per-key movers (position, mid-walk, turn) never
- * carry an actor of one scene into the next.
+ * carry an actor of one scene into the next. `carried` (a carry over: scene actor id -> the seq it was playing in the
+ * scene before) plays on for that actor until its own first seq or step, so nobody snaps out of a gesture at the swap.
  */
-export function createScenePlayer(scene: StageScene, anchor: SceneAnchor, defs: SceneDefs, t0: number, held = false, gen = 0): {
+export function createScenePlayer(scene: StageScene, anchor: SceneAnchor, defs: SceneDefs, t0: number, held = false, gen = 0, carried?: ReadonlyMap<string, SeqPlay>): {
   frame(tick: number): SceneFrame;
   /**
    * Start a held scene's clock at `tick`. Until then (and on any tick before the scene's first) `frame` is the
@@ -1501,6 +1502,8 @@ export function createScenePlayer(scene: StageScene, anchor: SceneAnchor, defs: 
   })() : null;
 
   let last: SceneFrame | null = null;
+  /** Actors past their carried seq (`carried`): their own seq or step has come. */
+  const ownSince = new Set<string>();
   const dropFrom = new Map<string, readonly [number, number, number]>();
   // An orbit's centre when its actor is hidden this tick: where it stands on its own tile.
   const tileCentre = (id: string): [number, number, number] | undefined => {
@@ -1757,6 +1760,11 @@ export function createScenePlayer(scene: StageScene, anchor: SceneAnchor, defs: 
             // left a walking actor stuck behind its own steps.
             if (st.seq && !playsOverStep(defs.seq?.(st.seq.seqId), st.seq.startCycle === tick * C)) st.seq = null;
           }
+        }
+        // Carried over: the seq from the scene before plays on until the actor's own first seq or step.
+        if (carried?.has(a.id) && !ownSince.has(a.id)) {
+          if (!pre && (st.seq || mode !== 'none' || n > 0)) ownSince.add(a.id);
+          else st.seq = carried.get(a.id)!;
         }
         const def = a.npc !== undefined ? defs.npc(a.npc) : undefined;
         const asz = def?.size ?? 1;

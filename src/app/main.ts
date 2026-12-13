@@ -6,7 +6,7 @@
 import {
   Collision, CYCLES_PER_TICK, DEFAULT_CACHE_ID, carryPoint, clockSpeed, DEFAULT_FETCH_CONCURRENCY, DEFAULT_OPENRS2_BASE, REGION_SIZE, regionsUnder, TICK_MS, TILE_UNITS, fightOptions, startOptions, trackDevicePixels,
   type ActorView, type CollisionMap, type GroundView, type CombatEvent, type ScreenPoint, type Encounter, type EncounterInfo, type EncounterOptions, type InputPacket, type LoadProgress, type Loadout,
-  type ActorAnchor, type ActorKey, type AddonFight, type FpsCap, type RenderOptions, type RunSummary, type Settings, type StageCarry, type StartRequest, type TickReport, type Tile, type WorldSnapshot,
+  type ActorAnchor, type ActorKey, type AddonFight, type FpsCap, type RenderOptions, type RunSummary, type SeqPlay, type Settings, type StageCarry, type StartRequest, type TickReport, type Tile, type WorldSnapshot,
 } from '../shared';
 // The build's add-on, or null (docs/addons.md): the one place it is imported; everything else gets it passed in.
 import addon from 'sim:addon';
@@ -583,6 +583,8 @@ async function boot(): Promise<void> {
   let sceneNext: { scene: StageScene | null; ask: number } | null = null;
   /** The ask (0 = none) of a scene that carries over from the shown one (`carriesOver`): the shown one stays meanwhile. */
   let carryAsk = 0;
+  /** A carry over's seqs of the scene it took over from (scene actor id -> seq), for the next play to begin with. */
+  let carriedSeqs: Map<string, SeqPlay> | null = null;
   /** The ask (0 = none) of a `swap: 'fade'` scene: the shown one stays while it loads, then dissolves into it in place. */
   let fadeAsk = 0;
   const sceneFade = embed ? createSceneFade([gameCanvas, overlayLayer.canvas], overlay) : null;
@@ -846,7 +848,16 @@ async function boot(): Promise<void> {
     // A new or cleared scene takes the stage once the shown one has left it.
     // A carrying scene takes it at once, in place (its play below starts on the next tick, nothing grows in).
     if (sceneNext && (!stageScene || !scenePresence || scenePresence.state(0) === 'hidden' || sceneNext.ask === carryAsk)) {
-      if (sceneNext.ask === carryAsk) carryAsk = 0;
+      if (sceneNext.ask === carryAsk) {
+        carryAsk = 0;
+        // Each actor's seq as it stands now, played on by the same actor id in the scene taking over.
+        const was = scenePlay?.player.frame(engine.world.tick);
+        carriedSeqs = new Map();
+        for (const [id, key] of scenePlay?.player.keys ?? []) {
+          const seq = was?.actors.find((a) => a.key === key)?.actionSeq;
+          if (seq) carriedSeqs.set(id, seq);
+        }
+      }
       applyScene(sceneNext.scene);
       if (sceneChanging === sceneNext.ask) sceneChanging = 0;
       sceneNext = null;
@@ -925,7 +936,8 @@ async function boot(): Promise<void> {
         void warm(lobbyModels[front]!);
         // It grows in standing still: its clock starts once it is full size (below).
         const held = !!scenePresence;
-        scenePlay = { front, origin: front, empty: fitEmpty, player: createScenePlayer(stageScene, anchorOf(front), sceneDefs, engine.world.tick, held, ++scenePlays), t0: held ? Infinity : engine.world.tick, held };
+        scenePlay = { front, origin: front, empty: fitEmpty, player: createScenePlayer(stageScene, anchorOf(front), sceneDefs, engine.world.tick, held, ++scenePlays, carriedSeqs ?? undefined), t0: held ? Infinity : engine.world.tick, held };
+        carriedSeqs = null;
       }
     } else scenePlay = null;
     let sceneAnimating = false;

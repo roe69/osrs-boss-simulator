@@ -60,3 +60,23 @@ describe('a held scene', () => {
     expect(f.actors[1]!.actionSeq).toEqual({ seqId: 390, startCycle: 5 * C });
   });
 });
+
+describe('a carried scene', () => {
+  it("plays each actor's seq from the scene before on, held or not, until its own first seq or step", () => {
+    const s: StageScene = {
+      loop: 6,
+      actors: [{ id: 'a', player: [], at: [0, 2] }, { id: 'b', player: [], at: [2, 2] }, { id: 'c', player: [], at: [4, 2] }],
+      steps: [{ at: 2, actor: 'a', seq: 391 }, { at: 1, actor: 'b', move: { to: [2, 3] } }],
+    };
+    const wave = { seqId: 390, startCycle: 7 * C };
+    const carried = new Map([['a', wave], ['b', wave]]);
+    const p = createScenePlayer(s, SOUTH, DEFS, 10, true, 1, carried);
+    expect(p.frame(10).actors.map((x) => x.actionSeq)).toEqual([wave, wave, null]);
+    p.begin(11);
+    expect(p.frame(11).actors.map((x) => x.actionSeq)).toEqual([wave, wave, null]);
+    // b steps on its tick 1, a plays its own seq on its tick 2; neither takes the old one back.
+    expect(p.frame(12).actors[1]!.actionSeq).toBeNull();
+    expect(p.frame(13).actors.map((x) => x.actionSeq?.seqId ?? null)).toEqual([391, null, null]);
+    expect(p.frame(18).actors[0]!.actionSeq?.seqId).toBe(391);
+  });
+});
