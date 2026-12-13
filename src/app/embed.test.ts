@@ -74,6 +74,9 @@ describe('stage embed messages', () => {
     expect(embedCommand({ type: 'sim:solo', on: 0 })).toEqual({ type: 'sim:solo', on: false });
     expect(embedCommand({ type: 'sim:empty', on: true })).toEqual({ type: 'sim:empty', on: true });
     expect(embedCommand({ type: 'sim:empty' })).toEqual({ type: 'sim:empty', on: false });
+    expect(embedCommand({ type: 'sim:tall', on: true })).toEqual({ type: 'sim:tall', on: true });
+    expect(embedCommand({ type: 'sim:tall', on: false })).toEqual({ type: 'sim:tall', on: false });
+    expect(embedCommand({ type: 'sim:tall', on: 1 })).toEqual({ type: 'sim:tall', on: null });
     expect(embedCommand({ type: 'sim:select', id: 3 })).toBeNull();
     expect(embedCommand({ type: 'sim:ready' })).toBeNull();
     expect(embedCommand(null)).toBeNull();

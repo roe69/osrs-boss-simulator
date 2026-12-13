@@ -67,6 +67,8 @@ export type EmbedCommand =
   | { readonly type: 'sim:scene'; readonly scene: unknown; readonly swap?: 'fade' }
   /** CSS px of the frame the host covers on each side: the camera centres the front slot in the rest. */
   | { readonly type: 'sim:inset'; readonly inset: Inset }
+  /** fit=front: the stage is a tall one (true), a wide one (false), or by its aspect (null, the default). */
+  | { readonly type: 'sim:tall'; readonly on: boolean | null }
   /** With `preload=1`: every scene the host will send (each checked by parseScene), loaded before sim:ready. */
   | { readonly type: 'sim:preload'; readonly scenes: readonly unknown[] };
 
@@ -106,6 +108,7 @@ export function embedCommand(data: unknown): EmbedCommand | null {
   if (d?.type === 'sim:hold') return { type: 'sim:hold', on: !!d.on };
   if (d?.type === 'sim:solo') return { type: 'sim:solo', on: !!d.on };
   if (d?.type === 'sim:empty') return { type: 'sim:empty', on: !!d.on };
+  if (d?.type === 'sim:tall') return { type: 'sim:tall', on: typeof d.on === 'boolean' ? d.on : null };
   if (d?.type === 'sim:scene' && 'scene' in d) {
     return (d as { swap?: unknown }).swap === 'fade' && d.scene ? { type: 'sim:scene', scene: d.scene, swap: 'fade' } : { type: 'sim:scene', scene: d.scene ?? null };
   }

@@ -447,6 +447,29 @@ describe('ring camera', () => {
     expect(near.y).toBeGreaterThan(feet.y);
   });
 
+  it('fit=front on a tall stage keeps marked tiles in view and centres the props, not the frame; a wide stage ignores both', () => {
+    const extent = { radius: 64, top: 240 }, pitch = 1150;
+    const actor = { x: 0, z: 256, radius: 64, top: 200, actor: true };
+    const marks = [{ x: -640, z: 256, radius: 64, top: 0, mark: true }, { x: 900, z: 384, radius: 64, top: 0, mark: true }];
+    // A wide stage: marks and aim parts change nothing.
+    const wide = { x: 0, y: 0, w: 1280, h: 720 };
+    const plain = ringViews('front', [{ extent, pitch, props: [actor] }], wide, 1280, 720)[0]!;
+    const flagged = ringViews('front', [{ extent, pitch, props: [actor, ...marks, { ...actor, x: 500, aim: true }] }], wide, 1280, 720)[0]!;
+    expect(flagged).toEqual(plain);
+    // A tall stage: the marks fit (zoomed out) inside FRONT_FIT.parts across.
+    const tallStage = { x: 0, y: 0, w: 400, h: 420 };
+    const tall = ringViews('front', [{ extent, pitch, props: [actor, ...marks], tall: { stand: true } }], tallStage, 400, 420)[0]!;
+    expect(tall.distance).toBeGreaterThan(ringViews('front', [{ extent, pitch, props: [actor] }], tallStage, 400, 420)[0]!.distance);
+    const b = frontBoxes([{ x: 0, z: 0, ...extent }, actor, ...marks], pitch, tall.distance, 400, 420).all;
+    expect(b.w / 400).toBeLessThanOrEqual(FRONT_FIT.parts + 1e-6);
+    // A framed scene: the frame sets the size, the props (aim) the centre.
+    const frame = [{ x: -1280, z: 256, radius: 64, top: 200, frame: true }, { x: 1280, z: 256, radius: 64, top: 200, frame: true }];
+    const aimed = ringViews('front', [{ extent, pitch, props: [...frame, { ...actor, x: 640, aim: true }], tall: { stand: true } }], tallStage, 400, 420)[0]!;
+    const unaimed = ringViews('front', [{ extent, pitch, props: frame, tall: { stand: true } }], tallStage, 400, 420)[0]!;
+    expect(aimed.distance).toBe(unaimed.distance);
+    expect(aimed.shiftX).toBeLessThan(unaimed.shiftX);
+  });
+
   it('fit=front centres props off to one side by where they stand, not by their drawn boxes', () => {
     // An empty stage's fit: the stand-in on row 0, then a frame two rows deep over columns 0..3 (three tiles to the right).
     const w = 1280, h = 720, stage = { x: 0, y: 0, w, h }, z = 384, T = 128;

@@ -55,6 +55,10 @@ A second mode, `embed=music`, plays game music with no stage at all ("Music embe
   box would cover more than 0.2 of the stage fades, gone at 0.3 (`crowdFades`). The camera blends between the two
   slots' fits as the ring turns, on the turn's own settle, so the zoom never jumps; a far jump cuts the camera
   while the stage is faded out.
+- A tall stage (`fit=front`; narrower than 1.2 x its height, `TALL_ASPECT` in `src/app/main.ts`, or whatever the
+  host's `sim:tall` says): the tiles a scene's `marks` steps mark are kept in view too, a scene's `frameTall` is
+  framed in place of its `frame`, and the view is centred on the scene's own props (with the boss, unless the stage
+  is empty), not on its frame or the empty stage's stand-in. A wide stage is framed exactly as before.
 - Ring bosses are never scaled in either mode.
 - Boot's game data is only the ring's lobby npcs and locs and their stand seqs; the front boss's showcase seqs
   load first, the other ring bosses' after it in the background. No item index, preset items, player kits or fight assets (the UI's own sprites
@@ -76,6 +80,7 @@ a host may send its first select, scene, inset and so on as soon as it has the h
 | `{ type: 'sim:scene', scene, swap? }` | set or replace the scene (below); `scene: null` clears it. `swap: 'fade'` replaces the shown scene with a short dissolve in place instead of the despawn / spawn (see Spawn and despawn); any other value, or none, is the despawn / spawn |
 | `{ type: 'sim:preload', scenes: [scene, ...] }` | with `preload=1`: load every slot's showcase seqs and every listed scene's assets before `sim:ready` (below); only the first one gates ready. A later one loads its scenes' assets in the background, not counted in `sim:progress` or `sim:loading` (a host warming the next scene of a timed swap). A scene `parseScene` refuses is logged and skipped |
 | `{ type: 'sim:inset', left?, right?, top?, bottom? }` | CSS px of the frame the host covers on each side (a panel over the frame); the stage is the rest, so the front slot is fitted and centred there. A missing or bad value is 0; each axis keeps at least 0.3 of the frame (`insetStage` in `src/app/embed.ts`). The camera eases to the new fit. Send it again whenever the covered area changes |
+| `{ type: 'sim:tall', on }` | `fit=front`: `on: true` frames for a tall stage, `false` for a wide one (see the tall stage rule above), anything else goes back to the stage's aspect deciding. For a host that knows its layout (a page whose stacked band and side-by-side stage overlap in shape) |
 
 It posts to the parent with target origin `'*'` (the messages carry no private data); a host should still check
 `event.source` is the frame's `contentWindow`:
@@ -254,6 +259,7 @@ The front boss is never scaled. Orientations are JAU11 (0 south, 512 west, 1024 
   start?: 0,                // the loop tick it opens on (once: ticks already elapsed, 0 or more)
   once?: false,             // true = plays once and holds its last tick (below)
   frame?: [[-3, 0], [3, 0]],// scene tiles the camera frames instead of the props' extents (up to 8)
+  frameTall?: [[-2, 0], [2, 0]],// the same on a tall stage (fit=front), in place of frame or the props
   scale?: 2,                // world tiles per scene tile, 1..6
   pitch?: 600,              // camera pitch (JAU14, 1..4160) while the scene has the stage to itself (below)
   fixed?: false,            // true = stays in front of the stage while the ring turns (above)

@@ -184,6 +184,26 @@ describe('stage scene placement', () => {
     ]);
   });
 
+  it('flags marked tiles, and on a tall stage frames frameTall with the props to centre on', () => {
+    const s: StageScene = {
+      loop: 4, actors: [{ id: 'me', player: [1], at: [1, 0] }], steps: [{ at: 1, marks: { tiles: [[-2, 0]], ticks: 2 } }],
+      frame: [[-5, 0], [5, 0]], frameTall: [[-3, 0], [3, 0]],
+    };
+    expect(parseScene(s)).toEqual({ scene: s });
+    expect(parseScene({ ...s, frameTall: [[0.5, 0]] })).toHaveProperty('error');
+    // Wide: the frame alone, as ever.
+    expect(sceneProps(s, 1, 1)).toEqual([{ x: -640, z: 128, radius: 64, top: PLAYER_TOP }, { x: 640, z: 128, radius: 64, top: PLAYER_TOP }]);
+    // Tall: frameTall's tiles, then the props to aim at.
+    expect(sceneProps(s, 1, 1, undefined, undefined, undefined, true, true)).toEqual([
+      { x: -384, z: 128, radius: 64, top: PLAYER_TOP, frame: true },
+      { x: 384, z: 128, radius: 64, top: PLAYER_TOP, frame: true },
+      { x: -256, z: 128, radius: 64, top: 0, mark: true, aim: true },
+      { x: 128, z: 128, radius: 64, top: PLAYER_TOP, actor: true, aim: true },
+    ]);
+    // No frame: the marked tile is listed, flagged.
+    expect(sceneProps({ ...s, frame: undefined, frameTall: undefined }, 1, 1)[0]).toEqual({ x: -256, z: 128, radius: 64, top: 0, mark: true });
+  });
+
   it('scales models, spotanim heights and items with the scene, never the boss', () => {
     const p = createScenePlayer({ ...SAMPLE_SCENE, scale: 2 }, SOUTH, DEFS, 0);
     const f = p.frame(2);

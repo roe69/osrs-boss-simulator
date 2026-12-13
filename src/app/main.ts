@@ -90,6 +90,8 @@ const EMBED_FILL = 0.85;
  */
 const EMPTY_STAND: LobbyExtent = { radius: 64, top: 240 };
 const EMPTY_PITCH = ringPitch(EMPTY_STAND);
+/** Embed fit=front: a stage under this width / height is tall (frontView's `tall`) unless the host says (sim:tall). Own value. */
+const TALL_ASPECT = 1.2;
 /**
  * Embed scene sprites (head icons, click crosses) are the game's 1x sprites beside models drawn this many px per
  * unit: the default zoom (scale 512 per 334 px of viewport, eye 2048 out, src/render/camera.ts) in a game view about
@@ -786,6 +788,8 @@ async function boot(): Promise<void> {
   // Embed: frame edges the host covers (sim:inset), and with fit=front where each slot's model sits in its cylinder's
   // box (measureModels) and each neighbour's fade per front slot (crowdFades).
   let inset: Inset = NO_INSET;
+  // Embed sim:tall: the host's word on whether its stage is a tall one (null = by TALL_ASPECT).
+  let tallHost: boolean | null = null;
   const modelIn: (ModelInBox | undefined)[] = [];
   let crowd: number[][] = [];
   // The camera's fit as drawn, eased toward the blend (a boss's seqs loading refits it): snapped on entering.
@@ -830,31 +834,34 @@ async function boot(): Promise<void> {
       carryAsk = fadeAsk = 0;
     }
     if (fitEmpty !== empty && (!stageScene || stageScene.fixed || !scenePresence || scenePresence.state(0) === 'hidden')) fitEmpty = empty;
-    const size = `${w}x${h}`, key = `${size}:${inset.left},${inset.right},${inset.top},${inset.bottom}:${fitEmpty}`;
+    const size = `${w}x${h}`, key = `${size}:${inset.left},${inset.right},${inset.top},${inset.bottom}:${fitEmpty}:${tallHost}`;
     if (key !== viewsKey) {
       viewsKey = key;
       // Embed: no dock or hero, the stage is the viewport less the host's insets.
       stage = embed ? insetStage(w, h, inset) : selectView.layout(w, h);
+      const tall = fit === 'front' && (tallHost ?? stage.w < TALL_ASPECT * stage.h);
       // One view for every boss (the envelope of their stand cylinders): stepping never changes the zoom. Embed
       // fit=front: each slot's own fit on its measured model, its scene's props included; an empty stage with a
       // scene is fitted to the scene with EMPTY_STAND on its front row, at EMPTY_PITCH.
       const sceneOnly = fitEmpty && fit === 'front' && !!stageScene;
-      const fitFor = (sc: StageScene | null): RingView[] => ringViews(fit, lobbyModels.map((m, i) => {
+      const fitFor = (sc: StageScene | null, aim = true): RingView[] => ringViews(fit, lobbyModels.map((m, i) => {
         const k = sceneScaleOf(m);
         return {
           extent: sceneOnly ? EMPTY_STAND : m.extent, pitch: sceneOnly ? (sc?.pitch ?? EMPTY_PITCH) : m.pitch, model: sceneOnly ? undefined : modelIn[i],
           z: sceneOnly ? ((sceneClear(m) + k) / 2) * 128 : 0,
           props: fit === 'front' && sc ? sceneProps(sc, sceneClear(m), k, (id) => assets.npc(id)?.size ?? 1, locSize,
             // Laid out on the slot's cardinal way (createScenePlayer), a place at real size.
-            sc.fixed ? undefined : sceneSnap({ ...m.spawn, orientation: placeOrientation(m.spawn.orientation), clear: sceneClear(m) }, sc.ground?.place ? 1 : sc.scale ?? k)) : undefined,
+            sc.fixed ? undefined : sceneSnap({ ...m.spawn, orientation: placeOrientation(m.spawn.orientation), clear: sceneClear(m) }, sc.ground?.place ? 1 : sc.scale ?? k), tall, aim) : undefined,
           capActors: fit === 'front' && !sceneOnly,
+          tall: tall ? { stand: sceneOnly } : undefined,
         };
       }), stage, w, h, embed ? RING_ENVELOPE_FILL * EMBED_FILL : RING_ENVELOPE_FILL);
       views = fitFor(stageScene);
       // A scene camera move: the fit of each end, blended per frame by the scene's time.
       const move = fit === 'front' ? stageScene?.camera : undefined;
-      viewsFrom = move ? fitFor({ ...stageScene!, frame: move.from }) : null;
-      viewsTo = move ? fitFor({ ...stageScene!, frame: move.to }) : null;
+      // Each end frames its own tiles (no frameTall), centred on them.
+      viewsFrom = move ? fitFor({ ...stageScene!, frame: move.from, frameTall: undefined }, false) : null;
+      viewsTo = move ? fitFor({ ...stageScene!, frame: move.to, frameTall: undefined }, false) : null;
       crowd = fit === 'front' ? crowdFades(ring.slots, lobbyModels.map((m) => m.extent), modelIn, views, stage, w, h) : [];
       // A new size snaps the camera; new insets or a refit ease to it.
       if (size !== sizeKey) camSnap = true;
@@ -1868,6 +1875,7 @@ async function boot(): Promise<void> {
       else if (c.type === 'sim:empty') setEmpty(c.on);
       else if (c.type === 'sim:scene') void setScene(c.scene, c.swap);
       else if (c.type === 'sim:inset') inset = c.inset;
+      else if (c.type === 'sim:tall') tallHost = c.on;
       else if (c.type === 'sim:preload') preload(c.scenes);
     };
     for (const c of early.splice(0)) onCommand(c);

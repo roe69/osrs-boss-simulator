@@ -222,6 +222,8 @@ export interface StageScene {
   readonly once?: boolean;
   /** Scene tiles the camera frames instead of the extents of the props (a line that walks out of view must not zoom the stage out). */
   readonly frame?: readonly SceneAt[];
+  /** On a tall stage (fit=front; main.ts TALL_ASPECT or sim:tall): the tiles framed in place of `frame` or the props. */
+  readonly frameTall?: readonly SceneAt[];
   /** World tiles per scene tile, 1..6: positions, models, spotanims and heights grow with it; default the stage's own (sceneScale). */
   readonly scale?: number;
   /**
@@ -371,6 +373,7 @@ export function parseScene(data: unknown): { scene: StageScene } | { error: stri
   const L = loop as number;
   if (data.start !== undefined && !(Number.isInteger(data.start) && (data.start as number) >= 0 && (once || (data.start as number) < L))) return err(once ? 'start: 0 or more ticks' : 'start: 0..loop-1');
   if (data.frame !== undefined && !(Array.isArray(data.frame) && data.frame.length >= 1 && data.frame.length <= 8 && data.frame.every(isAt))) return err('frame: 1..8 [x, y] tiles');
+  if (data.frameTall !== undefined && !(Array.isArray(data.frameTall) && data.frameTall.length >= 1 && data.frameTall.length <= 8 && data.frameTall.every(isAt))) return err('frameTall: 1..8 [x, y] tiles');
   if (data.scale !== undefined && !(Number.isInteger(data.scale) && (data.scale as number) >= 1 && (data.scale as number) <= SCENE_LIMITS.scale)) return err(`scale: 1..${SCENE_LIMITS.scale}`);
   if (data.pitch !== undefined && !(Number.isInteger(data.pitch) && (data.pitch as number) >= PITCH_MIN_EXPANDED && (data.pitch as number) <= PITCH_MAX_EXPANDED)) return err(`pitch: ${PITCH_MIN_EXPANDED}..${PITCH_MAX_EXPANDED}`);
   if (data.fixed !== undefined && typeof data.fixed !== 'boolean') return err('fixed: a boolean');
@@ -728,6 +731,12 @@ export interface ScenePropExtent {
   readonly loose?: boolean;
   /** A player actor's own tile. */
   readonly actor?: boolean;
+  /** A tile a `marks` step marks. */
+  readonly mark?: boolean;
+  /** A `frame` / `frameTall` tile (sceneProps `tall`). */
+  readonly frame?: boolean;
+  /** A prop of a framed scene, centred on but not fitted (sceneProps `aim`). */
+  readonly aim?: boolean;
 }
 
 /**
@@ -735,19 +744,27 @@ export interface ScenePropExtent {
  * offsets, before its whole-tile rounding), as cylinders a camera fit can cover. Hidden props count too (they show
  * later in the loop), as does every tile of a walk path. Npc heights are not known here: a player's at the npc's
  * size. A loc is its posed model (`locExtent`, at least a player) once loaded. Sprites are flat overlay art and are left out.
+ * Marked tiles come flagged `mark` (frontView fits them only on a tall stage). `tall`: `frameTall` before `frame`,
+ * its tiles flagged `frame`, and with `aim` the props after them flagged `aim` (centred on, not fitted).
  */
 export function sceneProps(
   s: StageScene, size: number, k: number, npcSize: (id: number) => number = () => 1, locExtent: (id: number) => { radius: number; top: number } | undefined = () => undefined,
-  snap: { x: number; z: number } = { x: 0, z: 0 },
+  snap: { x: number; z: number } = { x: 0, z: 0 }, tall = false, aim = false,
 ): ScenePropExtent[] {
   const T = 128, out: ScenePropExtent[] = [];
-  const at = (a: SceneAt, radius: number, top: number, loose = false, actor = false): void => {
-    out.push({ x: a[0] * k * T + snap.x, z: (size / 2 + k / 2 + a[1] * k) * T + snap.z, radius, top, ...(loose ? { loose } : {}), ...(actor ? { actor } : {}) });
+  const at = (a: SceneAt, radius: number, top: number, loose = false, actor = false, mark = false): void => {
+    out.push({ x: a[0] * k * T + snap.x, z: (size / 2 + k / 2 + a[1] * k) * T + snap.z, radius, top, ...(loose ? { loose } : {}), ...(actor ? { actor } : {}), ...(mark ? { mark } : {}) });
   };
-  if (s.frame) {
-    for (const a of s.frame) at(a, 64 * k, PLAYER_TOP * k);
-    return out;
+  const frame = (tall && s.frameTall) || s.frame;
+  if (frame) {
+    for (const a of frame) at(a, 64 * k, PLAYER_TOP * k);
+    if (!tall) return out;
+    const framed = out.map((p) => ({ ...p, frame: true }));
+    if (!aim) return framed;
+    const props = sceneProps({ ...s, frame: undefined, frameTall: undefined }, size, k, npcSize, locExtent, snap);
+    return [...framed, ...props.filter((p) => !p.loose).map((p) => ({ ...p, aim: true }))];
   }
+  for (const st of s.steps ?? []) for (const a of st.marks?.tiles ?? []) at(a, 64 * k, 0, false, false, true);
   for (const a of s.actors ?? []) {
     const n = a.npc === undefined ? 1 : Math.max(1, npcSize(a.npc));
     for (const p of a.path?.length ? a.path : [a.at]) at(p, n * 64 * k, Math.max(PLAYER_TOP, n * T) * k, false, a.player !== undefined);
