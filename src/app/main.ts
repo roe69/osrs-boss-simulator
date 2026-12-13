@@ -29,12 +29,13 @@ import {
 } from './lobby';
 import {
   PITCH, RING_ENVELOPE_FILL, RING_ZOOM, blendView, cameraYaw, createRingTurn, crowdAt, crowdFades, groupStep, drawnSlots, frontView,
-  partsBox, ringFocus, ringPitch, ringView, sceneCarry, ringViews, slotOf, spotlights, type ModelInBox, type RingView,
+  followView, partsBox, ringFocus, ringPitch, ringView, sceneCarry, ringViews, slotOf, spotlights, type FitPart, type ModelInBox, type RingView,
 } from './ring';
 import { CUE_NONE, createShowcaseSequencer, seqMs } from './showcaseSeq';
 import { cameraProgress } from './stageCrowd';
+import { FOLLOW, followAt, followStep, type FollowState, type FollowTarget } from './sceneFollow';
 import {
-  carriesOver, createScenePlayer, parseScene, placeOrientation, sceneSnap, sceneTurn, FRONT_SCENE_SHARE, SCENE_SPLAT_CYCLES, sceneManifest, sceneProps, sceneScale, spriteFrameAt,
+  carriesOver, createScenePlayer, parseScene, placeOrientation, sceneSnap, sceneTurn, FRONT_SCENE_SHARE, PLAYER_TOP, SCENE_SPLAT_CYCLES, sceneManifest, sceneProps, sceneScale, spriteFrameAt,
   type SceneAnchor, type SceneDefs, type SceneFrame, type StageScene,
 } from './stageScene';
 import { arenaOf, arenaOffset, type StageArena } from './stageArena';
@@ -292,6 +293,21 @@ async function boot(): Promise<void> {
   let viewsFrom: RingView[] | null = null, viewsTo: RingView[] | null = null;
   const camFrom = { pitch: 0, distance: 1, shiftX: 0, shiftY: 0 }, camTo = { ...camFrom };
   let viewsKey = '', sizeKey = '';
+  // A follow camera (scene `follow`, fit=front, empty stage): its eased state and the scene play it is for, the
+  // framing it eases toward (redone each tick), and the focus's offset from the ring's (world tiles; eased back to 0
+  // once nothing follows).
+  let follow: FollowState | null = null, followPlay: object | null = null, followKey = '';
+  let followTarget: FollowTarget | null = null;
+  const followOff = { x: 0, y: 0 };
+  // A followed npc's posed size, measured once its model is in.
+  const npcSizes = new Map<number, { radius: number; top: number }>();
+  const npcSize = (id: number): { radius: number; top: number } | undefined => {
+    if (!npcSizes.has(id)) {
+      const e = standingExtent(assets, id);
+      if (e) npcSizes.set(id, e);
+    }
+    return npcSizes.get(id);
+  };
 
   // Arenas by region list and planes: the scene spec (base = SW corner of the regions) and collision, built
   // once. The collision is shared by every run of the arena; the engine layers each run's changes over it.
@@ -1050,10 +1066,87 @@ async function boot(): Promise<void> {
       want.shiftX = camFrom.shiftX + (camTo.shiftX - camFrom.shiftX) * p;
       want.shiftY = camFrom.shiftY + (camTo.shiftY - camFrom.shiftY) * p;
     }
-    cam.pitch += (want.pitch - cam.pitch) * k;
-    cam.distance += (want.distance - cam.distance) * k;
-    cam.shiftX += (want.shiftX - cam.shiftX) * k;
-    cam.shiftY += (want.shiftY - cam.shiftY) * k;
+    const fol = fit === 'front' && fitEmpty && scenePlay && !stageScene?.fixed ? stageScene?.follow : undefined;
+    if (fol && scenePlay) {
+      // Framed once a tick on every tile they stand on from FOLLOW.trail ticks back to FOLLOW.lead ticks on (the scene
+      // is known ahead), then eased after (followStep): the camera sets off before a lunge, not after it, waits a
+      // moment before closing in again, and steps and exact moves never snap it.
+      const m = lobbyModels[scenePlay.front]!;
+      const c = { x: m.spawn.tile.x + m.spawn.size / 2, y: m.spawn.tile.y + m.spawn.size / 2 };
+      const tick = engine.world.tick, key = `${viewsKey}:${tick}`;
+      if (followPlay !== scenePlay) followTarget = null;
+      if (followPlay !== scenePlay || followKey !== key || !followTarget) {
+        followKey = key;
+        // The scene's layout axes (placeOrientation; the frame turns it onto the slot's own).
+        const a = (placeOrientation(m.spawn.orientation) * Math.PI) / 1024, fx = -Math.sin(a), fy = -Math.cos(a);
+        const parts: FitPart[] = [];
+        const add = (v: SceneFrame['actors'][number], t: { x: number; y: number }): void => {
+          const n = v.size, s = (v.scale ?? 128) / 128, e = v.npcId !== undefined ? npcSize(v.npcId) : undefined;
+          const dx = t.x + n / 2 - c.x, dy = t.y + n / 2 - c.y;
+          // Its footprint and up to half a tile past it: a posed radius reaches the tips of wings and weapons on
+          // every frame, and as a cylinder it framed a wide-winged boss far smaller than fits.
+          const radius = Math.max(n * 64, Math.min(e?.radius ?? 64, (n + 1) * 64)) * s;
+          parts.push({ x: (dx * -fy + dy * fx) * TILE_UNITS, z: (dx * fx + dy * fy) * TILE_UNITS, radius, top: (e?.top ?? PLAYER_TOP) * s, actor: true });
+        };
+        // A spotanim or tile marker within `marks` tiles of a followed actor's footprint (a strike's tiles).
+        const reach = fol.marks ?? 0, feet: { x: number; y: number; n: number }[] = [];
+        const mark = (t: { x: number; y: number }, n: number): void => {
+          if (!feet.some((f) => t.x + n - 1 >= f.x - reach && t.x <= f.x + f.n - 1 + reach && t.y + n - 1 >= f.y - reach && t.y <= f.y + f.n - 1 + reach)) return;
+          const dx = t.x + n / 2 - c.x, dy = t.y + n / 2 - c.y;
+          parts.push({ x: (dx * -fy + dy * fx) * TILE_UNITS, z: (dx * fx + dy * fy) * TILE_UNITS, radius: n * 64, top: 0 });
+        };
+        // This tick last, so the frame the renderer then asks for is the one cached.
+        const span: number[] = [];
+        for (let d = 1; d <= FOLLOW.lead; d++) span.push(d);
+        for (let d = 1; d <= FOLLOW.trail; d++) span.push(-d);
+        span.push(0);
+        for (const d of span) {
+          const t = Math.max(0, tick + d), at = scenePlay.stop !== undefined ? Math.min(t, scenePlay.stop) : t;
+          const sf = scenePlay.player.frame(at);
+          feet.length = 0;
+          for (const id of fol.actors) {
+            const key = scenePlay.player.keys.get(id), v = sf.actors.find((x) => x.key === key);
+            if (!v) continue;
+            add(v, v.tile);
+            if (d === 0) add(v, v.prevTile);
+            feet.push({ x: v.tile.x, y: v.tile.y, n: v.size });
+          }
+          if (reach > 0) {
+            for (const a of sf.mapAnims) mark(a.tile, 1);
+            for (const k of sf.marks) mark(k.tile, k.size);
+          }
+        }
+        if (parts.length) followTarget = followView(parts, stageScene!.pitch ?? EMPTY_PITCH, stage, w, h, fol.margin ?? FOLLOW.margin, fol.size ?? FOLLOW.size);
+      }
+      if (!followTarget) follow = null;
+      else {
+        const t = followTarget;
+        // A new play, a snap (new size, ready, fade swap) or a cut: there at once.
+        if (followPlay !== scenePlay || !follow || k >= 1) follow = followAt(t);
+        else followStep(follow, t, dt);
+        followPlay = scenePlay;
+        want.pitch = stageScene!.pitch ?? EMPTY_PITCH;
+        // Eased already: the camera takes it as it is.
+        cam.pitch = want.pitch;
+        cam.distance = want.distance = Math.exp(follow.logD);
+        cam.shiftX = want.shiftX = follow.shiftX;
+        cam.shiftY = want.shiftY = follow.shiftY;
+        // The focus: the slot's middle moved by the follow's offset along the slot's own axes, from the ring's focus.
+        const o = (m.spawn.orientation * Math.PI) / 1024, ox = -Math.sin(o), oy = -Math.cos(o), rf = ringFocus(ring, turn.u);
+        followOff.x = c.x + (follow.x * -oy + follow.z * ox) / TILE_UNITS - rf.x;
+        followOff.y = c.y + (follow.x * ox + follow.z * oy) / TILE_UNITS - rf.y;
+      }
+    } else {
+      follow = null;
+      followOff.x -= followOff.x * k;
+      followOff.y -= followOff.y * k;
+    }
+    if (!follow) {
+      cam.pitch += (want.pitch - cam.pitch) * k;
+      cam.distance += (want.distance - cam.distance) * k;
+      cam.shiftX += (want.shiftX - cam.shiftX) * k;
+      cam.shiftY += (want.shiftY - cam.shiftY) * k;
+    }
     const c = renderer.camera;
     c.distance = cam.distance;
     c.zoomBy(RING_ZOOM - c.zoom);
@@ -1667,7 +1760,8 @@ async function boot(): Promise<void> {
       // Drawn time on the engine's timeline: countdown ticks advance the clock but not the engine.
       const { cycle, alpha } = frameTime(clock, snapshot.cycleBase, now);
       if (select) ringCamera(sized.w / sized.dpr, sized.h / sized.dpr, now, cycle);
-      const focus = phase === 'replay' ? watching?.free ?? undefined : select ? ringFocus(ring, turn.u) : undefined;
+      const rf = select ? ringFocus(ring, turn.u) : undefined;
+      const focus = phase === 'replay' ? watching?.free ?? undefined : rf ? { x: rf.x + followOff.x, y: rf.y + followOff.y } : undefined;
       const drawn = select ? ringSnapshot(snapshot) : snapshot;
       const carry = select ? fixedCarry(snapshot.tick) : undefined;
       const res = renderer.render({ snapshot: drawn, now, cycle, alpha, focus, carry });
@@ -1880,7 +1974,7 @@ async function boot(): Promise<void> {
       return {
         u: turn.u, front, id: m.info.id, target: turn.target, settled: turn.settled, speed: turn.speed,
         opacity: turn.opacity, shown: [...shown], slots: ring.slots, spots: [...renderer.stageSpots],
-        camera: { yaw: c.yaw, pitch: c.pitch, distance: c.distance, zoom: c.zoom, shift: { x: v.cx - 0.5, y: v.cy - 0.5 } }, rect: stage,
+        camera: { yaw: c.yaw, pitch: c.pitch, distance: c.distance, zoom: c.zoom, shift: { x: v.cx - 0.5, y: v.cy - 0.5 }, follow: !!follow }, rect: stage,
         // fit=front: each slot's fade at rest on the front slot (crowdFades), and each slot's model in its cylinder box.
         crowd: crowd[front] ?? null, modelIn: [...modelIn],
         // Embed: solo, the slot a solo swap goes to (-1 = none) and each slot's spawn state (presence.ts).

@@ -11,9 +11,11 @@ import {
 import { MOTE, landedAt } from '../render/loot';
 import { PITCH_MAX_EXPANDED, PITCH_MIN_EXPANDED } from '../render/camera';
 import { cameraError, crowdCorners, crowdError, crowdLayout, type SceneCamera, type SceneCrowd } from './stageCrowd';
+import { followError, type SceneFollow } from './sceneFollow';
 import { CROSS, FONT, HEADICONS_PRAYER, HITMARK, OVERHEAD_FRAME } from '../ui/draw/ids';
 
 export type { SceneCamera, SceneCrowd } from './stageCrowd';
+export type { SceneFollow } from './sceneFollow';
 
 /** A tile offset from the scene origin: x tiles to the viewer's right, y tiles toward the viewer. */
 export type SceneAt = readonly [number, number];
@@ -251,6 +253,8 @@ export interface StageScene {
   readonly crowd?: SceneCrowd;
   /** The camera pulls from one framing to another over the scene's first ticks (docs/embed.md "Camera move"). */
   readonly camera?: SceneCamera;
+  /** On an empty stage the camera tracks these actors (docs/embed.md "Follow camera"); `frame` / `camera` until they play. */
+  readonly follow?: SceneFollow;
 }
 
 export interface SceneGround {
@@ -556,6 +560,10 @@ export function parseScene(data: unknown): { scene: StageScene } | { error: stri
     if (a.path !== undefined) return err(`actors[${i}]: beside and path do not mix`);
   }
   for (const [i, s] of (sprites as Record<string, unknown>[]).entries()) if (s.on !== undefined && !isActor(s.on, true)) return err(`sprites[${i}]: on names no actor`);
+  if (data.follow !== undefined) {
+    const e = followError(data.follow, data.fixed === true, (id) => isActor(id, false));
+    if (e) return err(e);
+  }
   const pathed = new Set((actors as Record<string, unknown>[]).filter((a) => a.path !== undefined).map((a) => a.id as string));
   const players = new Set((actors as Record<string, unknown>[]).filter((a) => a.player !== undefined).map((a) => a.id as string));
   for (const [i, s] of (steps as unknown[]).entries()) {
@@ -1502,8 +1510,8 @@ export function createScenePlayer(scene: StageScene, anchor: SceneAnchor, defs: 
   })() : null;
 
   let last: SceneFrame | null = null;
-  /** Actors past their carried seq (`carried`): their own seq or step has come. */
-  const ownSince = new Set<string>();
+  /** Actors past their carried seq (`carried`): the earliest tick their own seq or step was seen (a follow camera builds ticks ahead). */
+  const ownSince = new Map<string, number>();
   const dropFrom = new Map<string, readonly [number, number, number]>();
   // An orbit's centre when its actor is hidden this tick: where it stands on its own tile.
   const tileCentre = (id: string): [number, number, number] | undefined => {
@@ -1762,8 +1770,9 @@ export function createScenePlayer(scene: StageScene, anchor: SceneAnchor, defs: 
           }
         }
         // Carried over: the seq from the scene before plays on until the actor's own first seq or step.
-        if (carried?.has(a.id) && !ownSince.has(a.id)) {
-          if (!pre && (st.seq || mode !== 'none' || n > 0)) ownSince.add(a.id);
+        const since = ownSince.get(a.id);
+        if (carried?.has(a.id) && !(since !== undefined && since <= tick)) {
+          if (!pre && (st.seq || mode !== 'none' || n > 0)) ownSince.set(a.id, Math.min(since ?? tick, tick));
           else st.seq = carried.get(a.id)!;
         }
         const def = a.npc !== undefined ? defs.npc(a.npc) : undefined;

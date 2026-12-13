@@ -483,6 +483,48 @@ export function frontView(parts: readonly FitPart[], pitch: number, stage: Rect,
   return { pitch, distance, shiftX: centred(stage.x, stage.w, ground.x, ground.w, all.x, all.w), shiftY: centred(stage.y, stage.h, core.y, core.h, all.y, all.h) };
 }
 
+/**
+ * A scene follow camera's framing (docs/embed.md "Follow camera"): `parts` are the followed actors' bodies (units
+ * from the slot's axis, as sceneProps). The focus moves to the middle of the ground they stand on (`x` across, `z`
+ * toward the viewer), so the view angle stays the stage's; the distance is the nearest at which their bodies keep
+ * `margin` of the stage clear on every side, never nearer than the tallest drawn at `size[1]` of the stage's height
+ * and further than `size[0]` only when they would not fit even with no margin (a body's height is its axis, feet to
+ * top); the lens shift centres their bodies' box.
+ */
+export function followView(
+  parts: readonly FitPart[], pitch: number, stage: Rect, w: number, h: number, margin: number, size: readonly [number, number],
+): RingView & { readonly x: number; readonly z: number } {
+  if (!parts.length) return { pitch, distance: FRONT_DISTANCE.max, shiftX: 0, shiftY: 0, x: 0, z: 0 };
+  const x = (Math.min(...parts.map((p) => p.x - p.radius)) + Math.max(...parts.map((p) => p.x + p.radius))) / 2;
+  const z = (Math.min(...parts.map((p) => p.z - p.radius)) + Math.max(...parts.map((p) => p.z + p.radius))) / 2;
+  const at = parts.map((p) => ({ ...p, x: p.x - x, z: p.z - z }));
+  const box = (d: number): Rect => partsBox(at, pitch, d, w, h);
+  // A body's drawn height: its axis from the feet to its top (the cylinder's rim would add its depth).
+  const tall = (d: number): number => Math.max(...at.map((p) => partsBox([{ ...p, radius: 0.5 }], pitch, d, w, h).h));
+  // The nearest distance at which `ok` holds (it holds from some distance outward), searched in log steps.
+  const nearest = (ok: (d: number) => boolean): number => {
+    let lo = Math.log(FRONT_DISTANCE.min), hi = Math.log(FRONT_DISTANCE.max);
+    if (ok(Math.exp(lo))) return Math.exp(lo);
+    for (let k = 0; k < 24; k++) {
+      const mid = (lo + hi) / 2;
+      if (ok(Math.exp(mid))) hi = mid;
+      else lo = mid;
+    }
+    return Math.exp(hi);
+  };
+  const fits = (m: number) => (d: number): boolean => {
+    const b = box(d);
+    return b.w <= stage.w * (1 - 2 * m) && b.h <= stage.h * (1 - 2 * m);
+  };
+  const near = nearest((d) => tall(d) <= size[1] * stage.h);
+  const far = nearest((d) => tall(d) <= size[0] * stage.h);
+  const distance = Math.max(near, Math.min(nearest(fits(margin)), Math.max(far, nearest(fits(0)))));
+  // Their drawn box centred: a pair apart in depth draws the near one further out from the focus than the far one,
+  // so the ground middle alone sat a far boss and a near player off to the near one's side.
+  const b = box(distance);
+  return { pitch, distance, shiftX: stage.x + stage.w / 2 - (b.x + b.w / 2), shiftY: stage.y + stage.h / 2 - (b.y + b.h / 2), x, z };
+}
+
 /** fit=front: a neighbour whose drawn box covers more than `from` of the stage fades, gone at `to`. Own values. */
 export const FRONT_CROWD = { from: 0.2, to: 0.3 } as const;
 
