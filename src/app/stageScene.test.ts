@@ -356,7 +356,7 @@ describe('stage scene timeline', () => {
     expect(at(6)).toMatchObject({ tile: sceneTile(SOUTH, [2, 0]), moveMode: 'walk' });
     expect(at(8).tile).toEqual(sceneTile(SOUTH, [0, 0]));
     expect(at(10).tile).toEqual(sceneTile(SOUTH, [0, 0]));
-    expect(error({ ...s, steps: [{ at: 1, actor: 'boss', move: { to: [1, 0] } }] })).toMatch(/move/);
+    expect(error({ ...s, fixed: true, steps: [{ at: 1, actor: 'boss', move: { to: [1, 0] } }] })).toMatch(/move/);
     expect(error({ ...s, steps: [{ at: 1, move: { to: [1, 0] } }] })).toMatch(/actor/);
   });
 

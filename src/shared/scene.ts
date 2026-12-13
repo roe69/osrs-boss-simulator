@@ -233,6 +233,8 @@ export interface CrowdView {
   readonly rate: Float32Array;
   /** Of 256 rounds, how many a player just stands. */
   readonly rest: number;
+  /** How many of `looks` (from the first) animate; the other players hold a stand frame (all of them = everyone animates). */
+  readonly live: number;
   /** Players show nearest first (the arrays are ordered so) as a camera move pulls out: absolute cycle it starts and cycles it lasts; absent = all shown. */
   readonly grow?: { readonly from: number; readonly cycles: number };
   /** Client cycles after `start` each player's first round begins (a cheer sweeping through the crowd). */
@@ -265,7 +267,11 @@ export interface ObjView {
   /** Client cycle it appeared: it scales in from there (render/loot.ts LOOT.pop). */
   readonly since?: number;
   /** Circles a point instead of standing on `tile`: centre and radius in world tiles, period in cycles (signed), start in turns. */
-  readonly orbit?: { readonly x: number; readonly y: number; readonly radius: number; readonly period: number; readonly phase: number };
+  readonly orbit?: {
+    readonly x: number; readonly y: number; readonly radius: number; readonly period: number; readonly phase: number;
+    /** The centre slides here from (x, y) of the glide between its client cycles `from` and `to` (a moving boss). */
+    readonly glide?: { readonly x: number; readonly y: number; readonly from: number; readonly to: number };
+  };
   /** Bobs up and down: units, cycles per bob, start in turns. */
   readonly bob?: { readonly amp: number; readonly period: number; readonly phase: number };
   /** Thrown from a point (world tiles, height units) at a client cycle onto `tile`; absent before it. */
