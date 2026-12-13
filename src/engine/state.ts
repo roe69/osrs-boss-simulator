@@ -110,6 +110,8 @@ export interface NpcHit {
   readonly drainDefenceFlat?: number;
   /** Defence lowered by the damage dealt (Warstrike). */
   readonly drainByDamage?: boolean;
+  /** Item id of the weapon whose special attack rolled this hit (WorldSnapshot.specHits); absent = a normal attack. */
+  readonly spec?: number;
   /** Hitpoints the player heals when this hit lands (Toxic Siphon). */
   readonly healPlayer?: number;
   /** Share of the damage dealt the player heals when it lands (Blood spells). */

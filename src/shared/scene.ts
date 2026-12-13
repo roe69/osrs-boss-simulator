@@ -182,6 +182,13 @@ export interface MapAnimView {
   readonly endCycle?: Cycle;
 }
 
+/** One special attack hit landing on an npc: the weapon's item id and the damage it dealt (0 = a miss). */
+export interface SpecHitView {
+  readonly target: ActorKey;
+  readonly weapon: number;
+  readonly damage: number;
+}
+
 /** A synth sound to play. */
 export interface SoundView {
   readonly soundId: number;
@@ -412,6 +419,8 @@ export interface WorldSnapshot {
   readonly hitsplats: readonly HitsplatView[];
   /** Sounds started this tick. */
   readonly sounds: readonly SoundView[];
+  /** The player's special attack hits that landed this tick, for the Special Attack Counter plugin; absent = none. Display only. */
+  readonly specHits?: readonly SpecHitView[];
   /** Lines added this tick. */
   readonly chat: readonly ChatLine[];
   /** Server map flag (destination tile), null = none. */

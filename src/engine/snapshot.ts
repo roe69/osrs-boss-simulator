@@ -13,6 +13,7 @@ import {
   type Prayer,
   type ProjectileView,
   type SoundView,
+  type SpecHitView,
   type World,
   type WorldSnapshot,
 } from '../shared';
@@ -30,6 +31,8 @@ export interface SnapshotLog {
   hitsplats: HitsplatView[];
   sounds: SoundView[];
   chat: ChatLine[];
+  /** Special attack hits landed this tick (WorldSnapshot.specHits). */
+  specHits: SpecHitView[];
 }
 
 /** Default male kits by body part (head, jaw, torso, arms, hands, legs, feet). */
@@ -184,6 +187,7 @@ export function buildSnapshot(
     hitsplats: log.hitsplats,
     sounds: log.sounds,
     chat: log.chat,
+    ...(log.specHits.length > 0 ? { specHits: log.specHits } : {}),
     destination: p.destination,
     hud: {
       skills: structuredCloneSkills(k),

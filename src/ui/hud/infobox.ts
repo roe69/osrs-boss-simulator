@@ -7,6 +7,7 @@ import { SKILL_ICON, XP_COUNTER_ICON } from '../draw/ids';
 import { stoneBox, type HudEnv } from './env';
 import { defenceColor } from './world';
 import type { OverlayPart } from './layout';
+import { createSpecialCounter, type SpecialCount } from './specialCounter';
 import { counterNumber, counterText, createXpTracker } from './xp';
 
 const BOOSTED: readonly Skill[] = ['attack', 'strength', 'defence', 'ranged', 'magic'];
@@ -56,6 +57,7 @@ export interface Infoboxes {
 export function createInfoboxes(env: HudEnv, addon: SimAddon | null = null): Infoboxes {
   let drops: XpDrop[] = [];
   const xp = createXpTracker();
+  const specs = createSpecialCounter();
   let lastTick = -1;
   let drawn = new Map<OverlayPart, Rect>();
 
@@ -66,6 +68,7 @@ export function createInfoboxes(env: HudEnv, addon: SimAddon | null = null): Inf
         drops = [];
       }
       lastTick = snap.tick;
+      if (env.settings.get().plugins.specialCounter.on) specs.ingest(snap);
       const gained = xp.ingest(snap.hud);
       const p = env.settings.get().plugins.xpDrops;
       if (!p.on) return;
@@ -76,7 +79,7 @@ export function createInfoboxes(env: HudEnv, addon: SimAddon | null = null): Inf
       const L = env.layout();
       const s = env.settings.get();
       drawn = new Map();
-      drawInfoRow(ctx, env, snap, s, drawn);
+      drawInfoRow(ctx, env, snap, s, drawn, s.plugins.specialCounter.on && s.plugins.specialCounter.infobox ? specs.counts() : []);
       if (s.plugins.bossHealthBar.on && snap.bossBar) drawn.set('bossBar', drawBossBar(ctx, env, snap, s));
       const corner = addon?.drawHud?.(ctx, env, snap);
       if (corner) drawn.set('chatCorner', corner);
@@ -115,12 +118,19 @@ export function createInfoboxes(env: HudEnv, addon: SimAddon | null = null): Inf
   };
 }
 
-function drawInfoRow(ctx: CanvasRenderingContext2D, env: HudEnv, snap: WorldSnapshot, s: Settings, drawn: Map<OverlayPart, Rect>): void {
+function drawInfoRow(ctx: CanvasRenderingContext2D, env: HudEnv, snap: WorldSnapshot, s: Settings, drawn: Map<OverlayPart, Rect>, specs: readonly SpecialCount[]): void {
   const L = env.layout();
   const outline = s.interface.infoboxOutline;
-  const box = (x: number, y: number, label: string, value: string, color: string, iconId?: number): void => {
+  const box = (x: number, y: number, label: string, value: string, color: string, iconId?: number, itemId?: number): void => {
     const r = { x, y, w: 32, h: 32 };
     stoneBox(ctx, r, 0.75);
+    const item = itemId !== undefined ? env.renderer.itemIcon(itemId, 1) : null;
+    if (item) {
+      // An item icon (36 x 32) centred in the box, the count at the bottom.
+      ctx.drawImage(item, r.x + Math.floor((32 - item.width) / 2), r.y);
+      env.text.draw(ctx, value, r.x + 16, r.y + 28, color, { font: 'p11', align: 'center', shadow: true });
+      return;
+    }
     const icon = iconId !== undefined ? env.sprites.sprite(iconId) : undefined;
     if (icon && iconId !== undefined) {
       env.sprites.draw(ctx, iconId, r.x + Math.floor((32 - icon.maxWidth) / 2), r.y + 2);
@@ -142,7 +152,7 @@ function drawInfoRow(ctx: CanvasRenderingContext2D, env: HudEnv, snap: WorldSnap
     drawn.set('tickCounter', t);
     shared = t.x === row.x && t.y === row.y;
   }
-  const items: [string, string, string, number?][] = [];
+  const items: [string, string, string, number?, number?][] = [];
   // Defence tracker: each npc whose Defence a drain holds down, the level now beside the skill icon.
   const dt = s.plugins.defenceTracker;
   if (dt.on && dt.infobox) {
@@ -150,13 +160,14 @@ function drawInfoRow(ctx: CanvasRenderingContext2D, env: HudEnv, snap: WorldSnap
   }
   const at = s.plugins.attackTimer;
   if (at.on && at.cooldownTicks) items.push(['Atk', String(snap.hud.attackTimer), snap.hud.attackTimer === 0 ? '#00ff00' : '#ffffff']);
+  for (const sp of specs) items.push(['', String(sp.count), '#ffffff', undefined, sp.weapon.ids[0]]);
   for (const skill of BOOSTED) {
     const lv = snap.hud.skills[skill];
     if (lv.current !== lv.base) items.push([SHORT[skill], String(lv.current), lv.current > lv.base ? '#00ff00' : '#ff0000']);
   }
   if (!items.length) return;
   const x0 = row.x + (shared ? 34 : 0);
-  items.forEach(([label, value, color, icon], i) => box(x0 + i * 34, row.y, label, value, color, icon));
+  items.forEach(([label, value, color, icon, item], i) => box(x0 + i * 34, row.y, label, value, color, icon, item));
   drawn.set('infobox', { x: x0, y: row.y, w: items.length * 34 - 2, h: 32 });
 }
 

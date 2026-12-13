@@ -228,6 +228,13 @@ What each plugin holds (defaults):
   the Sound Effects volume). Every Nth tick of a fight or replay plays the game's tick sound (3929), alternating
   with the tock sound (3930) when its volume is above 0; a tock with no volume plays the tick, as in RuneLite.
 - Mouse Tooltips [on]: what a left click does, in a box under the cursor.
+- Special Attack Counter [off]: Infobox [on]. One infobox per special attack weapon in RuneLite's table (Dragon
+  warhammer, Arclight, Darklight, Bandos godsword, Barrelchest anchor, Bone dagger, Dorgeshuun crossbow, Dinh's bulwark,
+  Accursed sceptre, Tonalztics of Ralos, Elder maul, Seercull, Emberlight, Eye of Ayak) with the weapon's icon and a
+  count: damage dealt for the Bandos godsword, Barrelchest anchor, bone dagger, Dorgeshuun crossbow, Tonalztics, Seercull
+  and Eye of Ayak, special attacks that dealt damage for the rest. The infobox sits in the infobox row after the
+  Defence Tracker's. Cleared when an npc it counted dies or the fight restarts. RuneLite's defence drain infoboxes,
+  spec drops over the player and threshold notifications are not here.
 - Status Bars [off]: Show counters [off]; Show icons [on]; Left bar Hitpoints; Right bar Prayer (Disabled,
   Hitpoints, Prayer, Run Energy, Special Attack); Bar width 20 (3..40, the modern layout only). Two vertical bars drawn
   over the open side panel: fixed and classic 20 x 252 on either side of its content, modern both left of the panel,

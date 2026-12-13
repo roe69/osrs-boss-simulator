@@ -90,6 +90,8 @@ export interface Settings {
     readonly xpDrops: { readonly on: boolean; readonly predictedHit: boolean; readonly group: boolean; readonly icons: boolean; readonly speed: number };
     /** RuneLite Mouse Tooltips: the top menu entry in a box under the cursor. */
     readonly mouseTooltips: { readonly on: boolean };
+    /** RuneLite Special Attack Counter: an infobox per special attack weapon with its hit or damage count. */
+    readonly specialCounter: { readonly on: boolean; readonly infobox: boolean };
     /** RuneLite Status Bars: counters, icons, the two bars' modes and the modern layout's bar width (3..40). */
     readonly statusBars: {
       readonly on: boolean;
@@ -206,6 +208,8 @@ export const DEFAULT_SETTINGS: Settings = {
     npcHighlight: { on: true, trueTile: true },
     xpDrops: { on: true, predictedHit: true, group: true, icons: true, speed: 44 },
     mouseTooltips: { on: true },
+    // SpecialCounterConfig defaults: off, infobox on.
+    specialCounter: { on: false, infobox: true },
     // StatusBarsConfig defaults: off, icons on, counters off, hitpoints left, prayer right, width 20.
     statusBars: { on: false, counters: false, icons: true, left: 'hitpoints', right: 'prayer', barWidth: 20 },
     // MetronomePluginConfiguration defaults: off, every tick, tick volume 96, tock silent.

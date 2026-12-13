@@ -1117,6 +1117,7 @@ export const createEngine: CreateEngine = (opts = {}) => {
         attackBonuses: bonuses.attack,
         maxHit: max,
         accuracy: (i === 0 ? hit : x > 0) ? 'hit' : 'miss',
+        ...(spec && w.id !== undefined ? { spec: w.id } : {}),
         ...(hitStyle === 'melee' && meleeType ? { meleeType } : {}),
         ...(i === 0 && bolt && proc ? { spot: bolt.spot } : {}),
         ...(i === 0 && spec?.drainDefence ? { drainDefence: spec.drainDefence } : {}),
@@ -1939,6 +1940,7 @@ export const createEngine: CreateEngine = (opts = {}) => {
       // Flat armour: off each successful player melee / ranged splat, never below 0 [W Flat_armour 15428520].
       const armoured = armour !== 0 && h.source.kind === 'player' && h.accuracy === 'hit' && (h.style === 'melee' || h.style === 'ranged');
       const dealt = landOnNpc(npc, armoured ? Math.max(0, h.damage - armour) : h.damage, h.source, h.style, h.label, h.spot, true, 'damage', h);
+      if (h.spec !== undefined) log.specHits.push({ target: npc.key, weapon: h.spec, damage: dealt });
       if (h.drainDefence && h.damage > 0) npc.defence = drainedDefence(npc.defence, h.drainDefence, npc.spawn.combat.defenceFloor);
       if (h.drainMagicDefence && dealt > 0) npc.magicDefenceDrain += dealt;
       const flat = h.damage > 0 ? (h.drainDefenceFlat ?? 0) + (h.drainByDamage ? h.damage : 0) : 0;
@@ -2305,7 +2307,7 @@ export const createEngine: CreateEngine = (opts = {}) => {
     tick++;
     events = [];
     // Tick 1 keeps what encounter.create() logged; start()'s snapshot may never have been drawn.
-    if (tick > 1) log = { ...log, hitsplats: [], sounds: [], chat: [] };
+    if (tick > 1) log = { ...log, hitsplats: [], sounds: [], chat: [], specHits: [] };
     // Chat already shown from the start snapshot (the countdown draws it) must not repeat on tick 1.
     else if (startSeen) log = { ...log, chat: [] };
     const cb = cycleBase();
@@ -2461,7 +2463,7 @@ const POWER_OF_DEATH_TICKS = 100;
 const POWER_OF_DEATH_MESSAGE = '<col=00ff00>Spirits of deceased evildoers offer you their protection.</col>';
 
 function emptyLog(): SnapshotLog {
-  return { nextId: 1, projectiles: [], mapAnims: [], hitsplats: [], sounds: [], chat: [] };
+  return { nextId: 1, projectiles: [], mapAnims: [], hitsplats: [], sounds: [], chat: [], specHits: [] };
 }
 
 function emptyLoadout() {

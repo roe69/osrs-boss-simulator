@@ -178,6 +178,12 @@ export const PLUGIN_GROUPS: readonly RowGroup[] = [
     ],
   },
   {
+    title: 'Special Attack Counter',
+    toggle: 'plugins.specialCounter.on',
+    help: 'Counts the special attacks of each weapon on the npc: hits for most, damage for Bandos godsword, Tonalztics and the like. Cleared when the npc dies or the fight restarts.',
+    rows: [{ ...toggle('plugins.specialCounter.infobox', 'Infobox'), help: 'Adds an infobox counting special attacks.' }],
+  },
+  {
     title: 'Status Bars',
     toggle: 'plugins.statusBars.on',
     help: 'Bars beside the side panel for hitpoints, prayer, run energy or special attack. Shown while the side panel is open.',
