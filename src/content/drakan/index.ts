@@ -28,7 +28,7 @@ export const drakanEncounter: Encounter = {
     npcs: Object.values(NPC),
     seqs: Object.values(SEQ),
     spotAnims: [...Object.values(SPOT), ...SPIN_CALL_SLOW, ...SPIN_CALL_FAST, ...BOLT_SPAWN, ...BOLT_PROJ, ...Object.values(WAVE_PROJ)],
-    sounds: Object.values(SOUND),
+    sounds: [...new Set(Object.values(SOUND))],
     regions: [REGION],
   }),
   create: (ctx) => createFight(ctx),

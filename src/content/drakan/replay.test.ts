@@ -1,13 +1,16 @@
-// Replay check (docs/bosses/drakan.md 9): phase 1 of the won fight re-driven with the player's recorded tiles and his
+// Replay check (docs/bosses/drakan.md 8): phase 1 of the won fight re-driven with the player's recorded tiles and his
 // recorded attack picks (recorded.ts); each attack's seqs, struck tiles and his steps are compared with the recording
 // tick by tick. His choice of attack is the recording's; their timing, tiles and movement are the fight's.
+// Phases 2 and 3 (recorded23.ts) the same way: the player's tile at each tick start and after its move, his recorded
+// hp, and his recorded choices (window lengths, return tiles, combo hands, lunge directions) scripted.
 
 import { describe, expect, it } from 'vitest';
-import type { NpcState } from '../../shared';
+import type { InputPacket, NpcState } from '../../shared';
 import { X0, Y0, tile } from './data';
-import type { Attack, Move } from './fight';
+import type { Attack, Move, ScriptEntry } from './fight';
 import { ATTACKS, BOSS_TILES, PLAYER_TILES, SEQS, STRUCK, TICKS } from './recorded';
-import { start } from './testutil';
+import { PHASE2, PHASE3, type RecordedWindow } from './recorded23';
+import { start, walk } from './testutil';
 
 const BOSS_SEQS = new Set([14309, 14317, 14319, 14321, 14323, 14325, 14327, 14329, 14333, 14335]);
 
@@ -75,5 +78,130 @@ describe('Drakan replay check: phase 1 of the won fight', () => {
   it('stands and steps on the recorded tiles through every attack', () => {
     const bad = BOSS_TILES.filter(([k]) => inAttack(k) && k < TICKS - 8).filter(([k, x, y]) => run.tiles.get(k) !== `${x},${y}`);
     expect(bad.map(([k]) => k), 'ticks where his tile differs').toEqual([]);
+  });
+});
+
+const LATE_SEQS = new Set([14309, 14311, 14313, 14314, 14317, 14319, 14321, 14323, 14325, 14327, 14329, 14333, 14335, 14347]);
+const WAVE_IDS = new Set([3975, 3976, 3977, 3978]);
+
+/**
+ * Re-drive a recorded phase 2 or 3 window: recorded tick k runs as sim tick k + 2, opened by the practice jump at
+ * tick 1 with him on his recorded tile and hp. Each tick: the player on the tile they ended the tick before, the
+ * recorded roll clicks sent, the tile they ended this tick on placed before his after-move reads, his hp set to the
+ * recording's at the tick start.
+ */
+function replayWindow(w: RecordedWindow, practice: 'waves' | 'lunges') {
+  const r = start({}, 3);
+  const ctx = r.ctx();
+  const inst = r.inst();
+  const k0 = 2;
+  const script = new Map<number, ScriptEntry>();
+  for (const s of w.SCRIPT) {
+    const e: ScriptEntry = {
+      ...(s.at ? { at: tile(s.at[0], s.at[1]) } : {}),
+      ...(s.window !== undefined ? { window: s.window } : {}),
+      ...(s.lunge ? { lunge: s.lunge } : {}),
+      ...(s.moves ? { attack: { kind: 'combo', moves: [...s.moves] as Move[], tempo: 'slow' } as Attack } : {}),
+    };
+    script.set(s.k + k0, e);
+  }
+  inst.script = script;
+  const at = (k: number) => w.PLAYER.find((p) => p[0] === k);
+  const hpAt = (k: number) => w.HP.find((h) => h[0] === k)?.[1];
+  r.tick();
+  inst.practice!(practice, ctx);
+  const b0 = inst.boss!;
+  const first = w.BOSS.find((b) => b[0] === 0)!;
+  ctx.moveNpc(b0, tile(first[1], first[2]), 'teleport');
+  ctx.setNpcHp(b0, hpAt(0)!);
+  const realStart = inst.onTickStart!.bind(inst);
+  const realAfter = inst.afterPlayer!.bind(inst);
+  let k = 0;
+  inst.onTickStart = (c) => {
+    const b = inst.boss;
+    const hp = hpAt(k - 1);
+    if (b && !b.dead && hp !== undefined && k > 0) {
+      if (hp < b.hp) c.damageNpc(b, b.hp - hp, { kind: 'player', pid: 0 }, { splat: false });
+      else if (hp > b.hp) c.setNpcHp(b, hp);
+    }
+    realStart(c);
+  };
+  inst.afterPlayer = (c) => {
+    const p = at(k);
+    if (p) c.placePlayer(tile(p[1], p[2]));
+    realAfter(c);
+  };
+  const seqs = new Map<number, Set<number>>();
+  const lanes = new Map<number, string[]>();
+  const struck = new Map<number, string>();
+  const tiles = new Map<number, string>();
+  const playSeq = ctx.playSeq.bind(ctx);
+  ctx.playSeq = (a, s, d) => {
+    const b = inst.boss;
+    if (a.kind === 'npc' && b && a.index === b.index && LATE_SEQS.has(s)) seqs.set(k, (seqs.get(k) ?? new Set()).add(s));
+    playSeq(a, s, d);
+  };
+  const toTile = ctx.projectileToTile.bind(ctx);
+  ctx.projectileToTile = (p) => {
+    if (WAVE_IDS.has(p.spotAnimId)) {
+      const [sx, sy, ex, ey] = [p.sourceTile.x - X0, p.sourceTile.y - Y0, p.targetTile.x - X0, p.targetTile.y - Y0];
+      (lanes.get(k) ?? lanes.set(k, []).get(k)!).push(sx === ex ? `${p.spotAnimId} y${sx}:${sy}>${ey}` : `${p.spotAnimId} x${sy}:${sx}>${ex}`);
+    }
+    toTile(p);
+  };
+  for (k = 0; k < w.TICKS; k++) {
+    const p = at(k - 1);
+    if (p) ctx.placePlayer(tile(p[1], p[2]));
+    Object.assign(r.engine.world.player.skills.hitpoints, { current: 99 });
+    const roll = w.ROLLS.find((x) => x[0] === k);
+    const packets: InputPacket[] = roll ? [walk(tile(roll[1], roll[2]).x, tile(roll[1], roll[2]).y)] : [];
+    r.tick(packets);
+    const s = inst.struck.map((t) => `${t.x - X0},${t.y - Y0}`);
+    if (s.length) struck.set(k, [...new Set(s)].sort().join(' '));
+    const b = inst.boss;
+    if (b) tiles.set(k, `${b.tile.x - X0},${b.tile.y - Y0}`);
+  }
+  return { seqs, lanes, struck, tiles };
+}
+
+const recordedSeqs = (w: RecordedWindow) => w.SEQS.map(([k, s]) => `${k}:${s}`);
+const simSeqs = (seqs: Map<number, Set<number>>) => [...seqs].flatMap(([k, set]) => [...set].map((s) => `${k}:${s}`));
+
+describe('Drakan replay check: phase 2 of the won fight (opening, two wave windows, blood strikes, the blink)', () => {
+  const run = replayWindow(PHASE2, 'waves');
+
+  it('plays his recorded seqs on their ticks and nothing else', () => {
+    expect(simSeqs(run.seqs).sort()).toEqual(recordedSeqs(PHASE2).sort());
+  });
+
+  it('runs the recorded wave lanes every tick, the lane that met the player included', () => {
+    const bad: string[] = [];
+    for (const [k, want] of PHASE2.LANES) {
+      const got = (run.lanes.get(k) ?? []).sort().join(' ');
+      if (got !== want) bad.push(`${k}`);
+    }
+    for (const k of run.lanes.keys()) if (!PHASE2.LANES.some(([kk]) => kk === k)) bad.push(`${k} (extra)`);
+    expect(bad, 'ticks whose wave lanes differ').toEqual([]);
+  });
+
+  it('strikes the recorded tiles and stands on the recorded tiles at each return, cast and combo', () => {
+    const bad = PHASE2.STRUCK.filter(([k, list]) => run.struck.get(k) !== list.map(([x, y]) => `${x},${y}`).sort().join(' '));
+    expect(bad.map(([k]) => k), 'struck tiles differ').toEqual([]);
+    const ins = PHASE2.SCRIPT.filter((s) => s.at).map((s) => s.k);
+    const want = PHASE2.BOSS.filter(([k]) => ins.includes(k));
+    expect(want.filter(([k, x, y]) => run.tiles.get(k) !== `${x},${y}`).map(([k]) => k), 'return tiles differ').toEqual([]);
+  });
+});
+
+describe('Drakan replay check: phase 3 of the won fight (opening, a lunge window, blood strikes)', () => {
+  const run = replayWindow(PHASE3, 'lunges');
+
+  it('plays his recorded seqs on their ticks and nothing else', () => {
+    expect(simSeqs(run.seqs).sort()).toEqual(recordedSeqs(PHASE3).sort());
+  });
+
+  it('strikes every recorded lunge strip and combo jab on its tick', () => {
+    const want = new Map(PHASE3.STRUCK.map(([k, list]) => [k, list.map(([x, y]) => `${x},${y}`).sort().join(' ')]));
+    expect([...run.struck].sort(([a], [b]) => a - b)).toEqual([...want].sort(([a], [b]) => a - b));
   });
 });
