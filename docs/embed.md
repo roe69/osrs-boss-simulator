@@ -245,18 +245,18 @@ The front boss is never scaled. Orientations are JAU11 (0 south, 512 west, 1024 
       name?: 'Zezima' },    // a player's name in the right-click menu (above)
     { id: 'pet', npc: 12159, at: [2, 0] },
   ],
-  items?: [{ id, item, at, height?: 96, spin?: 32 /* JAU11 a tick */, scale?: 128, flat?: false, hidden?,   // up to 32
+  items?: [{ id, item, at, height?: 96, spin?: 32 /* JAU11 a tick */, scale?: 128, flat?: false, hidden?,   // up to 128
     appear?: 0..loop-1, beam?: [r, g, b], hover?: true | { amp?: 10, periodTicks?: 5 },                      // Loot, below
     orbit?: { around: '<actor>' | 'boss' | [x, y], radius, periodTicks, phase?: 0 },
     tumble?: { axis: [x, y, z], speed },                                                                     // rolls in place, below
     drop?: { from: '<actor>' | 'boss', tick } }],
-  locs?: [{ id, loc, at, rotation?: 0..3, hidden?, anims?: [{ seq, ticks }], animStart? }],    // up to 24
+  locs?: [{ id, loc, at, rotation?: 0..3, hidden?, anims?: [{ seq, ticks }], animStart? }],    // up to 64
   sprites?: [{ id, sprite, frames?: [0], frameMs?: 100, once?: false, at | on: '<actor>', hidden? }], // up to 48
-  steps?: [                 // up to 240
+  steps?: [                 // up to 1200
     { at: 0, actor: 'me' | 'boss', seq?: 10092 | 'attack', spot?: { id, height }, face?,
       projectile?: { id, to: '<actor>' | 'boss' | [x, y], ticks: 1..20, startHeight?: 172, endHeight?: 124, slope?: 16, delay?: 0 },
       fade?: { from?: 0, to: 0..255, ticks },
-      move?: { to: [x, y], run?: false, click?: true, exact?: cycles },  // a scene actor (not 'boss', not one with a path)
+      move?: { to: [x, y], run?: false, click?: true, exact?: cycles },  // a scene actor with no path, or 'boss' (to = offset from home)
       overhead?: 'magic' | null,  // a scene actor's overhead icon from here on
       wear?: [21018, 21021, 21024],  // a player actor's worn items from here on (a gear switch)
       hit?: { amount: 0, kind?: 'block' | 'damage' | ... },  // a hitsplat on the actor
@@ -285,7 +285,10 @@ The front boss is never scaled. Orientations are JAU11 (0 south, 512 west, 1024 
   tile of its own (`besideBossTiles`): the side tiles first (not the far side, hidden behind the boss), nearest its
   own `at`, then the corners and tiles further out when the sides are full, never on or just behind another actor
   (`sceneClash`: under 0.7 tiles apart across the view and 3.5 along it, one draws over the other at the stage's
-  pitch). Other actors keep their `at`; a host spaces those itself. In a `fixed` scene they are placed again for
+  pitch). Other actors keep their `at`; a host spaces those itself, except that two players shown at once on their
+  own tiles never share one: a later player whose `at` lands on an earlier one's world tile (the rounding on a slot
+  facing between the map's ways, or two `beside` one edge) stands on the nearest free tile, or another tile along
+  the prop's edge. In a `fixed` scene they are placed again for
   each new front boss's size: each walks there from where it stood (on a solo swap from the tick after the swap is asked, while the old boss
   despawns, so nobody stands where the new one grows in; on a ring turn from the tick after it rests; one
   tile a tick, running two a tick past 2 tiles, facing its steps, with its weapon's walk and run seqs; no click
@@ -354,6 +357,11 @@ The front boss is never scaled. Orientations are JAU11 (0 south, 512 west, 1024 
   is dropped for that tick. `exact` (1..60 client cycles) makes it the game's exact move instead: the actor slides
   to the tile in a straight line within the step's tick, still facing what it faced and playing its seq, with no
   click cross (a dodge hop).
+- `move` on `'boss'` (not in a fixed scene): `to` is an offset from where the boss stands, in scene tiles (x to
+  the viewer's right, y toward the viewer, [0, 0] = home), not a scene tile. It walks there on its own walk seq one
+  world tile a tick (two with `run`), facing its steps, or slides there with `exact` (a charge); no click cross, and
+  the camera fit ignores it. Its shots still leave its drawn model, and an `orbit` round `'boss'` goes with it, the
+  centre sliding over each step. A loop starts it back home, so a scene walks it home itself.
 - `marks`: tile markers with a countdown, from the step's tick for `ticks` ticks: each scene tile's footprint
   (`scale` world tiles a side) outlined and filled translucent in `colour` on the overlay layer, under the sprites,
   with the ticks left in its middle (`ticks` on the first, 1 on the last; gone after it). Moved with a fixed scene.

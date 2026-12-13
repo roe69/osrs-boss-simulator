@@ -184,7 +184,9 @@ export interface SceneStep {
    * The actor walks (runs with `run`, or when the scene is scaled) from where it stands to this scene tile, the
    * game's yellow walk click cross playing on that tile as it sets off (`click: false` = no cross). `exact` = the
    * game's exact move instead: it slides there in a straight line over that many client cycles, still facing what
-   * it faced and playing its seq (a dodge hop), with no cross.
+   * it faced and playing its seq (a dodge hop), with no cross. For 'boss' (not in a fixed scene) `to` is an offset
+   * from where the boss stands (scene tiles: x to the viewer's right, y toward the viewer; [0, 0] = home), walked on
+   * its own walk seq one world tile a tick (two with `run`), with no cross; a loop starts it back home.
    */
   readonly move?: { readonly to: SceneAt; readonly run?: boolean; readonly click?: boolean; readonly exact?: number };
   /** The actor's overhead prayer icon from this tick to the end of the loop; null = none. */
@@ -280,7 +282,7 @@ export interface SceneDecor {
 }
 
 export const SCENE_LIMITS = {
-  loop: 300, once: 1500, reach: 16, actors: 32, items: 32, locs: 24, sprites: 48, steps: 240, path: 64, marks: 16, scale: 6, id: 1 << 20,
+  loop: 300, once: 1500, reach: 16, actors: 32, items: 128, locs: 64, sprites: 48, steps: 1200, path: 64, marks: 16, scale: 6, id: 1 << 20,
   decor: 24, ground: 96, crowd: 1500, crowdLooks: 32, crowdEmotes: 6, exact: 60,
 } as const;
 /** An exact move covers its whole line on its own tick. */
@@ -563,7 +565,8 @@ export function parseScene(data: unknown): { scene: StageScene } | { error: stri
       const m = s.move;
       if (!isObj(m) || !isAt(m.to) || (m.run !== undefined && typeof m.run !== 'boolean') || (m.click !== undefined && typeof m.click !== 'boolean')
         || (m.exact !== undefined && (!Number.isInteger(m.exact) || (m.exact as number) < 1 || (m.exact as number) > SCENE_LIMITS.exact))) return err(`${w}: move is { to: [x, y], run?, click?, exact? }`);
-      if (s.actor === 'boss' || pathed.has(s.actor as string)) return err(`${w}: move is for a scene actor with no path`);
+      if (pathed.has(s.actor as string)) return err(`${w}: move is for a scene actor with no path, or the boss`);
+      if (s.actor === 'boss' && data.fixed) return err(`${w}: the boss cannot move in a fixed scene`);
     }
     if (s.marks !== undefined) {
       const m = s.marks;
@@ -613,7 +616,7 @@ export function sceneManifest(s: StageScene, kits: readonly number[], bas?: (wea
     if (st.spot) spots.add(st.spot.id);
     if (st.projectile) spots.add(st.projectile.id);
     if (st.mapAnim) spots.add(st.mapAnim.id);
-    if (st.move && st.move.click !== false && !st.move.exact) sprites.add(CROSS);
+    if (st.move && st.move.click !== false && !st.move.exact && st.actor !== 'boss') sprites.add(CROSS);
     if (st.overhead) sprites.add(HEADICONS_PRAYER);
     for (const o of st.wear ?? []) objs.add(o);
     if (st.hit) sprites.add(HITMARK[hitKind(st.hit)]);
@@ -708,7 +711,8 @@ export function sceneProps(
     const n = a.npc === undefined ? 1 : Math.max(1, npcSize(a.npc));
     for (const p of a.path?.length ? a.path : [a.at]) at(p, n * 64 * k, Math.max(PLAYER_TOP, n * T) * k, false, a.player !== undefined);
   }
-  for (const st of s.steps ?? []) if (st.move) at(st.move.to, 64 * k, PLAYER_TOP * k, true);
+  // A boss move's `to` is an offset from its home, not a scene tile.
+  for (const st of s.steps ?? []) if (st.move && st.actor !== 'boss') at(st.move.to, 64 * k, PLAYER_TOP * k, true);
   for (const it of s.items ?? []) {
     const top = ((it.height ?? 96) + 64) * k, r = 32 * k * ((it.scale ?? 128) / 128);
     const o = it.orbit;
@@ -925,7 +929,11 @@ export interface SceneFrame {
   readonly ground: GroundView | null;
   /** The scene's crowd (the same object every tick), null = none. */
   readonly crowd: CrowdView | null;
-  readonly boss: { readonly actionSeq: SeqPlay | null; readonly spotAnims: readonly ActorSpotAnim[]; readonly facing: ActorKey | null };
+  readonly boss: {
+    readonly actionSeq: SeqPlay | null; readonly spotAnims: readonly ActorSpotAnim[]; readonly facing: ActorKey | null;
+    /** Where its `move` steps have it this tick (null = it stands at home): drawn over the ring's own placement. */
+    readonly move: Pick<ActorView, 'tile' | 'prevTile' | 'moveMode' | 'steps' | 'forceMove'> & { readonly orientation?: number } | null;
+  };
 }
 
 /** Cache lookups the scene player needs: an obj's wear positions, an npc's size and stand seq. */
@@ -1231,6 +1239,60 @@ export function createScenePlayer(scene: StageScene, anchor: SceneAnchor, defs: 
       taken.push(t);
     }
   }
+  // Players shown at once never share a tile: sceneTile's rounding on a slot facing between the map's ways can land
+  // two scene tiles on one world tile, and two actors `beside` one edge can meet. A later player on a tile an earlier
+  // one holds while both show at home moves to the nearest free tile (beside a prop: another tile along its edge).
+  {
+    const flips = steps.filter((s) => s.show || s.hide).sort((x, y) => x.at - y.at);
+    // Ticks of the loop it shows on while still on its own tile (a move's first step is the tick after it).
+    const home = (a: SceneActor): boolean[] => {
+      const go = Math.min(L - 1, ...steps.filter((s) => s.actor === a.id && s.move).map((s) => s.at));
+      const v: boolean[] = [];
+      let on = !a.hidden, j = 0;
+      for (let k = 0; k <= go; k++) {
+        for (; j < flips.length && flips[j]!.at <= k; j++) {
+          if (flips[j]!.show?.includes(a.id)) on = true;
+          if (flips[j]!.hide?.includes(a.id)) on = false;
+        }
+        v.push(on);
+      }
+      return v;
+    };
+    const players = actors.filter((a) => a.player && a.beside !== 'boss' && !a.path);
+    const shown = new Map(players.map((a) => [a.id, home(a)]));
+    const together = (a: SceneActor, b: SceneActor): boolean => shown.get(a.id)!.some((on, k) => on && shown.get(b.id)![k]);
+    const solid = [...feet].filter(([id]) => !players.some((p) => p.id === id)).map(([, f]) => f);
+    const inside = (t: Tile, f: { tile: Tile; w: number; h: number }): boolean =>
+      t.x >= f.tile.x && t.x < f.tile.x + f.w && t.y >= f.tile.y && t.y < f.tile.y + f.h;
+    players.forEach((a, i) => {
+      const held = players.slice(0, i).filter((b) => together(a, b)).map((b) => tiles.get(b.id)!);
+      const t = tiles.get(a.id)!;
+      const taken = (c: Tile): boolean => held.some((h) => h.x === c.x && h.y === c.y);
+      if (!taken(t)) return;
+      const free = (c: Tile): boolean => !taken(c) && !solid.some((f) => inside(c, f)) && (!floorOf || floorOf(c.x, c.y));
+      const f = a.beside !== undefined ? feet.get(a.beside) : undefined;
+      const cands: Tile[] = [];
+      if (f) {
+        // The tiles sharing an edge with the footprint.
+        for (let x = f.tile.x - 1; x <= f.tile.x + f.w; x++) {
+          for (let y = f.tile.y - 1; y <= f.tile.y + f.h; y++) {
+            const side = (x < f.tile.x || x >= f.tile.x + f.w) !== (y < f.tile.y || y >= f.tile.y + f.h);
+            if (side) cands.push({ x, y, plane: t.plane });
+          }
+        }
+      } else {
+        for (let x = t.x - 6; x <= t.x + 6; x++) for (let y = t.y - 6; y <= t.y + 6; y++) cands.push({ x, y, plane: t.plane });
+      }
+      const d2 = (c: Tile): number => (c.x - t.x) ** 2 + (c.y - t.y) ** 2;
+      const best = cands.filter(free).sort((p, q) => d2(p) - d2(q))[0];
+      if (!best) return;
+      tiles.set(a.id, best);
+      if (f) {
+        const cx = f.tile.x + f.w / 2, cy = f.tile.y + f.h / 2;
+        besideFace.set(a.id, Math.round((Math.atan2(-(cx - best.x - 0.5), -(cy - best.y - 0.5)) * 1024) / Math.PI) & 2047);
+      }
+    });
+  }
   const others = actors.filter((a) => a.beside !== 'boss').map((a) => tiles.get(a.id)!);
   const besideBoss = (size: number): void => {
     const foot = { x: Math.round(bcx - size / 2), y: Math.round(bcy - size / 2), plane: anchor.tile.plane };
@@ -1259,11 +1321,21 @@ export function createScenePlayer(scene: StageScene, anchor: SceneAnchor, defs: 
   // A scaled player runs (two tiles a tick), so its stride keeps up with its size.
   const stride = K > 1 ? 2 : 1;
   const ordered = steps.map((s, i) => ({ s, i })).sort((x, y) => x.s.at - y.s.at || x.i - y.i);
+  // A boss move's SW tile: `at` scene tiles off its home along the viewer's right and toward the viewer.
+  const bossTileAt = (at: SceneAt): Tile => {
+    const ang = (anchor.orientation * Math.PI) / 1024, fx = -Math.sin(ang), fy = -Math.cos(ang);
+    const x = at[0] * K, y = at[1] * K;
+    return { x: anchor.tile.x + Math.round(fy * -x + fx * y), y: anchor.tile.y + Math.round(fx * x + fy * y), plane: anchor.tile.plane };
+  };
   const moves = new Map<string, SceneMove[]>();
   for (const { s } of ordered) {
     if (!s.move || !s.actor) continue;
     const list = moves.get(s.actor) ?? [];
-    list.push({ at: s.at, to: walkTile(s.actor, s.move.to), stride: s.move.exact ? EXACT_STRIDE : s.move.run || K > 1 ? 2 : 1, ...(s.move.exact ? { exact: s.move.exact } : {}) });
+    const boss = s.actor === 'boss';
+    list.push({
+      at: s.at, to: boss ? bossTileAt(s.move.to) : walkTile(s.actor, s.move.to),
+      stride: s.move.exact ? EXACT_STRIDE : s.move.run || (K > 1 && !boss) ? 2 : 1, ...(s.move.exact ? { exact: s.move.exact } : {}),
+    });
     moves.set(s.actor, list);
   }
   // Actors a new loop puts back on their own tile from somewhere else: nothing they were playing comes with them.
@@ -1337,7 +1409,7 @@ export function createScenePlayer(scene: StageScene, anchor: SceneAnchor, defs: 
   const crowdView: CrowdView | null = scene.crowd ? (() => {
     const cr = scene.crowd!;
     const near = cr.grow && scene.camera ? centre(scene.camera.from) : undefined;
-    const spots = crowdLayout(cr, [...actors.map((a) => a.at), ...(scene.locs ?? []).map((l) => l.at)], near);
+    const spots = crowdLayout(cr, actors.map((a) => a.at), near, (scene.locs ?? []).map((l) => l.at));
     const n = spots.length;
     const x = new Float32Array(n), y = new Float32Array(n), phase = new Float32Array(n), rate = new Float32Array(n);
     const orientation = new Int16Array(n), look = new Uint8Array(n), emote = new Uint8Array(n);
@@ -1355,6 +1427,7 @@ export function createScenePlayer(scene: StageScene, anchor: SceneAnchor, defs: 
     }
     return {
       count: n, x, y, plane: anchor.tile.plane, orientation, look, emote, rate, rest: Math.round((cr.rest ?? 0.4) * 256), phase,
+      live: Math.ceil((cr.live ?? 1) * cr.looks.length),
       ...(near && scene.camera ? { grow: { from: (t0 - start + (scene.camera.start ?? 0)) * CYCLES_PER_TICK, cycles: scene.camera.ticks * CYCLES_PER_TICK } } : {}),
       looks: cr.looks.map((l) => sceneAppearance(l.player ?? [], defs, PLAYER_SEQS.stand, l.look)), emotes: cr.emotes,
       period: (cr.period ?? 8) * CYCLES_PER_TICK, start: (t0 - start) * CYCLES_PER_TICK, scale: S,
@@ -1500,7 +1573,8 @@ export function createScenePlayer(scene: StageScene, anchor: SceneAnchor, defs: 
           if (p && !quiet && tick <= t + p.ticks) {
             const to = typeof p.to === 'string' ? p.to : null;
             // An actor that moves about fires from the tile it stood on at the launch: the shot does not follow it after.
-            const mv = s.actor ? moves.get(s.actor) : undefined;
+            // The boss's shots leave its drawn model (its key), wherever its moves take it.
+            const mv = s.actor && s.actor !== 'boss' ? moves.get(s.actor) : undefined;
             projectiles.push({
               id: SCENE_NPC_KEY + m * SCENE_LIMITS.steps + i, spotAnimId: p.id,
               source: s.actor && !mv ? keyOf.get(s.actor)! : null,
@@ -1526,7 +1600,7 @@ export function createScenePlayer(scene: StageScene, anchor: SceneAnchor, defs: 
         if (m < 0 || pre) continue;
         for (const { s } of ordered) {
           const t = abs(s.at, m);
-          if (!s.move || s.move.click === false || s.move.exact || t > tick + 1 || t < tick - 1) continue;
+          if (!s.move || s.move.click === false || s.move.exact || s.actor === 'boss' || t > tick + 1 || t < tick - 1) continue;
           clicks.push({ sprite: CROSS, frames: CLICK_FRAMES, frameMs: 100, once: true, startCycle: t * C - CLICK_LEAD, tile: tileOf(s.move.to), on: null, scale: K });
         }
       }
@@ -1545,8 +1619,28 @@ export function createScenePlayer(scene: StageScene, anchor: SceneAnchor, defs: 
         return typeof f === 'number' ? f : fixed && f === 'boss' ? towardBoss(t, size) : anchor.orientation;
       };
       const views: ActorView[] = [];
+      // The boss's own moves: where it stands this tick, how it got there, and its centre sliding with it.
+      const bmv = moves.get('boss');
+      let bossMove: SceneFrame['boss']['move'] = null, bossGlide: { x: number; y: number; from: number; to: number } | undefined;
+      let bcx = cx, bcy = cy;
+      if (bmv) {
+        const at = moveAt(anchor.tile, bmv, k);
+        const tile = pre ? at.prev : at.tile, prev = at.prev, half = anchor.size / 2;
+        bcx = tile.x + half;
+        bcy = tile.y + half;
+        if (pre || !at.steps.length) bossMove = { tile, prevTile: tile, moveMode: 'none' };
+        else if (at.exact) bossMove = { tile, prevTile: prev, moveMode: 'teleport', forceMove: { from: prev, startCycle: tick * C, endCycle: tick * C + at.exact } };
+        else {
+          const from = at.steps.length > 1 ? at.steps[at.steps.length - 2]! : prev;
+          bossMove = { tile, prevTile: prev, moveMode: at.run ? 'run' : 'walk', steps: at.steps, orientation: stepDirection(tile.x - from.x, tile.y - from.y, anchor.orientation) };
+          // As a scene actor's: a seq the client would hold the mover still under is dropped for the step.
+          const bs = act.get('boss');
+          if (bs?.seq && !playsOverStep(defs.seq?.(bs.seq.seqId), bs.seq.startCycle === tick * C)) bs.seq = null;
+        }
+        if (!pre && (tile.x !== prev.x || tile.y !== prev.y)) bossGlide = { x: prev.x + half, y: prev.y + half, from: tick * C, to: tick * C + (at.exact ?? C) };
+      }
       // Each actor's centre (world tiles) and a launch height, for orbits and drops.
-      const centres = new Map<string, readonly [number, number, number]>([['boss', [cx, cy, anchor.size * 100 * 0.6]]]);
+      const centres = new Map<string, readonly [number, number, number]>([['boss', [bcx, bcy, anchor.size * 100 * 0.6]]]);
       for (const a of actors) {
         if (!visible.get(a.id)) continue;
         const st = act.get(a.id)!;
@@ -1647,7 +1741,10 @@ export function createScenePlayer(scene: StageScene, anchor: SceneAnchor, defs: 
           } else c = centres.get(ar as string) ?? (ar === 'boss' ? undefined : tileCentre(ar as string));
           if (c) {
             const turns = it.orbit.periodTicks * C;
-            o.orbit = { x: c[0], y: c[1], radius: it.orbit.radius * K, period: turns, phase: it.orbit.phase ?? i / Math.max(1, (scene.items ?? []).length) };
+            o.orbit = {
+              x: c[0], y: c[1], radius: it.orbit.radius * K, period: turns, phase: it.orbit.phase ?? i / Math.max(1, (scene.items ?? []).length),
+              ...(ar === 'boss' && bossGlide ? { glide: bossGlide } : {}),
+            };
           }
         }
         if (it.tumble) {
@@ -1678,7 +1775,10 @@ export function createScenePlayer(scene: StageScene, anchor: SceneAnchor, defs: 
       const b = act.get('boss');
       last = {
         tick, actors: views, projectiles, mapAnims, locs, objs, sprites, marks, splats, bars, ground: groundView, crowd: crowdView,
-        boss: { actionSeq: b?.seq ?? null, spotAnims: b?.spots ?? [], facing: fixed ? null : faceKey(b?.face ?? bossTarget ?? 'me') },
+        boss: {
+          actionSeq: b?.seq ?? null, spotAnims: b?.spots ?? [],
+          facing: fixed || bossMove?.steps ? null : faceKey(b?.face ?? bossTarget ?? 'me'), move: bossMove,
+        },
       };
       return last;
     },
