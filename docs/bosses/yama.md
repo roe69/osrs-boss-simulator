@@ -10,6 +10,10 @@ Code: `src/content/yama/` (numbers in `data.ts`, tests in `yama.test.ts`). Sourc
     t2852-3076, Glyphic Attenuation t3397-3582, Forfeit Breath t3730-3927, Sensory Clouding t4607-4812, Shard
     Acquisition t4966-5172)
   - `replays/community/bosses/OSRS-Yama-3389-rev235-GridMaster` (rq 226, 10 Familiar Acquisition kills)
+  - Normal kills and one Oathplate Acquisition kill (t1214-1362: a crash 4 ticks after the P1 auto, four flares at P3
+    slot 3) sit in `replays/community/bosses/OSRS-Araxxor-3347-rev235-GridMaster` (rq 140, 59 Yama adds);
+    `OSRS-Doom-3340-rev235-GridMaster` (rq 242) holds Yama kills with no contract completion line. Not yet audited for
+    the Oathplate shadow pools (no pool left on the crash centre tile in the short kill).
   - Official world, rev 243: `replays/bosses/yama/OSRS-Yama-Contracts-DivineSeverance-ForfeitBreath-SensoryClouding-BloodiedBlows-GlyphicAttenuation`
     ("the official contract recording": Divine Severance t95-820, Forfeit Breath t1080-1591, Sensory Clouding
     t1754-2363, Bloodied Blows t2608-3044, Glyphic Attenuation t3285-3965) and five single-contract fights, each one
