@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { SCENE_FADE, sceneFadeOpacity } from './sceneFade';
+import { SCENE_FADE, fadeSwapReady, sceneFadeOpacity } from './sceneFade';
 import { embedCommand } from './embed';
 
 describe('scene fade swap', () => {
@@ -30,5 +30,25 @@ describe('scene fade swap', () => {
     expect(embedCommand({ type: 'sim:scene', scene })).toEqual({ type: 'sim:scene', scene });
     // Clearing the stage has nothing to fade to: it despawns as before.
     expect(embedCommand({ type: 'sim:scene', scene: null, swap: 'fade' })).toEqual({ type: 'sim:scene', scene: null });
+  });
+
+  it('reads swap: fade on a sim:select, and nothing else as a swap', () => {
+    expect(embedCommand({ type: 'sim:select', id: 'jad', swap: 'fade' })).toEqual({ type: 'sim:select', id: 'jad', swap: 'fade' });
+    expect(embedCommand({ type: 'sim:select', id: 'jad', swap: 'slide' })).toEqual({ type: 'sim:select', id: 'jad' });
+    expect(embedCommand({ type: 'sim:select', id: 'jad' })).toEqual({ type: 'sim:select', id: 'jad' });
+  });
+
+  it('a boss fade swap waits for its slot and a scene asked with it, so both go under one copy', () => {
+    // Scene alone: once it is loaded.
+    expect(fadeSwapReady(null, 'none')).toBe(false);
+    expect(fadeSwapReady(null, 'loading')).toBe(false);
+    expect(fadeSwapReady(null, 'ready')).toBe(true);
+    // Slot alone: once its assets are in.
+    expect(fadeSwapReady(false, 'none')).toBe(false);
+    expect(fadeSwapReady(true, 'none')).toBe(true);
+    // Select then scene (one card): never the slot before the scene, never the scene before the slot.
+    expect(fadeSwapReady(true, 'loading')).toBe(false);
+    expect(fadeSwapReady(false, 'ready')).toBe(false);
+    expect(fadeSwapReady(true, 'ready')).toBe(true);
   });
 });

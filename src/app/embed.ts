@@ -54,7 +54,8 @@ export function npcSlotInfo(npcId: number, name: string, showcase?: ShowcaseInfo
 
 /** A host message the sim acts on. */
 export type EmbedCommand =
-  | { readonly type: 'sim:select'; readonly id: string }
+  /** `swap: 'fade'` while solo: the slot changes in place under a dissolve, not a despawn / spawn (docs/embed.md "Fade swap"). */
+  | { readonly type: 'sim:select'; readonly id: string; readonly swap?: 'fade' }
   | { readonly type: 'sim:hold'; readonly on: boolean }
   /** Only the front slot on the stage, the others despawn; a select then swaps it in place. */
   | { readonly type: 'sim:solo'; readonly on: boolean }
@@ -104,7 +105,9 @@ const px = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) 
 export function embedCommand(data: unknown): EmbedCommand | null {
   const d = data as { type?: unknown; id?: unknown; on?: unknown; scene?: unknown; left?: unknown; right?: unknown; top?: unknown; bottom?: unknown } | null;
   if (d?.type === 'sim:inset') return { type: 'sim:inset', inset: { left: px(d.left), right: px(d.right), top: px(d.top), bottom: px(d.bottom) } };
-  if (d?.type === 'sim:select' && typeof d.id === 'string') return { type: 'sim:select', id: d.id };
+  if (d?.type === 'sim:select' && typeof d.id === 'string') {
+    return (d as { swap?: unknown }).swap === 'fade' ? { type: 'sim:select', id: d.id, swap: 'fade' } : { type: 'sim:select', id: d.id };
+  }
   if (d?.type === 'sim:hold') return { type: 'sim:hold', on: !!d.on };
   if (d?.type === 'sim:solo') return { type: 'sim:solo', on: !!d.on };
   if (d?.type === 'sim:empty') return { type: 'sim:empty', on: !!d.on };

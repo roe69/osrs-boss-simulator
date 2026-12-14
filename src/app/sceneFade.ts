@@ -1,5 +1,5 @@
-// Embed `sim:scene` with `swap: 'fade'` (docs/embed.md "Spawn and despawn"): the stage as it last stood is copied
-// onto a canvas over the frame, held while the new scene draws its first frames, then faded out over it.
+// Embed `sim:scene` / solo `sim:select` with `swap: 'fade'` (docs/embed.md "Spawn and despawn"): the stage as it last
+// stood is copied onto a canvas over the frame, held while the new scene or slot draws its first frames, then faded out.
 
 /** Frames the copy stays opaque (the new scene's first frame and its refit camera), then the fade's length. */
 export const SCENE_FADE = { frames: 2, ms: 450 } as const;
@@ -8,6 +8,14 @@ export const SCENE_FADE = { frames: 2, ms: 450 } as const;
 export function sceneFadeOpacity(ms: number): number {
   const t = Math.max(0, Math.min(1, ms / SCENE_FADE.ms));
   return 1 - t * t * (3 - 2 * t);
+}
+
+/**
+ * Whether a fade swap goes now: once all it changes is loaded, so one copy covers both. `slot` = the new slot's
+ * assets are in (null = no slot swap); `scene` = a fade scene loaded, one still loading, or none on its way.
+ */
+export function fadeSwapReady(slot: boolean | null, scene: 'none' | 'loading' | 'ready'): boolean {
+  return slot === null ? scene === 'ready' : slot && scene !== 'loading';
 }
 
 export interface SceneFade {

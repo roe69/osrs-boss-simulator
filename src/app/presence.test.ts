@@ -75,6 +75,28 @@ describe('stage spawn / despawn', () => {
     expect(p.state(1)).toBe('hidden');
   });
 
+  it('a fade swap snaps one slot off and the next on at full size, with no frame of spawn or despawn', () => {
+    const p = createPresence(2);
+    p.ready(0);
+    p.ready(1);
+    p.sync(0, true, false, 0);
+    // The cut: the old slot is gone and the new one stands at full size, no glow, on the same cycle.
+    p.snap(0, false);
+    p.snap(1, true);
+    expect([p.state(0), p.look(0, 1).visible]).toEqual(['hidden', false]);
+    expect([p.state(1), p.look(1, 1)]).toEqual(['shown', PRESENCE_SHOWN]);
+    // main.ts then wants the new slot in view and not the old one: nothing changes, so its size is never fractional.
+    for (let c = 1; c < 60; c++) {
+      expect(p.sync(1, true, true, c)).toBe(false);
+      expect(p.sync(0, false, true, c)).toBe(false);
+      expect(p.look(1, c).scale).toBe(1);
+    }
+    // A slot not loaded yet waits rather than showing.
+    const q = createPresence(1);
+    q.snap(0, true);
+    expect(q.state(0)).toBe('waiting');
+  });
+
   it('nothing changes for a slot that already is as wanted', () => {
     const p = createPresence(1);
     p.ready(0);

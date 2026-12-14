@@ -91,6 +91,8 @@ export type SimRenderer = Renderer & {
    * everything past it fades into the dark (STAGE_FOG).
    */
   stageFocus: number;
+  /** The backdrop and the fog's clear ring take the front stand's on the next frame, no ease (a fade swap's cut). */
+  snapBackdrop(): void;
   /**
    * Boss select spotlight: [stand a, weight a, stand b, weight b] (stand -1 = none; ring.ts spotlights). Each lit
    * stand gets its shaft, floor patch and model lift times its weight (fx.ts SPOTLIGHT).
@@ -580,6 +582,9 @@ const createSimRenderer = (canvas: HTMLCanvasElement, assets: Assets, initial: R
     context: ctx.version,
     stageFade: 1,
     stageFocus: 0,
+    snapBackdrop() {
+      backSnap = true;
+    },
     stageSpots: Float64Array.of(-1, 0, -1, 0),
     stageSparkles: true,
     crowdStats: crowdDraw.stats,

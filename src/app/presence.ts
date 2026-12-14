@@ -48,6 +48,8 @@ export interface Presence {
   /** The slot's assets are loaded: a waiting slot spawns on its next sync. */
   ready(i: number): void;
   isReady(i: number): boolean;
+  /** Put the slot on the stage (shown, once ready) or off it at once: no spawn or despawn (a fade swap, under its copy). */
+  snap(i: number, shown: boolean): void;
   /**
    * Want the slot on the stage or not at `cycle`. Out of view (`inView` false) it appears or leaves at once; in
    * view it spawns or despawns. Returns true when its state changed.
@@ -101,6 +103,10 @@ export function createPresence(n: number): Presence {
       slots[i]!.ready = true;
     },
     isReady: (i) => slots[i]!.ready,
+    snap(i, shown) {
+      const s = slots[i]!;
+      s.state = !shown ? 'hidden' : s.ready ? 'shown' : 'waiting';
+    },
     sync(i, wanted, inView, c) {
       const s = slots[i]!;
       const changed = settle(s, c);
