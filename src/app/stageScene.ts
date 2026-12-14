@@ -1722,7 +1722,13 @@ export function createScenePlayer(scene: StageScene, anchor: SceneAnchor, defs: 
       const faceAngle = (f: string | number | undefined, t: Tile, size: number): number => {
         const mark = hiddenTarget(f);
         if (mark) return toward(t, size, mark);
-        return typeof f === 'number' ? f : fixed && f === 'boss' ? towardBoss(t, size) : anchor.orientation;
+        if (typeof f === 'number') return f;
+        if (f === 'boss') return towardBoss(t, size);
+        // An actor it faces: the renderer turns it toward that actor's mover, but until that mover exists (it comes
+        // into the snapshot a frame later) the actor is drawn at this angle, so it must already be the right one.
+        const at = typeof f === 'string' ? feet.get(f) : undefined;
+        if (at && f !== 'viewer') return toward(t, size, { x: at.tile.x + (at.w - 1) / 2, y: at.tile.y + (at.h - 1) / 2, plane: at.tile.plane });
+        return anchor.orientation;
       };
       const views: ActorView[] = [];
       // The boss's own moves: where it stands this tick, how it got there, and its centre sliding with it.

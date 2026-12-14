@@ -29,7 +29,8 @@ describe('scene actor keys', () => {
     const after = createScenePlayer(S, B, DEFS, 5, true, 2);
     const snap = frameOf(after, 5);
     motion.update(snap, 5 * 30 + 10, 0, 0, () => INFO);
-    for (const a of snap.actors) expect(motion.get(a.key)).toBeUndefined();
+    // Each has a mover of its own at once (aimed at what it faces), standing on its own tile.
+    for (const a of snap.actors) expect(motion.get(a.key)!.end).toEqual(a.tile);
     expect(snap.actors[0]!.tile).toEqual(sceneTile(B, [0, 2]));
   });
 });

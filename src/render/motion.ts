@@ -311,7 +311,10 @@ export class Motion {
     const infos = new Map<ActorKey, MoverInfo>();
     for (const a of snap.actors) infos.set(a.key, info(a));
     const jump = !Number.isFinite(this.at) || cycle < this.at - 1 || cycle - this.at > MAX_CATCH_UP;
-    if (snap.tick !== this.tick || jump) {
+    // An actor that comes into the snapshot part way through a tick (a scene growing in) gets its mover at once, aimed
+    // at what it faces; read raw, its orientation is the scene's own default (toward the viewer) until the next tick.
+    const fresh = snap.actors.some((a) => !this.movers.has(a.key));
+    if (snap.tick !== this.tick || jump || fresh) {
       this.tick = snap.tick;
       this.ingest(snap, centre, infos, jump);
     }

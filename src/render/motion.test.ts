@@ -181,6 +181,18 @@ describe('walking', () => {
     expect(motion.get('n1')!.current).toBe(1024 - 32);
   });
 
+  it('an actor that comes in part way through a tick is aimed at what it faces at once, not on the next tick', () => {
+    const motion = new Motion();
+    const a = actor('p0', tile(10, 10), tile(10, 10), 1, null, 0);
+    motion.update(snapshot(1, [a]), 30, 0, 0, () => info());
+    // Same tick, a second actor east of the first, facing it, its own orientation toward the viewer (1024).
+    const b = actor('p1', tile(14, 10), tile(14, 10), 1, 'p0', 1024);
+    motion.update(snapshot(1, [a, b]), 40, 0, 0, () => info());
+    expect(motion.get('p1')!.current).toBe(motion.get('p1')!.target);
+    expect(motion.get('p1')!.current).toBe(angleTo(14 * 128 + 64, 10 * 128 + 64, 10 * 128 + 64, 10 * 128 + 64));
+    expect(motion.get('p1')!.current).not.toBe(1024);
+  });
+
   it('infers run steps diagonal first', () => {
     expect(inferSteps(tile(0, 0), tile(2, 1))).toEqual([tile(1, 1), tile(2, 1)]);
     expect(inferSteps(tile(0, 0), tile(0, 2))).toEqual([tile(0, 1), tile(0, 2)]);
