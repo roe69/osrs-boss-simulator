@@ -257,6 +257,16 @@ export function lobbyBesideOffsets(spawn: NpcSpawn, info: EncounterInfo, def: (i
   });
 }
 
+/**
+ * Where a boss drawn as a lobby loc fires from, off its npc's centre (ActorView.shotShift): the loc's centre, as the
+ * model is drawn. Undefined for a loc centred on the npc (and for every boss with no loc).
+ */
+export function lobbyShotShift(spawn: NpcSpawn, def: Pick<LocDef, 'sizeX' | 'sizeY'> | undefined): { x: number; z: number } | undefined {
+  if (!def) return undefined;
+  const o = lobbyLocOffset(spawn, def);
+  return o.x === 0 && o.z === 0 ? undefined : o;
+}
+
 /** How far the lobby loc's centre sits from its npc's (units, x east, z north) facing south: rounding to whole tiles. */
 export function lobbyLocOffset(spawn: NpcSpawn, def: Pick<LocDef, 'sizeX' | 'sizeY'>): { x: number; z: number } {
   const l = lobbyLoc(spawn, 0, def);

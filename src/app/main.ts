@@ -24,7 +24,7 @@ import { bootMusicEmbed, parseMusicEmbed } from './musicEmbed';
 import { createEmbedMenu, sceneNames } from './embedMenu';
 import { NO_INSET, createLoadSum, embedCommand, insetStage, npcSlotId, npcSlotInfo, parseEmbed, sceneLoopTick, type EmbedCommand, type Inset } from './embed';
 import {
-  LOBBY_BASE, LOBBY_LOADOUT, LOBBY_SIZE, lobbyBesideOffsets, lobbyLocOffset, showcaseEncounter, showcaseModels, showcaseScene,
+  LOBBY_BASE, LOBBY_LOADOUT, LOBBY_SIZE, lobbyBesideOffsets, lobbyLocOffset, lobbyShotShift, showcaseEncounter, showcaseModels, showcaseScene,
   type LobbyExtent, type Rect, type ShowcaseDriver, type ShowcaseModel,
 } from './lobby';
 import {
@@ -746,6 +746,11 @@ async function boot(): Promise<void> {
           ...v, actionSeq: sf.boss.actionSeq ?? v.actionSeq, spotAnims: sf.boss.spotAnims.length ? [...v.spotAnims, ...sf.boss.spotAnims] : v.spotAnims,
           facing: sf.boss.facing ?? v.facing, ...(stageScene?.fixed ? {} : { orientation: placeOrientation(v.orientation) }),
         };
+        // A boss drawn as a loc off its npc's centre (the Olm's head) fires from where it is drawn.
+        const locId = lobbyModels[i]!.info.lobbyLocId;
+        const def = locId === undefined ? undefined : assets.loc(locId);
+        const off = lobbyShotShift(lobbyModels[i]!.spawn, def);
+        if (off) v = { ...v, shotShift: off };
         // A scene that walks or charges the boss (`move` on 'boss'): drawn where its steps have it.
         const mv = sf.boss.move;
         if (mv) {

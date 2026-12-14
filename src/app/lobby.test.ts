@@ -5,7 +5,7 @@ import { ENCOUNTERS } from '../content';
 import { buildLobbyFx } from '../render/renderer';
 import {
   LOBBY_BASE, LOBBY_GROUPS, LOBBY_ORDER, LOBBY_SIZE, LOBBY_START, MORE, MORE_TINT, RING_CENTRE, footprintExtent, lobbyLoc,
-  lobbyLocOffset, selectGroups, showcaseEncounter, showcaseModels, showcaseScene, type ShowcaseDriver,
+  lobbyLocOffset, lobbyShotShift, selectGroups, showcaseEncounter, showcaseModels, showcaseScene, type ShowcaseDriver,
 } from './lobby';
 import { EXTENT, SIZE } from './lobbyExtents.fixture';
 import { CUE_IDLE, CUE_NONE } from './showcaseSeq';
@@ -118,6 +118,21 @@ describe('showcaseModels', () => {
     // Rounding to whole tiles puts the 5x8 loc half a tile north of the npc's centre.
     expect(lobbyLocOffset(m.spawn, { sizeX: 5, sizeY: 8 })).toEqual({ x: 0, z: 64 });
     expect(lobbyLocOffset(m.spawn, { sizeX: 5, sizeY: 5 })).toEqual({ x: 0, z: 0 });
+  });
+
+  it('a boss drawn as a loc fires from where it is drawn; every other boss from its centre', () => {
+    const models = registered().models;
+    const olm = models.find((x) => x.info.id === 'olm')!;
+    // The Olm's head sits half a tile north of its npc's centre: its shots leave from there.
+    expect(lobbyShotShift(olm.spawn, { sizeX: 5, sizeY: 8 })).toEqual({ x: 0, z: 64 });
+    // A loc centred on its npc, and a boss with no loc, shift nothing.
+    expect(lobbyShotShift(olm.spawn, { sizeX: 5, sizeY: 5 })).toBeUndefined();
+    for (const m of models.filter((x) => x.info.lobbyLocId === undefined)) expect(lobbyShotShift(m.spawn, undefined), m.info.id).toBeUndefined();
+    // Size 1, 3 and 5 npcs with a loc of their own size.
+    for (const size of [1, 3, 5]) expect(lobbyShotShift({ ...olm.spawn, size }, { sizeX: size, sizeY: size })).toBeUndefined();
+    // The renderer starts a projectile at that point when the actor has one, else at the actor's centre as before.
+    const renderer = import.meta.glob<string>(['../render/renderer.ts'], { query: '?raw', import: 'default', eager: true })['../render/renderer.ts']!;
+    expect(renderer).toContain('(shotPoints.get(pr.source) ?? points.get(pr.source))');
   });
 });
 

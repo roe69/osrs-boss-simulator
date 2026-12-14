@@ -366,7 +366,8 @@ The front boss is never scaled. Orientations are JAU11 (0 south, 512 west, 1024 
   the loc. The boss cannot fade.
 - A step's seq, spotanim, face and fade belong to the actor named; projectiles fly from it (`to` the same
   actor = a shot that falls onto it, as Ice Barrage's 368); from an actor with `move` steps, from the tile it stood
-  on at the launch (the shot does not follow it as it walks on). A seq keeps playing until another starts; the last seq
+  on at the launch (the shot does not follow it as it walks on); from the front boss when it is drawn as a loc
+  (the Great Olm's head), from the loc's centre. A seq keeps playing until another starts; the last seq
   of the loop before carries into the next loop until it is replaced. A spotanim plays its frames once, as the
   client's do (its seq's frameStep never replays it). Showing a hidden actor again starts it afresh (no seq,
   spotanim or fade from before its show). A seq whose last frame is held for long (a death seq) leaves the body

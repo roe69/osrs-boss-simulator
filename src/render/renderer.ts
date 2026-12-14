@@ -671,6 +671,16 @@ const createSimRenderer = (canvas: HTMLCanvasElement, assets: Assets, initial: R
         const [x, z] = carried(a, ...(forcedPoint(a, frame.cycle, bx0, by0) ?? (mv ? [mv.x, mv.y] : actorPoint(a, snap, frame.alpha))));
         points.set(a.key, [x, groundAt(x, z, a.tile.plane), z]);
       }
+      // Where an actor's projectiles leave from when that is not its centre (a boss drawn as an off-centre loc): the
+      // same point shifted before the carry, so it turns with the actor.
+      const shotPoints = new Map<ActorKey, [number, number, number]>();
+      for (const a of snap.actors) {
+        if (!a.shotShift) continue;
+        const mv = motion.get(a.key);
+        const [px, pz] = forcedPoint(a, frame.cycle, bx0, by0) ?? (mv ? [mv.x, mv.y] : actorPoint(a, snap, frame.alpha));
+        const [x, z] = carried(a, px + a.shotShift.x, pz + a.shotShift.z);
+        shotPoints.set(a.key, [x, groundAt(x, z, a.tile.plane), z]);
+      }
       const local = snap.actors.find((a) => a.key === snap.localPlayer);
       if (frame.focus) {
         const fx = (frame.focus.x - bx0) * TILE_UNITS, fz = (frame.focus.y - by0) * TILE_UNITS;
@@ -870,7 +880,7 @@ const createSimRenderer = (canvas: HTMLCanvasElement, assets: Assets, initial: R
           const [x, z] = carried(pr, (t.x - bx) * TILE_UNITS + 64, (t.y - by) * TILE_UNITS + 64);
           return [x, groundAt(x, z, t.plane), z];
         };
-        const s = (pr.source && points.get(pr.source)) || tileCentre(pr.sourceTile);
+        const s = (pr.source && (shotPoints.get(pr.source) ?? points.get(pr.source))) || tileCentre(pr.sourceTile);
         const t = (pr.target && points.get(pr.target)) || tileCentre(pr.targetTile);
         const pp = projectileAt({
           sx: s[0], sy: s[1], sz: s[2], tx: t[0], ty: t[1], tz: t[2],

@@ -129,6 +129,11 @@ export interface ActorView {
   readonly transparency?: TransparencyFade;
   /** Forced movement still running (forceMoveNpc), absent = none. */
   readonly forceMove?: ForceMove;
+  /**
+   * Where its projectiles leave from, as local units off its centre (x east, z north), for a boss drawn as a loc whose
+   * model is not centred on the npc (the Great Olm's head); absent = from its centre.
+   */
+  readonly shotShift?: { readonly x: number; readonly z: number };
   /** Overhead text (npc say), absent = none. */
   readonly overheadText?: string;
   /** False for npcs the player cannot attack (the glyph, some adds); absent = attackable. */
