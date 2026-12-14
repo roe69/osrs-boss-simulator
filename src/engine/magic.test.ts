@@ -2,8 +2,13 @@
 // Blood heals, Shadow drains, autocast and manual casts (docs/combat.md 10).
 
 import { describe, expect, it } from 'vitest';
-import { castProblem, COMBAT_SPELLS, payRunes, runeSupply, spellBaseMax, spellRow, type ItemStack, type NpcCombat, type TickReport } from '../shared';
+import { autocastSpells, castProblem, COMBAT_SPELLS, payRunes, runeSupply, spellBaseMax, spellRow, type ItemStack, type NpcCombat, type TickReport } from '../shared';
+import { createCollisionMap } from './collision';
 import { magicMaxHit, playerAttackRoll, type Attacker } from './combat';
+import { createEngine } from './engine';
+import type { CatalogueItem } from './items/catalogue';
+import { createItemTables, HAND_INDEX } from './items/table';
+import { NO_ASSETS } from './state';
 import { JAD_COMBAT, loadout, pk, scripted, spawnAt, startEngine } from './enginetest';
 import { freezeTicks, healShare, multiTargets, poisonDamage, poisonSeverity, SPELL_STYLE, spellDamageXp } from './magic';
 
@@ -316,6 +321,63 @@ describe('Arceuus attack spells [W Demonbane_spells 15148993, W Grasp_spells 153
       for (let i = 0; i < 6; i++) e.runTick([]);
       expect(steps).toContain(2);
     }
+  });
+
+  describe('autocast [W Arceuus_spellbook 15389325, W Autocast 15379930]', () => {
+    const PURGING = 33184, GHOSTLY_ID = 21826;
+    const DEMONBANE = [INFERIOR, 20399, DARK];
+    // The purging staff is a cache-only item: its row (staff interface, speed 4) joins the hand index.
+    const purgingRow: CatalogueItem = {
+      id: PURGING, name: 'Purging staff', kind: 'equip', slot: 3, twoHanded: false, bonuses: [10, -5, 83, 37, 0, 1, 1, 0, 25, 0, 62, 10, 0, 0],
+      speed: 4, range: 10, category: 1, specCost: 0, reqs: [], weight: 0, members: true, stackable: false, tradeable: false,
+      ammoFamily: 0, ammoTier: 0, potionFamily: 0, aliases: [],
+    };
+    const start = (weapon: number, npcId: number) => {
+      const e = createEngine();
+      const enc = scripted({ start: P, npc: { ...spawnAt(T(3014, 3010), 1, SOFT), npcId, boss: false } });
+      const lo = loadout({ spellbook: 'arceuus', equipment: { weapon: s(weapon, 1) }, runePouch: RUNES.map((r) => ({ ...r })) });
+      e.start({ encounter: enc, options: { invincible: true }, loadout: lo, collision: createCollisionMap(3000, 3000, 64, 64), items: createItemTables({ cacheId: 0, items: [...HAND_INDEX.items, purgingRow] }), assets: NO_ASSETS, seed: 1 });
+      return e;
+    };
+
+    it('the purging staff and the other listed weapons autocast the demonbane and grasp spells from the book', () => {
+      for (const id of [PURGING, 29594, 4710, 21006, 6914, 11791, 12904, 28988, 4170, 21255, 9013, 21276]) {
+        const list = autocastSpells(id, id === 11791 || id === 12904 ? 'bladed_staff' : 'staff', 'arceuus');
+        expect(list, `weapon ${id}`).toEqual(expect.arrayContaining([...DEMONBANE, GHOSTLY_ID, UNDEAD]));
+        expect(list.every((sp) => COMBAT_SPELLS.get(sp)?.book === 'arceuus')).toBe(true);
+      }
+    });
+
+    it('a staff the wiki does not list, a non-staff and a powered staff autocast no Arceuus spell', () => {
+      expect(autocastSpells(1381, 'staff', 'arceuus')).toEqual([]);
+      expect(autocastSpells(PURGING, 'scythe', 'arceuus')).toEqual([]);
+      expect(autocastSpells(12899, 'powered_staff', 'arceuus')).toEqual([]);
+      expect(autocastSpells(undefined, null, 'arceuus')).toEqual([]);
+      const e = startEngine(scripted({ start: P, npc: { ...spawnAt(T(3014, 3010), 1, SOFT), npcId: YAMA } }), loadout({ spellbook: 'arceuus', equipment: { weapon: s(1381, 1) } }));
+      expect(e.runTick([autocast(DARK)]).refused[0]?.reason).toBe('this weapon cannot autocast that spell');
+    });
+
+    it('an autocast Dark Demonbane from a purging staff casts on a demon every 5 ticks', () => {
+      const e = start(PURGING, YAMA);
+      expect(e.runTick([autocast(DARK)]).refused).toEqual([]);
+      expect(e.snapshot().hud.autocast).toEqual({ spell: DARK, defensive: false });
+      const casts: number[] = [];
+      for (const p of [[pk.attack(0)], [], [], [], [], [], [], [], [], []]) {
+        const r = e.runTick(p);
+        if (r.events.some((x) => x.kind === 'attack')) casts.push(r.tick);
+      }
+      expect(casts).toEqual([2, 7]);
+      expect(e.snapshot().hud.runePouch!.find((r) => r.id === 554)!.qty).toBe(100 - 14);
+    });
+
+    it('an autocast Demonbane refuses a non-demon with its message and keeps the runes', () => {
+      const e = start(PURGING, 3127);
+      e.runTick([autocast(DARK)]);
+      const r = e.runTick([pk.attack(0)]);
+      expect(r.events.some((x) => x.kind === 'attack')).toBe(false);
+      expect(e.snapshot().chat.map((c) => c.text)).toContain('This spell can only be cast on demons.');
+      expect(e.snapshot().hud.runePouch).toEqual(RUNES);
+    });
   });
 });
 

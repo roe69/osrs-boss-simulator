@@ -510,6 +510,14 @@ export function payRunes(row: SpellRow, supply: RuneSupply, inventory: (ItemStac
 export const ANCIENT_AUTOCAST: ReadonlySet<number> = new Set([
   4675, 27624, 28260, 28262, 28264, 28266, 27785, 27788, 27676, 27679, 4710, 6914, 21006, 24422, 24423, 24424, 24425,
 ]);
+/**
+ * Weapons that autocast the offensive Arceuus spells (demonbane, grasp) [W Arceuus_spellbook 15389325, Autocast
+ * 15379930]: Ahrim's staff (and its degraded forms), Blue Moon spear, Kodai wand, master wand, purging staff,
+ * skull sceptre (and imbued), Slayer's staff (and enchanted), Staff of the Dead, Toxic Staff of the Dead.
+ */
+export const ARCEUUS_AUTOCAST: ReadonlySet<number> = new Set([
+  4710, 4862, 4863, 4864, 4865, 28988, 21006, 6914, 29594, 33184, 9013, 21276, 4170, 21255, 11791, 12904,
+]);
 /** Ancient sceptres: Ancient Magicks effects +10% (heal 27.5%, freeze x1.1 floored) [W Ancient_sceptre 15338578]. */
 export const ANCIENT_SCEPTRES: ReadonlySet<number> = new Set([27624, 28260, 28262, 28264, 28266]);
 
@@ -523,6 +531,7 @@ export const spellBook = (id: number): Spellbook | undefined => COMBAT_SPELLS.ge
 export function autocastSpells(weaponId: number | undefined, category: string | null, book: Spellbook): number[] {
   if (weaponId === undefined || !category || !AUTOCAST_CATEGORIES.has(category)) return [];
   if (book === 'ancient' && !ANCIENT_AUTOCAST.has(weaponId)) return [];
-  if (book !== 'standard' && book !== 'ancient') return [];
+  if (book === 'arceuus' && !ARCEUUS_AUTOCAST.has(weaponId)) return [];
+  if (book !== 'standard' && book !== 'ancient' && book !== 'arceuus') return [];
   return SPELLBOOK_ROWS[book].filter((r) => COMBAT_SPELLS.get(r.id)?.book === book).map((r) => r.id);
 }

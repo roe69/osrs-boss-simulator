@@ -280,8 +280,12 @@ row (sec. 5).
   gameval); no projectile; heights UNVERIFIED. Demonbane takes +20% accuracy and is refused on a target without the
   `demon` attribute (`npcHasAttribute`), with no rune spent and the attack given up; the refusal line is UNVERIFIED.
   A grasp that passes its roll binds 10 / 25 / 50% of the time for 2 / 3 / 4 ticks, like a freeze (same `boss` rule),
-  then 2 ticks immune. Not modelled: Mark of Darkness, Ward of Arceuus, Undead Grasp's fixed hit delay, autocast
-  of these spells.
+  then 2 ticks immune. Not modelled: Mark of Darkness, Ward of Arceuus, Undead Grasp's fixed hit delay.
+- Autocast of these spells [W Arceuus_spellbook 15389325, W Autocast 15379930]: only with the Arceuus book selected
+  and one of Ahrim's staff, Blue Moon spear, Kodai wand, master wand, purging staff, skull sceptre (and imbued),
+  Slayer's staff (and enchanted), Staff of the Dead, Toxic Staff of the Dead (`ARCEUUS_AUTOCAST`); any other
+  weapon is refused ("this weapon cannot autocast that spell"). A demonbane autocast on a non-demon prints the
+  refusal and ends the attack. Echo Ahrim's staves are not listed by the wiki and are left out.
 - Max hit: the spell's base (an elemental tier hits like its highest unlocked spell) through 3.3's damage %.
   Accuracy: section 2 with no stance bonus (+8 only); Ice ancient sceptre +10% for ice spells on an unfrozen,
   freezable target. Attack speed 5 for every spell.

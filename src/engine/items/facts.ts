@@ -70,7 +70,7 @@ const g = (name: string, stance: Stance): WeaponStyle => ({ name, style: 'magic'
 
 /**
  * Buttons per interface [WIKI Weapons/Types 15378242; rapid -1 tick per WIKI Attack_speed 15379352,
- * longrange +2 tiles]. Autocast buttons on staves are not modelled.
+ * longrange +2 tiles]. Autocast on staves: `autocastSpells` (shared/spells.ts), picked on the combat tab.
  */
 export const STYLES_BY_CATEGORY: { readonly [category: string]: readonly WeaponStyle[] } = {
   unarmed: [m('Punch', 'crush', 'accurate'), m('Kick', 'crush', 'aggressive'), m('Block', 'crush', 'defensive')],
