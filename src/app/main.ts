@@ -1739,13 +1739,20 @@ async function boot(): Promise<void> {
       return renderer.projectAbove({ x: px - 0.5, y: py - 0.5, plane: ref.plane }, TILE_UNITS);
     })();
     const zoom = lo && hi ? Math.abs(lo.y - hi.y) / TILE_UNITS / SPRITE_PX_PER_UNIT : 1;
-    // Pixels kept square, in half steps.
+    // A sprite's size next to the models, in quarter steps down to half size. It used to be half steps never under 1,
+    // which drew sprites up to a third too big at in-between stage sizes and at their full size on a small stage,
+    // where the models are well under theirs. Whole scales keep hard pixels; a fraction is smoothed.
+    const spriteK = (scale: number): number => {
+      const k = Math.max(0.5, Math.round(scale * zoom * 4) / 4);
+      g.imageSmoothingEnabled = k % 1 !== 0;
+      return k;
+    };
     g.imageSmoothingEnabled = false;
     for (const sv of spriteCtx.list ?? []) {
       const f = spriteFrameAt(sv, spriteCtx.cycle);
       const img = f < 0 ? null : overlaySprites.frame(sv.sprite, f);
       if (!img) continue;
-      const k = Math.max(1, Math.round(sv.scale * zoom * 2) / 2);
+      const k = spriteK(sv.scale);
       const w = img.width * k, h = img.height * k;
       if (sv.on) {
         const a = spriteCtx.anchors.get(sv.on);
@@ -1769,7 +1776,7 @@ async function boot(): Promise<void> {
       const a = spriteCtx.anchors.get(on);
       if (!a?.visible) continue;
       list.slice(-SPLAT_SLOTS.length).forEach((sp, i) => {
-        const k = Math.max(1, Math.round(sp.scale * zoom * 2) / 2);
+        const k = spriteK(sp.scale);
         const [ox, oy] = SPLAT_SLOTS[i]!;
         const x = Math.round(a.centre.x + ox * k), y = Math.round(a.centre.y + oy * k);
         const img = overlaySprites.frame(HITMARK[sp.kind], 0);
@@ -1785,7 +1792,7 @@ async function boot(): Promise<void> {
     for (const bar of spriteCtx.bars ?? []) {
       const a = spriteCtx.anchors.get(bar.on);
       if (!a?.visible) continue;
-      const k = Math.max(1, Math.round(bar.scale * zoom * 2) / 2), w = 30 * k, h = 5 * k;
+      const k = spriteK(bar.scale), w = 30 * k, h = 5 * k;
       const x = Math.round(a.head.x - w / 2), y = Math.round(a.head.y - 10 * k);
       g.fillStyle = '#ff0000';
       g.fillRect(x, y, w, h);
