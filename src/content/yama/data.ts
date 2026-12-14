@@ -103,13 +103,16 @@ export const MESSAGES = {
   absorbs: (e: Element): string => (e === 'fire' ? '<col=ff8e32>The Glyph of Fire absorbs the damage from the attack.' : '<col=a53fff>The Glyph of Shadow absorbs the damage from the attack.'),
   fades: (e: Element): string => `<col=ff3045>The Glyph of ${e === 'fire' ? 'Fire' : 'Shadow'} fades away.`,
   alight: '<col=ff8e32>You have been set alight!',
-  /** Meteor cast + 5 [REC] (80 t5104). The run lock itself is not simulated. */
+  /** Shown when a run toggle is refused during the meteor's run lock [REC] (80 t5104, one of 8 meteors). */
   noRun: "<col=ff3045>Yama's intimidating presence prevents you from running!",
   binds: 'Yama briefly binds you!',
   seared: "<col=ff0000>You've been seared to the ground!</col>",
   injured: "You've been injured and can't use protection prayers!",
   poisoned: 'You have been poisoned!',
   success: 'Your Yama success count is: <col=ff0000>1</col>.',
+  /** As the fight starts and 5 ticks after Yama's death animation [REC] (rev 243 t183 / t1109, rev 235 t220). */
+  burns: (name: string): string => `The <col=ff3045>Contract of ${name}</col> burns up and Yama breathes a contented sigh...`,
+  fulfilled: (name: string): string => `<col=3366ff>Contract of ${name}, fulfilled.</col>`,
 } as const;
 
 /** Overhead lines [REC] (yama.md 0): portal, meteor, shadow stomp. */
@@ -118,6 +121,8 @@ export const SAY = {
   meteor: ['Colabi, infernus', 'Ven, estella infernus', 'Colabesur infernus'],
   stomp: ['Ven, umbra eclipta', 'Umbra apprerendehe', 'Umbra, proriumpse'],
   /** The Voice of Yama / Yama greeting as the fight starts [REC] (msg, every kill). */
+  /** Said over a player's death, once per tick for six ticks [REC] (rev 243 P1 / P2 deaths in four contract fights). */
+  death: ['The deal is done.', 'Another day, perhaps.', 'Another day, another soul.', 'Your soul was always mine.'],
   start: ['Back again I see. I can see how you would find these bouts exhilarating, being such a feeble opponent.', 'You return once more. Excellent.', 'A victory earned. But there is room for improvement, is there not?', 'It is satisfying to taste revenge, is it not?'],
 } as const;
 
@@ -154,6 +159,11 @@ export const FLARE_PAIRS: readonly (readonly [Tile, Tile])[] = [
   [t(1510, 10081), t(1498, 10073)],
   [t(1495, 10081), t(1507, 10073)],
 ];
+/** Bloodied Blows' phase 3 pairs [REC] (rev 243 t2899 / 2934 / 2969 / 3004): west, east, west, east. */
+export const FLARE_PAIRS_BB: readonly (readonly [Tile, Tile])[] = [
+  [t(1495, 10081), t(1498, 10073)],
+  [t(1507, 10073), t(1510, 10081)],
+];
 /** Contract flares every 20 ticks come one at a time round the four tiles in this order [REC] (yama.md 7). */
 export const FLARE_CYCLE: readonly Tile[] = [t(1495, 10081), t(1507, 10073), t(1510, 10081), t(1498, 10073)];
 
@@ -186,8 +196,15 @@ export const JUDGE = {
   earlyEvery: 4,
   earlyCount: 4,
   every: 5,
-  /** Contracts: two bombs every 3 ticks [W Strategies, Contracts]. */
+  /**
+   * Contracts: attacks every 3 ticks from land + 1, spells while you hop as in Normal, then two bombs each: one on your
+   * tile (the one you ended the tick before on, 134 of 143), the other on a random tile within 2 of it (any of 25,
+   * your own too: 9 of 143) [REC] (rev 243: 15 Judge phases, 286 bombs). Never clipped to the platform (18 of 286 off it).
+   */
   contractEvery: 3,
+  bombSpread: 2,
+  /** A contract's cavern shake comes with every 5th attack (attacks 5, 10, 15 in 15 Judge phases) [REC]. */
+  contractShakeEvery: 5,
   /** Bomb flight: projectile et 120 = 4 ticks [REC]; warning mapanim 1446 delay 30, landing 2856 delay 120. */
   bombTicks: 4,
   /** Wiki: "around 20 damage" UNVERIFIED max. */
@@ -227,9 +244,17 @@ export const TIMING = {
   meteorHit: 6,
   meteorGone: 8,
   stompHit: 5,
-  /** Glyph immunity 10 ticks (Glyphic Attenuation 3) [REC] (absorb 4035 -> fades 4045) [W]. */
+  /**
+   * Glyph immunity 10 ticks [REC] (absorb 4035 -> fades 4045; rev 243 Divine Severance 11 of 11 fade at +10); Glyphic
+   * Attenuation 2 [REC] (the fade line at +2 in 12 of 12 absorbs, a block still at +2; the wiki says 3).
+   */
   glyphImmunity: 10,
-  glyphImmunityGlyphic: 3,
+  glyphImmunityGlyphic: 2,
+  /** A used glyph comes back 63 ticks after it was taken, in every contract [REC] (rev 243: 63 in 35 of 35 respawns). */
+  glyphRespawn: 63,
+  /** The meteor turns your run off when its npc appears (cast + 2) and gives it back at cast + 6 [REC] (7 of 8 in 80, 2 of 2 in 664, 22 in rev 243). */
+  meteorRunOff: 2,
+  meteorRunBack: 6,
   /**
    * Void flares: spawn 2 ticks after the cast; a snap pair explodes 26 ticks after spawning (8 of 10 P1 / P2 explosions),
    * the 20-tick contract flares 25, P3 pairs 25 and the P3 melee flare 17 [REC] (80 t4072 +26, t4335 pair +25 / melee +17).
@@ -261,22 +286,27 @@ export const DAMAGE = {
   meleePrayed: 6,
   meleePrayedP3: 22,
   autoPrayedP3: 3,
-  /** P1 special unprotected: no unprotected hit in normal recordings; one contract shadow special hit 70 [REC] UNVERIFIED max. */
+  /** A contract's melee through Protect from Melee, P1 / P2 [REC] (Glyphic Attenuation: 24 prayed hits, max 7 seen 8 times). */
+  meleePrayedContract: 7,
+  /** P1 special unprotected: no unprotected hit in normal recordings. Contracts: 49, 70 and 84 recorded (the 84 in Glyphic Attenuation) UNVERIFIED max. */
   special: 60,
-  specialContract: 70,
+  specialContract: 84,
   /** Meteor by distance from its centre [W]: <= 1 kills (121), 2 -> 80, 3 -> 40. */
   meteor: [121, 121, 80, 40] as const,
   /** Shadow stomp up to 60 [W], prayer drain UNVERIFIED. */
   stomp: 60,
   stompDrain: 10,
-  /** Shadow wave up to 20 [W]; contracts 30 [REC] (a 30 from a contract wave) UNVERIFIED. */
+  /** Shadow wave up to 20 [W]; contracts 26-35 [REC] (25 contract wave hits in rev 243, none below 26). */
   wave: 20,
-  waveContract: 30,
+  waveContract: 35,
+  waveContractMin: 26,
   /** Shadow crash up to 20 per explosion [W]; contracts up to 34 [REC] (252 t3902 / t5155 34, 29-31 elsewhere). */
   crash: 20,
   crashContract: 34,
-  /** Fire streak: no number recorded or on the wiki: UNVERIFIED. */
+  /** Fire streak: no normal number recorded or on the wiki: UNVERIFIED. Contracts 24-31 [REC] (29, 31 rev 243; 24, 30 in 252). */
   streak: 15,
+  streakContract: 31,
+  streakContractMin: 24,
   /**
    * Void flare explosion: 0.3 of its health left + 0..2, Yama healed by that health [W] (42-44 at full) [REC]
    * (80 t4098: heal 42, hit 14; P3 heals 61 / 66 / 72 with hits 20 / 22 / 23). Exact law UNVERIFIED.
@@ -307,15 +337,20 @@ export interface ContractRules {
   readonly flareEvery: number;
   readonly flareHp: number | null;
   readonly flareLethal: boolean;
-  /** Max hit of a standard attack through the matching protection prayer (0 = blocked). */
+  /** Max hit of a standard attack through the matching protection prayer, phases 1 and 2 (0 = blocked). */
   readonly prayedMax: number;
+  /** The same in phase 3 when it differs from `prayedMax`. */
+  readonly prayedMaxP3?: number;
   readonly alwaysMelee: boolean;
   readonly glyphImmunity: number;
   readonly glyphPenalty: number;
   /** Shadow crash after each ranged / magic attack in P1 / P2 (one set) and five sets in P3. */
   readonly crashAfterAuto: boolean;
   readonly prayerSevered: boolean;
-  readonly breath: boolean;
+  /** Forfeit Breath: run energy drains and zero kills you. */
+  readonly runDrain: boolean;
+  /** Phase 3 flares come in pairs every 5 slots from slot 3 (Bloodied Blows) instead of every 10 from slot 8. */
+  readonly flaresEvery5: boolean;
   readonly blockConsumables: boolean;
   readonly wretched: boolean;
   readonly rangeDelta: number;
@@ -324,8 +359,8 @@ export interface ContractRules {
 
 const NORMAL_RULES: ContractRules = {
   hitpoints: 2500, speed: 8, cycle: 4, flares: 2, flareEvery: 0, flareHp: null, flareLethal: false, prayedMax: 0, alwaysMelee: false,
-  glyphImmunity: TIMING.glyphImmunity, glyphPenalty: 1, crashAfterAuto: false, prayerSevered: false, breath: false, blockConsumables: false,
-  wretched: false, rangeDelta: 0, crushOnly: false,
+  glyphImmunity: TIMING.glyphImmunity, glyphPenalty: 1, crashAfterAuto: false, prayerSevered: false, runDrain: false, flaresEvery5: false,
+  blockConsumables: false, wretched: false, rangeDelta: 0, crushOnly: false,
 };
 /** Every contract [W Strategies, Contracts]: 7-tick attacks, special + 2 autos, faster specials, 75% / 50% thresholds. */
 const CONTRACT_BASE: ContractRules = { ...NORMAL_RULES, speed: 7, cycle: 3 };
@@ -333,14 +368,19 @@ const CONTRACT_BASE: ContractRules = { ...NORMAL_RULES, speed: 7, cycle: 3 };
 export function rulesOf(contract: Contract | null): ContractRules {
   switch (contract) {
     case null: return NORMAL_RULES;
-    case 'Forfeit Breath': return { ...CONTRACT_BASE, breath: true };
-    case 'Glyphic Attenuation': return { ...CONTRACT_BASE, hitpoints: 2875, glyphImmunity: TIMING.glyphImmunityGlyphic, glyphPenalty: 3, crushOnly: true };
-    // "Weapon attack ranges are halved": a flat -5 (a 10-tile bow to 5) UNVERIFIED for shorter weapons. 26 through
-    // prayer (half the max) UNVERIFIED.
-    case 'Sensory Clouding': return { ...CONTRACT_BASE, alwaysMelee: true, prayedMax: 26, flareLethal: true, rangeDelta: -5 };
-    // Flares every 20 ticks [REC] (file 252 t2362-2604: summons 20 ticks apart), 81 hp [W].
+    // Through the prayer in phase 3: autos up to 6 [REC] (rev 243: 22 prayed hits, max 6, none through in P1 / P2).
+    case 'Forfeit Breath': return { ...CONTRACT_BASE, runDrain: true, prayedMaxP3: 6 };
+    // Prayed phase 3 autos up to 4 [REC] (30 hits).
+    case 'Glyphic Attenuation': return { ...CONTRACT_BASE, hitpoints: 2875, glyphImmunity: TIMING.glyphImmunityGlyphic, glyphPenalty: 3, crushOnly: true, prayedMaxP3: 4 };
+    // "Weapon attack ranges are halved": a 10-tile weapon reached 5 and no further [REC] (rev 243: target distance 1-5 here,
+    // 1-10 in the other contracts); a flat -5, UNVERIFIED for shorter weapons. Standard attacks pierce prayers: up to 3 in
+    // phases 1 and 2 (14 hits) and 9 in phase 3 (29 hits) [REC].
+    case 'Sensory Clouding': return { ...CONTRACT_BASE, alwaysMelee: true, prayedMax: 3, prayedMaxP3: 9, flareLethal: true, rangeDelta: -5 };
+    // Flares every 20 ticks [REC] (file 252 t2362-2604: summons 20 ticks apart), 81 hp [W] [REC] (killing hits of 81).
     case 'Divine Severance': return { ...CONTRACT_BASE, prayerSevered: true, flareEvery: 20, flareHp: 81, flareLethal: true };
-    case 'Bloodied Blows': return { ...CONTRACT_BASE, hitpoints: 3000, flares: 4, wretched: true };
+    // Phase 3 flares: 2 every 5 slots [REC] (rev 243 t2899-3004, 71 hp each). Phases 1 and 2 held no flares in the one
+    // official kill (its snap was preempted by the portal), so 4 per snap stays the wiki's.
+    case 'Bloodied Blows': return { ...CONTRACT_BASE, hitpoints: 3000, flares: 4, wretched: true, flaresEvery5: true, prayedMaxP3: 5 };
     case 'Acquisition': return { ...CONTRACT_BASE, flares: 4, crashAfterAuto: true };
     // "More damage through prayers": up to 8 through Protect from Magic [REC] (226: 11 prayed magic hits, 5-8).
     case 'Familiar Acquisition': return { ...CONTRACT_BASE, prayedMax: 8, flareEvery: 20, flareHp: 81, blockConsumables: true };
@@ -350,8 +390,22 @@ export function rulesOf(contract: Contract | null): ContractRules {
 /** Phase thresholds as hp shares: normal 2/3 and 1/3, contracts 3/4 and 1/2 [W Strategies] [REC] (portal 6-15 ticks after). */
 export const thresholds = (contract: Contract | null): readonly [number, number] => (contract ? [3 / 4, 1 / 2] : [2 / 3, 1 / 3]);
 
-/** Breath (Forfeit Breath): 1% every 4 ticks, 1% per damage point; 0 loses [W]. Kept as a meter of 100. */
-export const BREATH = { every: 4, max: 100 } as const;
+/**
+ * Forfeit Breath is the run energy orb (no boss bar extra): standing or walking it fell 28 a tick, the regeneration
+ * gone (net of the +22 regen, 50 a tick drained), running the usual -70; 100 (1%) per damage point taken: -228 for 2,
+ * -628 for 6 [REC] (rev 243 t1080-1172, 92 ticks; hits t1101 / t1143 / t1202 / t1217). Zero kills you [W].
+ */
+export const RUN_DRAIN = { perTick: 28, perDamage: 100 } as const;
+
+/**
+ * The contract flare clock every 20 ticks runs on its own clock through all phases (rev 243: every spawn of three
+ * fights is 20 apart across Judges and landings, never restarted by a phase; rev 235: 13 mod 20 across six kills).
+ * The first comes 8-27 ticks after the summon (offsets 8, 8, 11, 11, 16, 18, 19, 21, 23 in 9 fights); one that would
+ * fall on the tick a phase opens is skipped. A flare takes the next free tile of FLARE_CYCLE.
+ */
+export const FLARE_CLOCK = { first: 8, span: 19, every: 20 } as const;
+/** A contract's phase 3 snap pair has 71 health, not the 70 of half [REC] (rev 243: 31 killing hits capped at 71). */
+export const FLARE_HP_P3_CONTRACT = 71;
 
 /** Food, brews and restores the Familiar contract refuses (the presets' consumables). */
 export const CONSUMABLES = new Set<number>([13441, 3144, 385, 6685, 6687, 6689, 6691, 3024, 3026, 3028, 3030, 2434, 139, 141, 143, 23685, 23688, 23691, 23694, 22461, 22464, 22467, 22470, 3040, 3042, 3044, 3046]);
@@ -460,11 +514,25 @@ export function crashShadows(line: CrashLine): { dx: number; dy: number; delay: 
  * Phase 3 slot script [REC] (yama.md 2.4; file 80 kills 1-8, 664): slots 7 ticks apart from the landing + 6.
  * Slots 0-6 open, then a 10-slot cycle repeats from slot 7.
  */
-export interface P3Slot { readonly crash: 'replace' | 'with' | null; readonly waves: boolean; readonly flares: boolean }
-export function p3Slot(i: number, contract: boolean): P3Slot {
-  if (i < 7) return { crash: i === 0 || i === 3 ? 'replace' : null, waves: i === 3 || (contract && i === 1), flares: false };
+export interface P3Slot {
+  readonly crash: 'replace' | 'with' | null;
+  readonly waves: boolean;
+  /** Contracts: the two waves of the set leave 1 or 2 ticks after the slot, each its own, so they cross a column off [REC]. */
+  readonly spread?: boolean;
+  readonly flares: boolean;
+}
+/**
+ * A contract differs [REC] (rev 243, 5 contracts, 150 slots): slot 3 is an auto with a crash (not the crash cast), waves
+ * also on slots 1 and 4, those on 3, 4, 13, 14, 23, 24 ... spread over 1-2 ticks (slots 1, 11, 21 ... leave together).
+ */
+export function p3Slot(i: number, contract: boolean, flaresEvery5 = false): P3Slot {
+  if (i < 7) {
+    if (!contract) return { crash: i === 0 || i === 3 ? 'replace' : null, waves: i === 3, flares: false };
+    return { crash: i === 0 ? 'replace' : i === 3 ? 'with' : null, waves: i === 1 || i === 3 || i === 4, ...(i === 3 || i === 4 ? { spread: true } : {}), flares: flaresEvery5 && i === 3 };
+  }
   const c = (i - 7) % 10;
-  return { crash: c === 0 || c === 3 ? 'replace' : c === 6 ? 'with' : null, waves: c === 4 || c === 6 || c === 7, flares: c === 1 };
+  const crash = c === 0 || c === 3 ? 'replace' : c === 6 ? 'with' : null;
+  return { crash, waves: c === 4 || c === 6 || c === 7, ...(contract && (c === 6 || c === 7) ? { spread: true } : {}), flares: c === 1 || (flaresEvery5 && c === 6) };
 }
 
 /**

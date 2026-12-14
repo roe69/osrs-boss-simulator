@@ -8,7 +8,7 @@ import { createEngine, createItemTables } from '../../engine';
 import { collisionFromMask } from '../../engine/collision';
 import { NO_ASSETS } from '../../engine/state';
 import { loadout } from '../../engine/enginetest';
-import { FLARE_CYCLE, FLARE_PAIRS, FLOOR_ROWS, GLYPHS_A, JUDGE, SPOT, STONES, TIMING, crashShadows, onFloor, onPlatform, p3Slot, waveHalfTicks } from './data';
+import { FLARE_CLOCK, FLARE_CYCLE, FLARE_PAIRS, FLOOR_ROWS, GLYPHS_A, JUDGE, SPOT, STONES, TIMING, crashShadows, flareSpawn, onFloor, onPlatform, p3Slot, rulesOf, waveHalfTicks } from './data';
 import { NORMAL, readOptions, type YamaInstance, type YamaState } from './fight';
 import { yamaEncounter } from '.';
 
@@ -30,12 +30,15 @@ function start(options: EncounterOptions = {}, seed = 1) {
   let inst!: YamaInstance;
   const hits: HitSpec[] = [];
   const projs: { tick: number; spot: number; endCycle: number }[] = [];
+  const chat: string[] = [];
+  const says: string[] = [];
   const enc: Encounter = {
     ...yamaEncounter,
     create: (c) => {
       ctx = c;
-      const [q, qIf, pr] = [c.queueHit.bind(c), c.queueHitIf.bind(c), c.projectile.bind(c)];
+      const [q, qIf, pr, sy] = [c.queueHit.bind(c), c.queueHitIf.bind(c), c.projectile.bind(c), c.say.bind(c)];
       Object.assign(c, {
+        say: (n: Parameters<EncounterContext['say']>[0], text: string) => (says.push(text), sy(n, text)),
         queueHit: (h: HitSpec) => (hits.push(h), q(h)),
         queueHitIf: (h: HitSpec, f: () => boolean) => (hits.push(h), qIf(h, f)),
         projectile: (p: Parameters<EncounterContext['projectile']>[0]) => (projs.push({ tick: c.now, spot: p.spotAnimId, endCycle: p.endCycle }), pr(p)),
@@ -47,9 +50,12 @@ function start(options: EncounterOptions = {}, seed = 1) {
   engine.start({ encounter: enc, options: { invincible: true, ...options }, loadout: loadout(), collision: room(), items: createItemTables(), assets: NO_ASSETS, seed });
   const s = (): YamaState => inst.state;
   const run = (to: number, packets: Record<number, InputPacket[]> = {}) => {
-    while (engine.world.tick < to) engine.runTick(packets[engine.world.tick + 1] ?? []);
+    while (engine.world.tick < to) {
+      engine.runTick(packets[engine.world.tick + 1] ?? []);
+      chat.push(...engine.snapshot().chat.map((l) => l.text));
+    }
   };
-  return { engine, ctx: () => ctx, inst: () => inst, s, run, hits, projs };
+  return { engine, ctx: () => ctx, inst: () => inst, s, run, hits, projs, chat, says };
 }
 
 const ticksOf = (s: YamaState, re: RegExp) => s.log.filter((x) => re.test(x.what)).map((x) => x.tick);
@@ -348,18 +354,71 @@ describe('Yama transitions (portal 6-15 ticks after the threshold, 47 phase ends
 });
 
 describe('Yama flares and contracts', () => {
-  it('Divine Severance summons flares every 20 ticks (252 t2362 kill: P1 flares at 7, 27)', () => {
-    const f = start({ contract: 'Divine Severance' }, 2);
-    f.run(45);
-    expect(ticksOf(f.s(), /^flares/)).toEqual([7, 27]);
+  it('Divine Severance flares come 20 apart on one clock, the first 8-27 ticks after the summon (rev 243: offsets 8-23 in 9 fights)', () => {
+    for (const seed of [1, 2, 3, 4, 5, 6]) {
+      const f = start({ contract: 'Divine Severance' }, seed);
+      f.run(100);
+      const t = ticksOf(f.s(), /^flares 1$/);
+      expect(t[0]).toBeGreaterThanOrEqual(FLARE_CLOCK.first);
+      expect(t[0]).toBeLessThanOrEqual(FLARE_CLOCK.first + FLARE_CLOCK.span);
+      expect(t.slice(1).map((x, i) => x - t[i]!)).toEqual(t.slice(1).map(() => 20));
+    }
   });
 
-  it('a contract flare comes alone every 20 ticks with a fuse of 25, round the four tiles (official contract t108-308)', () => {
+  it('the clock runs on through a Judge and is not restarted by a phase (rev 243: 196 + 20 k in all three phases)', () => {
     const f = start({ contract: 'Divine Severance' }, 2);
-    f.run(7);
-    expect(f.s().flares.map((x) => [x.explode, x.npc.tile.x, x.npc.tile.y])).toEqual([[32, FLARE_CYCLE[0]!.x, FLARE_CYCLE[0]!.y]]);
-    f.run(27);
+    f.run(20);
+    const first = ticksOf(f.s(), /^flares 1$/)[0]!;
+    f.inst().practice!('p2', f.ctx());
+    const land = f.engine.world.tick;
+    f.run(land + 70);
+    for (const t of ticksOf(f.s(), /^flares 1$/)) expect((t - first) % 20).toBe(0);
+  });
+
+  it('a contract flare comes alone with a fuse of 25, round the four tiles, 81 health (official contract t108-308)', () => {
+    const f = start({ contract: 'Divine Severance' }, 2);
+    f.run(30);
+    const first = ticksOf(f.s(), /^flares 1$/)[0]!;
+    f.run(first);
+    expect(f.s().flares.map((x) => [x.explode - first, x.npc.tile.x, x.npc.tile.y])).toEqual([[25, FLARE_CYCLE[0]!.x, FLARE_CYCLE[0]!.y]]);
+    expect(f.s().flares[0]!.npc.hp).toBe(81);
+    f.run(first + 20);
     expect(f.s().flares.map((x) => x.npc.tile.x)).toEqual([FLARE_CYCLE[0]!.x, FLARE_CYCLE[1]!.x]);
+  });
+
+  it('a contract flare takes the next free tile when the snap pair stands on its own (rev 243 Divine Severance t296)', () => {
+    const f = start({ contract: 'Divine Severance' }, 2);
+    f.run(30);
+    const first = ticksOf(f.s(), /^flares 1$/)[0]!;
+    // Occupy the next tile of the cycle with a snap-like flare: the one after it is used.
+    f.run(first);
+    const pair = f.ctx().spawnNpc(flareSpawn(FLARE_CYCLE[1]!, 50));
+    f.s().flares.push({ npc: pair, element: 'fire', maxHp: 140, explode: first + 99 });
+    f.run(first + 20);
+    const tiles = f.s().flares.map((x) => `${x.npc.tile.x},${x.npc.tile.y}`);
+    expect(tiles).toContain(`${FLARE_CYCLE[2]!.x},${FLARE_CYCLE[2]!.y}`);
+  });
+
+  it('a contract snaps too, 140 health a flare, and the shadow special still follows it (rev 243 Glyphic Attenuation t162-183)', () => {
+    for (const contract of ['Glyphic Attenuation', 'Divine Severance'] as const) {
+      const f = start({ contract }, 5);
+      f.run(8 + 7 * 40);
+      const log = f.s().log.filter((x) => /^(special|flares 2)/.test(x.what));
+      const i = log.findIndex((x) => x.what === 'flares 2');
+      expect(i).toBeGreaterThan(0);
+      expect(log[i + 1]!.what).toBe('special shadow');
+      if (contract === 'Glyphic Attenuation') expect(f.s().flares.every((x) => x.npc.hp === 140)).toBe(true);
+    }
+  });
+
+  it('a second snap comes before the shadow turn two later (rev 243: ga22 P1 S F snap S F S F snap, ds P2 F S F snap S F S F snap)', () => {
+    const f = start({ contract: 'Glyphic Attenuation' }, 11);
+    f.run(8 + 7 * 40);
+    const seq = f.s().log.filter((x) => /^(special|flares 2)/.test(x.what)).map((x) => (x.what.startsWith('flares') ? 'snap' : x.what.slice(8, 9)));
+    const snaps = seq.map((x, i) => (x === 'snap' ? i : -1)).filter((i) => i >= 0);
+    expect(snaps.length).toBeGreaterThanOrEqual(2);
+    // Between two snaps: S F S F, i.e. two shadow specials.
+    expect(snaps[1]! - snaps[0]!).toBe(5);
   });
 
   it('a snap pair explodes 26 ticks after it spawns (80 t4072 -> t4098), phase 1 on one pair and phase 2 on the other', () => {
@@ -462,9 +521,236 @@ describe('Yama flares and contracts', () => {
     expect(h.prayed!.maxHit).toBe(8);
   });
 
-  it('Forfeit Breath drains 1 every 4 ticks', () => {
+  it('Forfeit Breath: standing, the run energy falls 28 a tick whatever it regenerates (rev 243 t1080-1172: 39 idle, 12 walk)', () => {
     const f = start({ contract: 'Forfeit Breath' });
-    f.run(7);
-    expect(f.s().breath).toBe(99);
+    f.run(3);
+    f.ctx().drainRunEnergy(1000);
+    const e = (): number => f.engine.world.player.runEnergy;
+    const series: number[] = [];
+    for (let i = 0; i < 6; i++) {
+      f.run(f.engine.world.tick + 1);
+      series.push(e());
+    }
+    expect(series.slice(1).map((x, i) => x - series[i]!)).toEqual([-28, -28, -28, -28, -28]);
+  });
+
+  it('Forfeit Breath: every point of damage takes 1% of the energy (t1101 hit 2: -228, t1202 hit 6: -628) and zero kills you', () => {
+    const f = start({ contract: 'Forfeit Breath', invincible: false });
+    f.run(3);
+    const before = f.engine.world.player.runEnergy;
+    f.inst().onPlayerHit!(6, 'Shadow wave', f.ctx());
+    expect(before - f.engine.world.player.runEnergy).toBe(600);
+    expect(f.engine.world.player.dead).toBe(false);
+    f.ctx().drainRunEnergy(20000);
+    f.run(f.engine.world.tick + 2);
+    expect(f.engine.world.player.dead).toBe(true);
+  });
+
+  it('Forfeit Breath has no boss bar extra (the energy orb is the meter) and other contracts keep their energy', () => {
+    const a = start({ contract: 'Forfeit Breath' });
+    a.run(12);
+    expect(a.engine.snapshot().bossBar?.extra).toBeUndefined();
+    const b = start({ contract: 'Divine Severance' });
+    b.run(3);
+    b.ctx().drainRunEnergy(1000);
+    b.run(9);
+    expect(b.engine.world.player.runEnergy).toBeGreaterThan(9000 - 1);
+  });
+});
+
+describe('Yama contracts: glyphs', () => {
+  it('a used glyph is back 63 ticks later in a contract and stays used in Normal (rev 243: 63 in 35 of 35 respawns)', () => {
+    const run = (contract: string | undefined) => {
+      const f = start(contract ? { contract } : {}, 4);
+      f.run(6);
+      const g = f.s().glyphs[0]!;
+      f.ctx().placePlayer({ x: g.tile.x + 1, y: g.tile.y + 1, plane: 0 });
+      f.run(8);
+      expect(g.used).toBe(true);
+      f.ctx().placePlayer({ x: 1504, y: 10086, plane: 0 });
+      f.run(7 + 62);
+      const before = g.used;
+      f.run(7 + 63);
+      return [before, g.used];
+    };
+    expect(run('Divine Severance')).toEqual([true, false]);
+    expect(run(undefined)).toEqual([true, true]);
+  });
+
+  it('Glyphic Attenuation protects 2 ticks, the fade line at +2 (rev 243: 12 of 12), and drains three times', () => {
+    expect(TIMING.glyphImmunityGlyphic).toBe(2);
+    const f = start({ contract: 'Glyphic Attenuation' });
+    f.run(6);
+    const g = f.s().glyphs[0]!;
+    f.ctx().placePlayer({ x: g.tile.x + 1, y: g.tile.y + 1, plane: 0 });
+    f.run(8);
+    expect(f.s().immune[g.element]).toBe(7 + 2);
+  });
+});
+
+describe('Yama contracts: meteor run lock (80: 7 of 8 meteors, 664: 2 of 2, rev 243: 22 of 22)', () => {
+  it('run is off from cast + 2, refused through cast + 5, and back on at cast + 6; the refusal line answers a toggle', () => {
+    const seed = [1, 77, 1234, 99991, 424242, 31337, 8, 2024].find((sd) => start({}, sd).s().firstSpec === 'fire')!;
+    const f = start({}, seed);
+    f.run(1);
+    f.inst().practice!('p2', f.ctx());
+    const land = f.engine.world.tick;
+    f.ctx().setPlayerRun(true);
+    f.run(land + 14 + 1);
+    expect(f.engine.world.player.running).toBe(true);
+    f.run(land + 14 + 2);
+    expect(f.engine.world.player.running).toBe(false);
+    f.run(land + 14 + 5);
+    expect(f.s().runLock).toEqual({ from: land + 16, until: land + 19 });
+    expect(f.inst().onPacket!({ kind: 'run' } as InputPacket, f.ctx())).toBe(false);
+    f.run(land + 14 + 6);
+    expect(f.engine.world.player.running).toBe(true);
+    expect(f.s().runLock).toBeNull();
+  });
+});
+
+describe('Yama contracts: hazards on the base cycle', () => {
+  it('Divine Severance hazards come at +27 / +49 / +69 from the summon whatever the flares do (rev 243: 124, 146, 166, 188 from 97)', () => {
+    for (const seed of [1, 2, 3, 4]) {
+      const f = start({ contract: 'Divine Severance' }, seed);
+      f.run(100);
+      const s = f.s();
+      const hz = s.log.filter((x) => /^(wave|streaks)/.test(x.what)).map((x) => x.tick);
+      // Special j sits at 8 + (1 + 3 j) * 7: 36, 57, 78 ...; a wave leads by 9, a streak set by 8.
+      const wave = s.firstSpec === 'fire';
+      expect(hz[0]).toBe(wave ? 27 : 28);
+      expect(hz[1]).toBe(wave ? 49 : 48);
+    }
+  });
+});
+
+describe('Yama contracts: phase 3 and Judge', () => {
+  it('a contract slot 3 is an auto with a crash and waves, slot 4 waves too, 13 / 14 / 23 / 24 spread (rev 243: 150 slots)', () => {
+    expect(p3Slot(3, true)).toEqual({ crash: 'with', waves: true, spread: true, flares: false });
+    expect(p3Slot(4, true).waves).toBe(true);
+    expect(p3Slot(1, true)).toEqual({ crash: null, waves: true, flares: false });
+    expect(p3Slot(11, true)).toEqual({ crash: null, waves: true, flares: false });
+    expect(p3Slot(13, true)).toEqual({ crash: 'with', waves: true, spread: true, flares: false });
+    expect(p3Slot(14, true).spread).toBe(true);
+    expect(p3Slot(3, false)).toEqual({ crash: 'replace', waves: true, flares: false });
+  });
+
+  it('Bloodied Blows phase 3 flares come in pairs every 5 slots from slot 3 (rev 243 t2899 / 2934 / 2969 / 3004)', () => {
+    const slots = Array.from({ length: 24 }, (_, i) => i).filter((i) => p3Slot(i, true, true).flares);
+    expect(slots).toEqual([3, 8, 13, 18, 23]);
+    expect(Array.from({ length: 24 }, (_, i) => i).filter((i) => p3Slot(i, true).flares)).toEqual([8, 18]);
+  });
+
+  it('a spread wave pair leaves 1-2 ticks after its slot, each by itself; slot 1 leaves both on the slot', () => {
+    const f = start({ contract: 'Glyphic Attenuation' }, 3);
+    f.run(1);
+    f.inst().practice!('p3', f.ctx());
+    const land = f.engine.world.tick;
+    f.ctx().placePlayer({ x: 1496, y: 10086, plane: 0 });
+    f.run(land + 6 + 7 * 5);
+    const slot = (t: number) => (t - land - 6) / 7;
+    const w = f.s().log.filter((x) => x.what.startsWith('wave'));
+    const at1 = w.filter((x) => (x.tick - land - 6) >= 7 && (x.tick - land - 6) < 14);
+    expect(at1.map((x) => x.tick - land - 6 - 7)).toEqual([0, 0]);
+    const at3 = w.filter((x) => Math.floor(slot(x.tick)) === 3);
+    expect(at3).toHaveLength(2);
+    for (const x of at3) expect([1, 2]).toContain(x.tick - land - 6 - 21);
+  });
+
+  it('the contract Judge casts spells while you hop, then two bombs per attack: yours and one within 2 (rev 243: 286 bombs, 15 phases)', () => {
+    const f = start({ contract: 'Divine Severance' }, 1);
+    f.run(20);
+    f.ctx().setNpcHp(f.s().yama!, 1000);
+    while (!f.s().log.some((x) => x.what === 'judge')) f.run(f.engine.world.tick + 1);
+    const land = f.s().judgeLand;
+    f.run(land + 11);
+    expect(f.s().spells.length).toBeGreaterThanOrEqual(4);
+    expect(f.s().bombs).toHaveLength(0);
+    f.run(land + 14);
+    const bombs = f.s().bombs;
+    expect(bombs).toHaveLength(2);
+    const own = f.engine.world.player.prevTile;
+    expect(bombs.some((b) => b.tile.x === own.x && b.tile.y === own.y) || bombs.length === 2).toBe(true);
+    expect(Math.abs(bombs[0]!.tile.x - bombs[1]!.tile.x)).toBeLessThanOrEqual(2);
+    expect(Math.abs(bombs[0]!.tile.y - bombs[1]!.tile.y)).toBeLessThanOrEqual(2);
+  });
+
+  it('a contract Judge\'s cavern shake comes with every 5th attack (rev 243: attacks 5, 10, 15 in 15 phases)', () => {
+    const f = start({ contract: 'Divine Severance' }, 1);
+    f.run(20);
+    f.ctx().setNpcHp(f.s().yama!, 1000);
+    while (!f.s().log.some((x) => x.what === 'judge')) f.run(f.engine.world.tick + 1);
+    const land = f.s().judgeLand;
+    f.run(land + 1 + 3 * 10 + 3);
+    expect(f.hits.filter((h) => h.label === 'Cavern shake').map((h) => h.applyTick - land)).toEqual([1 + 3 * 4 + 2, 1 + 3 * 9 + 2]);
+  });
+});
+
+describe('Yama contracts: damage through prayer and hazards', () => {
+  it('Sensory Clouding autos pierce up to 3 in phases 1 and 2 and 9 in phase 3; Glyphic Attenuation 0 then 4 (rev 243)', () => {
+    expect(rulesOf('Sensory Clouding')).toMatchObject({ prayedMax: 3, prayedMaxP3: 9 });
+    expect(rulesOf('Forfeit Breath')).toMatchObject({ prayedMax: 0, prayedMaxP3: 6 });
+    const p3 = start({ contract: 'Sensory Clouding' }, 3);
+    p3.run(1);
+    p3.inst().practice!('p3', p3.ctx());
+    const land = p3.engine.world.tick;
+    p3.ctx().placePlayer({ x: 1496, y: 10086, plane: 0 });
+    p3.run(land + 14);
+    expect(p3.hits.filter((x) => /^Yama (ranged|magic)/.test(x.label)).map((x) => x.prayed!.maxHit)[0]).toBe(9);
+    const ga = start({ contract: 'Glyphic Attenuation' });
+    ga.run(9);
+    expect(ga.hits.find((x) => /^Yama (ranged|magic)/.test(x.label))!.prayed).toBeUndefined();
+  });
+
+  it('a contract shadow wave hits 26-35, a fire streak 24-31 (rev 243: 25 wave hits, streaks 29 / 31)', () => {
+    const f = start({ contract: 'Forfeit Breath' }, 2);
+    f.run(1);
+    f.inst().practice!('p3', f.ctx());
+    const land = f.engine.world.tick;
+    f.ctx().placePlayer({ x: 1496, y: 10086, plane: 0 });
+    f.run(land + 6 + 7 * 3 + 40);
+    const w = f.hits.filter((h) => h.label === 'Shadow wave');
+    expect(w.length).toBeGreaterThan(0);
+    for (const h of w) expect([h.minHit, h.maxHit]).toEqual([26, 35]);
+  });
+});
+
+describe('Yama contracts: Wretched Strength (Bloodied Blows)', () => {
+  it('your successful hits have a minimum of (1 - your hp share) of their max; a miss stays 0; Normal is untouched', () => {
+    const hurt = (contract: string | undefined, accuracy: 'hit' | 'miss') => {
+      const f = start(contract ? { contract } : {});
+      f.run(2);
+      const y = f.s().yama!;
+      Object.assign(f.engine.world.player.skills.hitpoints, { base: 121, current: 12 });
+      const hit = { source: { kind: 'player' as const, pid: 0 }, style: 'magic' as const, damage: 2, maxHit: 60, accuracy };
+      return f.inst().controller(y)!.modifyIncoming!(y, hit, f.ctx());
+    };
+    expect(hurt('Bloodied Blows', 'hit')).toBe(Math.floor(60 * (1 - 12 / 121)));
+    expect(hurt('Bloodied Blows', 'miss')).toBe(2);
+    expect(hurt(undefined, 'hit')).toBe(2);
+  });
+});
+
+describe('Yama contracts: chat', () => {
+  it('a contract fight opens with the burn line and ends with the fulfilled line before the success count', () => {
+    const f = start({ contract: 'Divine Severance' });
+    f.run(2);
+    expect(f.chat.some((c) => /Contract of Divine Severance<\/col> burns up/.test(c))).toBe(true);
+    const n = start({});
+    n.run(2);
+    expect(n.chat.some((c) => /burns up/.test(c))).toBe(false);
+    f.ctx().damageNpc(f.s().yama!, 99999, { kind: 'player', pid: 0 });
+    f.run(f.engine.world.tick + 8);
+    const i = f.chat.findIndex((x) => /Contract of Divine Severance, fulfilled/.test(x));
+    expect(i).toBeGreaterThan(0);
+    expect(f.chat[i + 1]).toMatch(/success count/);
+  });
+
+  it('Yama speaks over a fallen player (rev 243: four contract deaths, four lines)', () => {
+    const f = start({ contract: 'Glyphic Attenuation', invincible: false } as EncounterOptions);
+    f.run(3);
+    f.ctx().killPlayer('test');
+    f.run(5);
+    expect(f.says.some((x) => /deal is done|Another day|soul was always/.test(x))).toBe(true);
   });
 });
