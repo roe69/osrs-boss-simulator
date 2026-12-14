@@ -1427,13 +1427,21 @@ export function createScenePlayer(scene: StageScene, anchor: SceneAnchor, defs: 
     const x = at[0] * K, y = at[1] * K;
     return { x: anchor.tile.x + Math.round(fy * -x + fx * y), y: anchor.tile.y + Math.round(fx * x + fy * y), plane: anchor.tile.plane };
   };
+  // A boss stands only where its whole footprint is floor (anchor.floor): a move target that is not holds it where its
+  // last target put it.
+  const footOnFloor = (t: Tile): boolean => {
+    for (let x = 0; x < anchor.size; x++) for (let y = 0; y < anchor.size; y++) if (!floorOf!(t.x + x, t.y + y)) return false;
+    return true;
+  };
   const moves = new Map<string, SceneMove[]>();
   for (const { s } of ordered) {
     if (!s.move || !s.actor) continue;
     const list = moves.get(s.actor) ?? [];
     const boss = s.actor === 'boss';
+    let to = boss ? bossTileAt(s.move.to) : walkTile(s.actor, s.move.to);
+    if (boss && floorOf && !footOnFloor(to)) to = list.length ? list[list.length - 1]!.to : anchor.tile;
     list.push({
-      at: s.at, to: boss ? bossTileAt(s.move.to) : walkTile(s.actor, s.move.to),
+      at: s.at, to,
       stride: s.move.exact ? EXACT_STRIDE : s.move.run || (K > 1 && !boss) ? 2 : 1, ...(s.move.exact ? { exact: s.move.exact } : {}),
     });
     moves.set(s.actor, list);

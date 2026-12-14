@@ -58,4 +58,23 @@ describe('a boss move', () => {
     expect(at[1]).toBeCloseTo(96.5);
     expect(p.frame(0).objs[0]!.orbit!.glide).toBeUndefined();
   });
+
+  it('holds on its last target when the next one is not all floor under its footprint', () => {
+    const scene: StageScene = {
+      loop: 8,
+      actors: [],
+      steps: [
+        { at: 1, actor: 'boss', move: { to: [-1, 0] } },
+        { at: 3, actor: 'boss', move: { to: [1, 0] } },
+        { at: 5, actor: 'boss', move: { to: [0, 0] } },
+      ],
+    };
+    // A size 3 boss on 100..102: a target at +1 would stand on 101..103, which is not floor.
+    const walled: SceneAnchor = { ...SOUTH, floor: (x) => x <= 102 };
+    const free = createScenePlayer(scene, SOUTH, DEFS, 0), held = createScenePlayer(scene, walled, DEFS, 0);
+    expect(free.frame(4).boss.move).toMatchObject({ tile: { x: 101, y: 100 }, moveMode: 'walk' });
+    expect(held.frame(2).boss.move).toMatchObject({ tile: { x: 99, y: 100 } });
+    expect(held.frame(4).boss.move).toMatchObject({ tile: { x: 99, y: 100 }, moveMode: 'none' });
+    expect(held.frame(5).boss.move).toMatchObject({ tile: { x: 100, y: 100 }, moveMode: 'walk' });
+  });
 });

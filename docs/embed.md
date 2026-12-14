@@ -416,7 +416,10 @@ The front boss is never scaled. Orientations are JAU11 (0 south, 512 west, 1024 
   the viewer's right, y toward the viewer, [0, 0] = home), not a scene tile. It walks there on its own walk seq one
   world tile a tick (two with `run`), facing its steps, or slides there with `exact` (a charge); no click cross, and
   the camera fit ignores it. Its shots still leave its drawn model, and an `orbit` round `'boss'` goes with it, the
-  centre sliding over each step. A loop starts it back home, so a scene walks it home itself.
+  centre sliding over each step. A loop starts it back home, so a scene walks it home itself. On an arena floor
+  (`SceneAnchor.floor`) a target whose footprint is not all walkable holds the boss on its last target, so a host
+  that follows a player about with one-tile steps never walks it into a wall. The follow camera (below) cannot
+  follow `'boss'`; the fit frames the boss at home and every actor's `move` targets.
 - `marks`: tile markers with a countdown, from the step's tick for `ticks` ticks: each scene tile's footprint
   (`scale` world tiles a side) outlined and filled translucent in `colour` on the overlay layer, under the sprites,
   with the ticks left in its middle (`ticks` on the first, 1 on the last; gone after it). Moved with a fixed scene.
