@@ -22,7 +22,7 @@ import type { AchievementOutcome } from '../shared/achievements';
 import { createLoadingScreen } from './loading';
 import { bootMusicEmbed, parseMusicEmbed } from './musicEmbed';
 import { createEmbedMenu, sceneNames } from './embedMenu';
-import { NO_INSET, createLoadSum, embedCommand, insetStage, npcSlotId, npcSlotInfo, parseEmbed, type EmbedCommand, type Inset } from './embed';
+import { NO_INSET, createLoadSum, embedCommand, insetStage, npcSlotId, npcSlotInfo, parseEmbed, sceneLoopTick, type EmbedCommand, type Inset } from './embed';
 import {
   LOBBY_BASE, LOBBY_LOADOUT, LOBBY_SIZE, lobbyBesideOffsets, lobbyLocOffset, showcaseEncounter, showcaseModels, showcaseScene,
   type LobbyExtent, type Rect, type ShowcaseDriver, type ShowcaseModel,
@@ -1808,6 +1808,20 @@ async function boot(): Promise<void> {
     actorsSent = sig;
     toHost({ type: 'sim:actors', w, h, shown, list });
   };
+  // Embed: sim:tick, the loop tick the scene plays, once per tick of its running clock (not while it grows in, nor
+  // once it leaves), so a host can time its own page to a step of the scene.
+  let tickSent = '';
+  const sendSceneTick = (): void => {
+    if (!scenePlay || !stageScene || scenePlay.held || scenePlay.stop !== undefined) {
+      tickSent = '';
+      return;
+    }
+    const tick = sceneLoopTick(engine.world.tick, scenePlay.t0, stageScene.start ?? 0, stageScene.loop, stageScene.once === true);
+    const sig = `${scenePlays}:${tick}`;
+    if (tick === null || sig === tickSent) return;
+    tickSent = sig;
+    toHost({ type: 'sim:tick', tick, loop: stageScene.loop });
+  };
   const frame = (now: number): void => {
     runDueTicks(now);
     // Embed: nothing is drawn while the page is hidden (ticks still run).
@@ -1836,6 +1850,7 @@ async function boot(): Promise<void> {
       spriteCtx.carry = carry;
       spriteCtx.ref = sf?.actors[0]?.tile ?? null;
       if (embed) sendActors(now, sf && scenePlay ? scenePlay.player.keys : null, res.anchors);
+      if (embed) sendSceneTick();
       overlayLayer.draw(snapshot, res.anchors, select ? [] : groundMarks(snapshot), !select, sprites?.length || sf?.marks.length || sf?.splats.length || sf?.bars.length ? drawSceneSprites : null);
       ui.update({ snapshot, frame: res, now, cycle, fps: limiter.fps });
     }

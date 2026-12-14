@@ -95,6 +95,7 @@ It posts to the parent with target origin `'*'` (the messages carry no private d
 | `{ type: 'sim:loading', on }` | after `sim:ready`: `on` while a solo / empty boss swap or a `sim:scene` is still loading its assets, `false` once both are in; a host can show a small busy mark meanwhile |
 | `{ type: 'sim:camera', done: true }` | a scene's camera move (see Camera move) has reached its last framing, once per time the scene is played; a growing crowd is all in at the same moment, so a host can bring in what it held back for the full view |
 | `{ type: 'sim:actors', w, h, shown, list: [{ id, x, y }] }` | where each visible scene actor stands: `id` the scene's actor id, `x` / `y` the point on the ground under it (its feet) and `w` / `h` the stage's size, all in the frame's CSS px (a host scales by its own frame size), so it can hang a label there; `shown` is true once the scene has spawned in full (false while it grows in or despawns). Sent when the positions or `shown` change (`list: []` when none is on screen), at most every 100 ms, so it follows a walk, a camera move or a resize; never for `boss`, hidden or despawned actors |
+| `{ type: 'sim:tick', tick, loop }` | the scene's clock is on loop tick `tick` (0 .. `loop` - 1; a `once` scene counts on), once per tick while it runs: none while the scene grows in or leaves. A step with `at: n` plays as `tick: n` is posted, so a host can time its page to the scene |
 | `{ type: 'sim:menu', open }` | the right-click menu opened or closed (below) |
 
 ## Right-click menu

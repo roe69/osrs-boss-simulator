@@ -1,5 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { INSET_KEEP, NO_INSET, createLoadSum, embedCommand, insetStage, npcSlotId, npcSlotInfo, parseEmbed } from './embed';
+import { INSET_KEEP, NO_INSET, createLoadSum, embedCommand, insetStage, npcSlotId, npcSlotInfo, parseEmbed, sceneLoopTick } from './embed';
+
+describe('sceneLoopTick', () => {
+  it('is the loop tick the scene plays, wrapping, and null before its clock began', () => {
+    expect(sceneLoopTick(9, 10, 0, 40)).toBeNull();
+    expect(sceneLoopTick(10, Infinity, 0, 40)).toBeNull();
+    expect(sceneLoopTick(10, 10, 0, 40)).toBe(0);
+    expect(sceneLoopTick(13, 10, 0, 40)).toBe(3);
+    expect(sceneLoopTick(50, 10, 0, 40)).toBe(0);
+    expect(sceneLoopTick(12, 10, 5, 40)).toBe(7);
+    expect(sceneLoopTick(60, 10, 0, 40, true)).toBe(50);
+  });
+});
 
 const KNOWN = ['jad', 'zuk', 'verzik', 'sol'];
 

@@ -86,6 +86,16 @@ export const NO_INSET: Inset = { left: 0, right: 0, top: 0, bottom: 0 };
 export const INSET_KEEP = 0.3;
 
 /**
+ * The tick of a scene's loop that plays on an engine tick (sim:tick): `t0` the engine tick its clock began on,
+ * `start` the loop tick it opens on. null before the clock began. A `once` scene counts on past its loop.
+ */
+export function sceneLoopTick(engineTick: number, t0: number, start: number, loop: number, once = false): number | null {
+  if (!Number.isFinite(t0) || engineTick < t0) return null;
+  const t = engineTick - t0 + start;
+  return once ? t : t % loop;
+}
+
+/**
  * The stage rectangle of a w x h frame with its insets cut off; each axis keeps at least INSET_KEEP of the frame,
  * the cut shared between its two sides as asked.
  */
