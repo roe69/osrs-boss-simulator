@@ -94,12 +94,6 @@ const EMPTY_STAND: LobbyExtent = { radius: 64, top: 240 };
 const EMPTY_PITCH = ringPitch(EMPTY_STAND);
 /** Embed fit=front: a stage under this width / height is tall (frontView's `tall`) unless the host says (sim:tall). Own value. */
 const TALL_ASPECT = 1.2;
-/**
- * Embed scene sprites (head icons, click crosses) are the game's 1x sprites beside models drawn this many px per
- * unit: the default zoom (scale 512 per 334 px of viewport, eye 2048 out, src/render/camera.ts) in a game view about
- * 670 px tall, where a player stands about 100 px. Own value, by eye.
- */
-const SPRITE_PX_PER_UNIT = 0.5;
 /** Spotlight weight on a portrait card's boss (the ring's front boss gets 1). Own value. */
 const PORTRAIT_SPOT = 0.5;
 
@@ -1680,13 +1674,11 @@ async function boot(): Promise<void> {
       onTick(phase === 'countdown' ? [] : input.take(boundary, settings.get().simulation.inputLagMs));
     }
   };
-  // Scene sprites (click crosses on the floor, head icons over an actor) on the overlay layer, sized to the scene's
-  // models as the game's 1x sprites are to its (SPRITE_PX_PER_UNIT); `ref` is a tile the size is measured at.
+  // Scene sprites (click crosses on the floor, head icons over an actor) on the overlay layer, at the game's 1x size.
   const spriteCtx: {
     list: SceneFrame['sprites'] | null; marks: SceneFrame['marks'] | null; splats: SceneFrame['splats'] | null; bars: SceneFrame['bars'] | null; anchors: ReadonlyMap<string, ActorAnchor>; cycle: number; carry: StageCarry | undefined;
-    ref: Tile | null;
   } = {
-    list: null, marks: null, splats: null, bars: null, anchors: new Map(), cycle: 0, carry: undefined, ref: null,
+    list: null, marks: null, splats: null, bars: null, anchors: new Map(), cycle: 0, carry: undefined,
   };
   // A fixed scene's carry this frame: its views moved from its origin slot to the camera's focus.
   // Any other scene is laid out facing the slot's nearest cardinal way (createScenePlayer): it and the front boss are
@@ -1732,21 +1724,9 @@ async function boot(): Promise<void> {
       g.font = `bold ${px}px sans-serif`;
       drawOverlayText(g, String(mk.count), mid.x, mid.y + px * 0.35, '#ffffff');
     }
-    // Px per unit at the scene now: a sprite keeps the size it has next to a model in the game window.
-    const ref = spriteCtx.ref, lo = ref && floor(ref.x + 0.5, ref.y + 0.5, ref.plane);
-    const hi = ref && lo && (() => {
-      const [px, py] = c ? carryPoint(c, ref.x + 0.5, ref.y + 0.5) : [ref.x + 0.5, ref.y + 0.5];
-      return renderer.projectAbove({ x: px - 0.5, y: py - 0.5, plane: ref.plane }, TILE_UNITS);
-    })();
-    const zoom = lo && hi ? Math.abs(lo.y - hi.y) / TILE_UNITS / SPRITE_PX_PER_UNIT : 1;
-    // A sprite's size next to the models, in quarter steps down to half size. It used to be half steps never under 1,
-    // which drew sprites up to a third too big at in-between stage sizes and at their full size on a small stage,
-    // where the models are well under theirs. Whole scales keep hard pixels; a fraction is smoothed.
-    const spriteK = (scale: number): number => {
-      const k = Math.max(0.5, Math.round(scale * zoom * 4) / 4);
-      g.imageSmoothingEnabled = k % 1 !== 0;
-      return k;
-    };
+    // The game's own size: one sprite pixel to one CSS pixel at any camera zoom, as the client draws hitsplats, head
+    // icons and health bars. Scaling them with the models drew them too big, and smoothed (blurred) at fractions.
+    const spriteK = (_scale: number): number => 1;
     g.imageSmoothingEnabled = false;
     for (const sv of spriteCtx.list ?? []) {
       const f = spriteFrameAt(sv, spriteCtx.cycle);
@@ -1860,7 +1840,6 @@ async function boot(): Promise<void> {
       spriteCtx.anchors = res.anchors;
       spriteCtx.cycle = cycle;
       spriteCtx.carry = carry;
-      spriteCtx.ref = sf?.actors[0]?.tile ?? null;
       if (embed) sendActors(now, sf && scenePlay ? scenePlay.player.keys : null, res.anchors);
       if (embed) sendSceneTick();
       overlayLayer.draw(snapshot, res.anchors, select ? [] : groundMarks(snapshot), !select, sprites?.length || sf?.marks.length || sf?.splats.length || sf?.bars.length ? drawSceneSprites : null);
