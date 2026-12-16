@@ -6,7 +6,7 @@
 import {
   CYCLES_PER_TICK, regionsUnder, stepDirection,
   type ActorKey, type ActorSpotAnim, type ActorView, type AssetManifest, type CrowdView, type ForceMove, type GroundView, type HitsplatKind, type LocView, type MapAnimView,
-  type ObjDef, type ObjView, type OverheadIcon, type PlayerAppearance, type ProjectileView, type SeqPlay, type Tile, type TransparencyFade,
+  type ObjDef, type ObjView, type OverheadIcon, type PlayerAppearance, type ProjectileView, type ScreenView, type SeqPlay, type Tile, type TransparencyFade,
 } from '../shared';
 import { MOTE, landedAt } from '../render/loot';
 import { PITCH_MAX_EXPANDED, PITCH_MIN_EXPANDED } from '../render/camera';
@@ -255,6 +255,8 @@ export interface StageScene {
   readonly ground?: SceneGround;
   /** Locs round the scene that set it (trees, pillars): drawn like `locs`, never named, left out of the camera fit. */
   readonly decor?: readonly SceneDecor[];
+  /** Flat pictures standing in the scene (a screen the actors watch), left out of the camera fit (docs/embed.md "Screens"). */
+  readonly screens?: readonly SceneScreen[];
   /** A crowd of up to SCENE_LIMITS.crowd players drawn instanced (docs/embed.md "Crowd"); not for a fixed scene. */
   readonly crowd?: SceneCrowd;
   /** The camera pulls from one framing to another over the scene's first ticks (docs/embed.md "Camera move"). */
@@ -320,10 +322,32 @@ export interface SceneDecor {
   readonly scale?: number;
 }
 
+/**
+ * A flat picture on the ground, turned each frame to face the camera; depth tested, so actors nearer the camera
+ * cover it. Sizes are times the scene's scale.
+ */
+export interface SceneScreen {
+  readonly id: string;
+  /** Scene tile its bottom edge's middle stands on. */
+  readonly at: SceneAt;
+  /** Width and height in tiles, 0.25..16. */
+  readonly width: number;
+  readonly height: number;
+  /** Its bottom edge above the ground, units 0..2048; default 0. */
+  readonly lift?: number;
+  /** A dark band inside its edge, units 0..64; default 0. */
+  readonly border?: number;
+  /** Image URL: a path on the page's origin (`/img/x.jpg`) or an http(s) URL served with CORS; stretched to the size. */
+  readonly image: string;
+  readonly hidden?: boolean;
+}
+
 export const SCENE_LIMITS = {
   loop: 300, once: 1500, reach: 16, actors: 32, items: 128, locs: 64, sprites: 48, steps: 1200, path: 64, marks: 16, scale: 6, id: 1 << 20,
-  decor: 24, ground: 96, crowd: 1500, crowdLooks: 32, crowdEmotes: 6, exact: 60,
+  decor: 24, ground: 96, crowd: 1500, crowdLooks: 32, crowdEmotes: 6, exact: 60, screens: 4,
 } as const;
+/** A screen's image: a root-relative path or an http(s) URL, no quotes, spaces or backslashes. */
+const SCREEN_IMAGE = /^(\/(?!\/)|https?:\/\/)[^\s"'<>\\]{0,500}$/;
 /** An exact move covers its whole line on its own tick. */
 const EXACT_STRIDE = 64;
 
@@ -389,8 +413,8 @@ export function parseScene(data: unknown): { scene: StageScene } | { error: stri
     if (v.length > max) return `${key}: at most ${max}`;
     return v;
   };
-  const ids = new Map<string, 'actor' | 'item' | 'loc' | 'sprite'>();
-  const named = (kind: 'actor' | 'item' | 'loc' | 'sprite', p: Record<string, unknown>, where: string): string | null => {
+  const ids = new Map<string, 'actor' | 'item' | 'loc' | 'sprite' | 'screen'>();
+  const named = (kind: 'actor' | 'item' | 'loc' | 'sprite' | 'screen', p: Record<string, unknown>, where: string): string | null => {
     if (typeof p.id !== 'string' || !NAME.test(p.id) || p.id === 'boss' || p.id === 'viewer') return `${where}: id must be 1-32 of [A-Za-z0-9_-], not boss or viewer`;
     if (ids.has(p.id)) return `${where}: id ${p.id} repeated`;
     ids.set(p.id, kind);
@@ -514,6 +538,20 @@ export function parseScene(data: unknown): { scene: StageScene } | { error: stri
     if (!isObj(d) || !isId(d.loc) || !isAt(d.at)) return err(`${w}: loc id and at are required`);
     if (d.rotation !== undefined && !(Number.isInteger(d.rotation) && (d.rotation as number) >= 0 && (d.rotation as number) <= 3)) return err(`${w}: rotation is 0..3`);
     if (d.scale !== undefined && !(Number.isInteger(d.scale) && (d.scale as number) > 0 && (d.scale as number) <= 1024)) return err(`${w}: scale is 1..1024`);
+  }
+  const screens = list('screens', SCENE_LIMITS.screens);
+  if (typeof screens === 'string') return err(screens);
+  for (const [i, s] of screens.entries()) {
+    const w = `screens[${i}]`;
+    if (!isObj(s)) return err(`${w}: not an object`);
+    const e = named('screen', s, w);
+    if (e) return err(e);
+    if (!isAt(s.at)) return err(`${w}: at is [x, y] whole tiles within ${SCENE_LIMITS.reach}`);
+    const size = (v: unknown): boolean => typeof v === 'number' && v >= 0.25 && v <= 16;
+    if (!size(s.width) || !size(s.height)) return err(`${w}: width and height are 0.25..16 tiles`);
+    if (s.lift !== undefined && !(typeof s.lift === 'number' && s.lift >= 0 && s.lift <= 2048)) return err(`${w}: lift is 0..2048 units`);
+    if (s.border !== undefined && !(typeof s.border === 'number' && s.border >= 0 && s.border <= 64)) return err(`${w}: border is 0..64 units`);
+    if (typeof s.image !== 'string' || !SCREEN_IMAGE.test(s.image)) return err(`${w}: image is a /path or an http(s) URL`);
   }
   if (data.ground !== undefined) {
     const g = data.ground;
@@ -1008,6 +1046,8 @@ export interface SceneFrame {
   readonly ground: GroundView | null;
   /** The scene's crowd (the same object every tick), null = none. */
   readonly crowd: CrowdView | null;
+  /** Its screens shown this tick (the same objects every tick); absent = none. */
+  readonly screens?: readonly ScreenView[];
   readonly boss: {
     readonly actionSeq: SeqPlay | null; readonly spotAnims: readonly ActorSpotAnim[]; readonly facing: ActorKey | null;
     /** Where its `move` steps have it this tick (null = it stands at home): drawn over the ring's own placement. */
@@ -1290,6 +1330,16 @@ export function createScenePlayer(scene: StageScene, anchor: SceneAnchor, defs: 
   const decorViews: LocView[] = (scene.decor ?? []).map((d) => {
     const f = locFoot(d.loc, d.at, d.rotation);
     return { id: d.loc, tile: f.tile, shape: 10, rotation: rot(d.rotation), seq: null, scale: ((d.scale ?? 128) * S) / 128 };
+  });
+  const screenViews: { readonly id: string; readonly view: ScreenView }[] = (scene.screens ?? []).map((s) => {
+    const p = scenePoint(anchor, s.at, K);
+    return {
+      id: s.id,
+      view: {
+        x: p.x, y: p.y, plane: anchor.tile.plane, width: s.width * S, height: s.height * S, lift: (s.lift ?? 0) * K,
+        border: (s.border ?? 0) * K, image: s.image, scale: 128,
+      },
+    };
   });
   const gs = scene.ground;
   // A place: map tile `place` is drawn on world tile `origin` (scene tile [0, 0]); the patch centre and the map tile
@@ -1613,7 +1663,7 @@ export function createScenePlayer(scene: StageScene, anchor: SceneAnchor, defs: 
       // Absolute tick of a step in loop m (negative m = not played).
       const abs = (at: number, m: number): number => t0 - start + m * L + at;
       const visible = new Map<string, boolean>();
-      for (const p of [...actors, ...(scene.items ?? []), ...(scene.locs ?? []), ...(scene.sprites ?? [])]) visible.set(p.id, !p.hidden);
+      for (const p of [...actors, ...(scene.items ?? []), ...(scene.locs ?? []), ...(scene.sprites ?? []), ...(scene.screens ?? [])]) visible.set(p.id, !p.hidden);
       const shownAt = new Map<string, number>();
       for (const { s } of ordered) {
         if (s.at > k) break;
@@ -1719,7 +1769,7 @@ export function createScenePlayer(scene: StageScene, anchor: SceneAnchor, defs: 
         }
       }
       // A hidden actor draws no view to turn toward, so facing it is an angle to its tile instead (a host's invisible
-      // mark: the recap's crowd watching the TV it draws over the stage).
+      // mark: a crowd watching a screen on its tile).
       // Only a scene actor hidden right now: 'boss' and 'viewer' are not in `visible` and keep their own facing.
       const hiddenTarget = (f: string | number | undefined): Tile | null =>
         (typeof f === 'string' && visible.get(f) === false && keyOf.has(f) ? tiles.get(f) ?? null : null);
@@ -1901,6 +1951,7 @@ export function createScenePlayer(scene: StageScene, anchor: SceneAnchor, defs: 
       const b = act.get('boss');
       last = {
         tick, actors: views, projectiles, mapAnims, locs, objs, sprites, marks, splats, bars, ground: groundView, crowd: crowdView,
+        ...(screenViews.length ? { screens: screenViews.filter((s) => visible.get(s.id)).map((s) => s.view) } : {}),
         boss: {
           actionSeq: b?.seq ?? null, spotAnims: b?.spots ?? [],
           facing: fixed || bossMove?.steps ? null : faceKey(b?.face ?? bossTarget ?? 'me'), move: bossMove,

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { toGlsl100 } from './glsl100';
 import { FRAG, VERT } from './main';
 import { FX_FRAG, FX_VERT } from './fx';
+import { SCREEN_FRAG, SCREEN_VERT } from '../screenDraw';
 
 /** Lines the GLSL preprocessor keeps with GL1 (un)defined: only #ifdef / #ifndef / #else / #endif, no nesting. */
 function active(src: string, gl1: boolean): string {
@@ -46,8 +47,10 @@ describe('toGlsl100', () => {
     expect(() => toGlsl100('void main() {}', 'vertex')).toThrow();
   });
 
-  it('the scene and fx shaders keep no 3.00-only construct on the GL1 path', () => {
-    for (const [src, stage] of [[VERT, 'vertex'], [FRAG, 'fragment'], [FX_VERT, 'vertex'], [FX_FRAG, 'fragment']] as const) {
+  it('the scene, fx and screen shaders keep no 3.00-only construct on the GL1 path', () => {
+    for (const [src, stage] of [
+      [VERT, 'vertex'], [FRAG, 'fragment'], [FX_VERT, 'vertex'], [FX_FRAG, 'fragment'], [SCREEN_VERT, 'vertex'], [SCREEN_FRAG, 'fragment'],
+    ] as const) {
       const gl1 = active(toGlsl100(src, stage), true);
       for (const bad of ['#version', 'layout(', 'flat ', 'centroid ', 'usampler', 'sampler2DArray', 'texelFetch', '>>', '<<', '0x', 'ivec', ' uint ', 'textureLod', 'outColor']) {
         expect(gl1, `${stage}: ${bad}`).not.toContain(bad);

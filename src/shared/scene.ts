@@ -263,6 +263,26 @@ export interface CrowdView {
   readonly scale: number;
 }
 
+/**
+ * A flat picture standing on the ground (stage embed scene `screens`, docs/embed.md), turned each frame to face the
+ * camera and depth tested, so actors nearer the camera cover it; render only, never picked.
+ */
+export interface ScreenView {
+  /** Its bottom edge's middle, world tiles (fractional). */
+  readonly x: number;
+  readonly y: number;
+  readonly plane: number;
+  /** Width, height, bottom edge above the ground and the dark band inside its edge, local units at scale 128. */
+  readonly width: number;
+  readonly height: number;
+  readonly lift: number;
+  readonly border: number;
+  /** Image URL (same origin, or served with CORS). */
+  readonly image: string;
+  /** 128 = 1x, sized about its bottom middle (spawn / despawn). */
+  readonly scale: number;
+}
+
 /** An item's model floating over a tile and turning (stage embed scenes, docs/embed.md); render only. */
 export interface ObjView {
   /** Obj id: its inventory model, recolours and resize. */
@@ -463,6 +483,8 @@ export interface WorldSnapshot {
   readonly grounds?: readonly GroundView[];
   /** A crowd of instanced players (stage embed scenes only); absent = none. */
   readonly crowd?: CrowdView;
+  /** Flat pictures standing in the world (stage embed scenes only); absent = none. */
+  readonly screens?: readonly ScreenView[];
   /** Static map locs removed at runtime, as locKey(tile, shape); absent = none. */
   readonly removedLocs?: readonly string[];
   /** Locs the encounter made clickable (EncounterContext.setLocClickable): their def ops go in the world menu. */

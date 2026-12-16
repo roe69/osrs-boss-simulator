@@ -629,8 +629,8 @@ async function boot(): Promise<void> {
     viewsKey = '';
     scenePlay = null;
   };
-  const NO_SCENE: Pick<SceneFrame, 'actors' | 'locs' | 'objs' | 'projectiles' | 'mapAnims' | 'sprites' | 'marks' | 'splats' | 'bars' | 'ground' | 'crowd'> = {
-    actors: [], locs: [], objs: [], projectiles: [], mapAnims: [], sprites: [], marks: [], splats: [], bars: [], ground: null, crowd: null,
+  const NO_SCENE: Pick<SceneFrame, 'actors' | 'locs' | 'objs' | 'projectiles' | 'mapAnims' | 'sprites' | 'marks' | 'splats' | 'bars' | 'ground' | 'crowd' | 'screens'> = {
+    actors: [], locs: [], objs: [], projectiles: [], mapAnims: [], sprites: [], marks: [], splats: [], bars: [], ground: null, crowd: null, screens: [],
   };
   let sceneLooked: { sf: SceneFrame; lk: PresenceLook; out: SceneFrame } | null = null;
   /** The scene play whose camera move's end the host has been told of. */
@@ -650,6 +650,7 @@ async function boot(): Promise<void> {
       mapAnims: sf.mapAnims.map((m) => ({ ...m, scale: (m.scale ?? 128) * k })),
       ground: sf.ground ? { ...sf.ground, scale: sf.ground.scale * k } : null,
       crowd: sf.crowd ? { ...sf.crowd, scale: sf.crowd.scale * k } : null,
+      ...(sf.screens ? { screens: sf.screens.map((v) => ({ ...v, scale: v.scale * k })) } : {}),
     };
     sceneLooked = { sf, lk, out };
     return out;
@@ -800,7 +801,7 @@ async function boot(): Promise<void> {
       ? {
         ...s, actors: [...actors, ...sf.actors], locs: [...locs, ...sf.locs], objs: sf.objs,
         projectiles: [...s.projectiles, ...sf.projectiles], mapAnims: [...s.mapAnims, ...sf.mapAnims],
-        ...(grounds.length ? { grounds } : {}), ...(sf.crowd ? { crowd: sf.crowd } : {}),
+        ...(grounds.length ? { grounds } : {}), ...(sf.crowd ? { crowd: sf.crowd } : {}), ...(sf.screens?.length ? { screens: sf.screens } : {}),
       }
       : { ...s, actors, locs, ...(grounds.length ? { grounds } : {}) };
     ringMemo = { s, v: drawnVersion, sf, out };
@@ -1691,7 +1692,7 @@ async function boot(): Promise<void> {
     const sf = lookedScene(sceneFrame(tick));
     const boss = stageScene.fixed ? null : sceneBossView;
     if (sceneCarried?.sf !== sf || sceneCarried.boss !== boss) {
-      sceneCarried = { sf, boss, views: new Set<object>([...sf.actors, ...sf.locs, ...sf.objs, ...sf.projectiles, ...sf.mapAnims, ...(sf.ground ? [sf.ground] : []), ...(sf.crowd ? [sf.crowd] : []), ...(boss ? [boss] : [])]) };
+      sceneCarried = { sf, boss, views: new Set<object>([...sf.actors, ...sf.locs, ...sf.objs, ...sf.projectiles, ...sf.mapAnims, ...(sf.ground ? [sf.ground] : []), ...(sf.crowd ? [sf.crowd] : []), ...(sf.screens ?? []), ...(boss ? [boss] : [])]) };
     }
     if (stageScene.fixed) return { ...sceneCarry(ring, scenePlay.origin, turn.u), views: sceneCarried.views };
     const c = { x: m.spawn.tile.x + m.spawn.size / 2, y: m.spawn.tile.y + m.spawn.size / 2 };

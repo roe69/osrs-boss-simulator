@@ -24,6 +24,7 @@ import { ModelStore, seqHands } from './models';
 import { createPalette } from './palette';
 import { actionFrame, applyFrame, applyInterleaved, lerpPose, newPose, resetPose, seqCycles, seqFrameAt, spotDone, turnPose, type Pose } from './pose';
 import { createCrowdDraw, type CrowdStats } from './crowdDraw';
+import { createScreenDraw } from './screenDraw';
 import { projectileAt } from './projectile';
 import { buildStaticScene, locCentre, type StaticScene } from './scene';
 import { buildGroundPatch, emitGroundPatch, GROUND, patchPoint, type GroundPatch } from './stageGround';
@@ -536,6 +537,7 @@ const createSimRenderer = (canvas: HTMLCanvasElement, assets: Assets, initial: R
   };
 
   // A scene crowd: posed runs shared by instanced draws (crowdDraw.ts); a frame without one draws nothing of it.
+  const screenDraw = createScreenDraw(gl, gl2, (v, f, a) => program(gl, gl1, v, f, a), (setup) => vaos.make(setup));
   const crowdDraw = createCrowdDraw(gl, gl2, (b) => sceneLayout(gl, gl2, b), (setup) => vaos.make(setup), {
     model: (a) => models.player(a),
     pose: (m, action, base, cycle) => posed(m, action === null ? null : { seqId: action, startCycle: 0 }, base, cycle, false),
@@ -866,6 +868,15 @@ const createSimRenderer = (canvas: HTMLCanvasElement, assets: Assets, initial: R
         }
       }
 
+      // Scene screens face the camera: their width runs along its right on the ground.
+      if (snap.screens?.length) {
+        const rx = cos14(view.yaw), rz = sin14(view.yaw);
+        for (const s of snap.screens) {
+          const [x, z] = carried(s, (s.x - bx0) * TILE_UNITS, (s.y - by0) * TILE_UNITS);
+          screenDraw.add(s, x, groundAt(x, z, s.plane), z, rx, rz);
+        }
+      }
+
       for (const ma of snap.mapAnims) {
         const bx = scene ? scene.grid.baseX : snap.baseX, by = scene ? scene.grid.baseY : snap.baseY;
         const [x, z] = carried(ma, (ma.tile.x - bx) * TILE_UNITS + 64, (ma.tile.y - by) * TILE_UNITS + 64);
@@ -990,6 +1001,7 @@ const createSimRenderer = (canvas: HTMLCanvasElement, assets: Assets, initial: R
       gl.deleteBuffer(fxDynBuf);
       fxStaticVao.dispose();
       gl.deleteProgram(fxProg);
+      screenDraw.dispose();
     },
   };
 
@@ -1146,6 +1158,9 @@ const createSimRenderer = (canvas: HTMLCanvasElement, assets: Assets, initial: R
     }
     // The scene's crowd: instanced runs, depth tested and written like the opaque models.
     crowdDraw.draw((s) => gl.uniform1f(uInstScale, s));
+    // Scene screens: opaque pictures behind whatever stands nearer the eye.
+    screenDraw.draw(vp);
+    gl.useProgram(prog);
     // The ground fog before the alpha pass: a boss's translucent faces (a ground shadow, the Great Olm's layered
     // back) cover it as they cover anything behind.
     if (lobby) drawStageFx(vp, 3);

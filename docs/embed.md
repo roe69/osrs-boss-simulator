@@ -313,6 +313,7 @@ The front boss is never scaled. Orientations are JAU11 (0 south, 512 west, 1024 
   ],
   ground?: { from: [x, y, plane], size: [w, h], at?: [0, 0], fade?: 3 },  // floor from the map (Scenery, below)
   decor?: [{ loc, at, rotation?: 0, scale?: 128 }],                        // up to 24 (Scenery, below)
+  screens?: [{ id, at, width, height, lift?: 0, border?: 0, image, hidden? }],  // up to 4 (Screens, below)
 }
 ```
 
@@ -515,6 +516,19 @@ A scene can stand on real ground instead of the bare stage, with a few locs roun
 - Its regions load with the scene (`AssetManifest.places`: the map squares, floor configs, overlay textures and
   the def, models and retextures of every loc inside it), so `sim:preload` covers it.
 - A host keeps decor clear of the actors and of whatever it draws over the frame.
+
+### Screens
+`screens` stands up to 4 flat pictures in the scene (a screen a crowd watches). Each is a quad whose bottom edge's
+middle is on scene tile `at`, `width` x `height` tiles (0.25..16, times the scene's scale), its bottom edge `lift`
+units over the ground (0..2048, times the scale), turned every frame to face the camera (its width runs along the
+camera's right). It is drawn opaque after the models with the depth test on and depth written
+(`src/render/screenDraw.ts`), so actors, locs and crowd players nearer the camera cover it and it covers what stands
+behind it. `image` is a root-relative path on the frame's origin (`/img/x.jpg`) or an http(s) URL served with CORS,
+stretched to the quad (pick `width` / `height` at the image's aspect); it loads once per URL and the screen draws
+nothing until it is in (a failed load logs one console warning and never draws). `border` units (0..64, times the
+scale) of near-black band inside the edge frame the picture. A screen is a prop: `hidden` and step `show` / `hide`
+name its `id`. It is not in the camera fit, not picked, takes no stage fog or floor reflection, and grows / shrinks
+with the scene's spawn and despawn about its bottom middle.
 
 ### Arenas
 With `arena=1` a boss slot stands in the arena of its own fight (`src/app/stageArena.ts`): the map round where the
