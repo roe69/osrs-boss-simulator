@@ -749,9 +749,10 @@ const createSimRenderer = (canvas: HTMLCanvasElement, assets: Assets, initial: R
           if (hulls.has(a.key)) hulls.set(a.key, emitter.hull(visibleHulls.has(a.key)));
         }
         for (const s of a.spotAnims) {
+          // The game draws an actor's spotanims at the actor's own facing (a bow's draw-back arrow turns with the player).
           // A looping spotanim (endCycle) repeats its seq until it ends.
           if (s.endCycle !== undefined && frame.cycle >= s.endCycle) continue;
-          queueSpot(instances, s.spotAnimId, s.startCycle, frame.cycle, p[0], p[1] - s.height, p[2], 0, 0, s.endCycle !== undefined, a.scale);
+          queueSpot(instances, s.spotAnimId, s.startCycle, frame.cycle, p[0], p[1] - s.height, p[2], orientation, 0, s.endCycle !== undefined, a.scale);
         }
         const ground = projectPoint(view, p[0], p[1], p[2]);
         const head = projectPoint(view, p[0], p[1] + top, p[2]);

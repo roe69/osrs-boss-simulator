@@ -44,4 +44,11 @@ describe('projectileAt', () => {
     expect(p.x).toBeCloseTo(256, 6);
     expect(p.yaw).toBe(1536);
   });
+
+  it('heads along source to target on every side (the client: atan2(dx, dz) + a half turn)', () => {
+    const at = (tx: number, tz: number) => projectileAt({ ...jad, tx, tz }, 18)!.yaw;
+    // 0 south, 512 west, 1024 north, 1536 east; a diagonal lies halfway between two of them.
+    expect([at(0, -512), at(-512, 0), at(0, 512), at(512, 0)]).toEqual([0, 512, 1024, 1536]);
+    expect([at(-512, -512), at(-512, 512), at(512, 512), at(512, -512)]).toEqual([256, 768, 1280, 1792]);
+  });
 });
