@@ -30,7 +30,7 @@ uniform vec3 uEye;
 uniform float uFogStart;
 uniform float uFogDepth;
 // Boss select mirror pass: a > 0 draws the model mirrored about the ground (y = 0), rgb tint and a its brightness
-// at the floor, falling to 1 / e over uReflectFalloff units below it.
+// at the floor, falling to 1 / e over uReflectFalloff units below it; its depth bias pushes it away, not nearer.
 uniform vec4 uReflect;
 uniform float uReflectFalloff;
 // Boss select stage: faces below the floor by more than this are not drawn, nor their mirror images (a boss rising
@@ -99,7 +99,10 @@ void main() {
   vBelow = uReflect.a > 0.0 ? wp.y / uReflectFalloff : 0.0;
   vClip = pos.y - uClipY;
   vec4 p = uViewProj * vec4(wp, 1.0);
-  p.z += float(bias) / 128.0;
+  // The bias pulls a face toward the eye (128 = about depth / 100 units). A mirror image lies under the floor, so
+  // it is pushed away instead: pulled nearer, the reflected feet beat an opaque ground patch by tens of units at a
+  // far camera and showed through it as legs sunk into the ground.
+  p.z += (uReflect.a > 0.0 ? -1.0 : 1.0) * float(bias) / 128.0;
   gl_Position = p;
   vColor = vec4(palette(hsl), 1.0 - a);
   vHsl = float(hsl);
