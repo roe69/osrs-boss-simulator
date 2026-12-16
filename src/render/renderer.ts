@@ -508,8 +508,8 @@ const createSimRenderer = (canvas: HTMLCanvasElement, assets: Assets, initial: R
     return p;
   };
 
-  // The stage's ground patches with relief this frame (an arena that keeps its map heights), where they are drawn:
-  // everything placed by groundAt stands on their slopes instead of the flat stage (0 off them and on a flat patch).
+  // The stage's ground patches with a height this frame (an arena that keeps its map heights, a ship's raised deck),
+  // where they are drawn: everything placed by groundAt stands on them instead of the flat stage (0 off them).
   const reliefs: { heightAt: (x: number, z: number) => number; x: number; z: number; sin: number; cos: number; scale: number }[] = [];
   const stageGroundAt = (lx: number, lz: number): number => {
     for (const r of reliefs) {
@@ -661,7 +661,7 @@ const createSimRenderer = (canvas: HTMLCanvasElement, assets: Assets, initial: R
       // Where this frame's relief patches lie (the same placement the ground loop below draws them at).
       reliefs.length = 0;
       for (const g of snap.grounds ?? []) {
-        const heightAt = g.relief ? patchOf(g)?.heightAt : undefined;
+        const heightAt = patchOf(g)?.heightAt;
         if (!heightAt) continue;
         const [x, z] = carried(g, (g.x - bx0) * TILE_UNITS, (g.y - by0) * TILE_UNITS);
         const o = carry?.views.has(g) ? (g.orientation + turnBy) & 2047 : g.orientation;

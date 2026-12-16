@@ -159,6 +159,32 @@ describe('stage scene ground', () => {
     expect(buildGroundPatch({ ...view, planes: [1] }, () => sq, DEFS, model, def)!.count - floor).toBe(2 * 3);
   });
 
+  it('stands a deck plane, its locs and what the scene stands on it over its sunk planks, as the game does', () => {
+    // A ship deck on plane 1: planks modelled 10..16 under the tile, a cannon at the tile's height with its base 15
+    // under it, the sea on plane 0. Raised alone, the planks' tops buried the cannon's base 15 units deep.
+    const model = (y0: number, y1: number): LitModel => ({
+      vertexCount: 3, faceCount: 1, vx: new Int32Array([-64, 64, -64]), vy: new Int32Array([y0, y1, y1]), vz: new Int32Array([-64, -64, 64]),
+      fa: new Int32Array([0]), fb: new Int32Array([1]), fc: new Int32Array([2]), color1: new Int32Array([100]), color2: new Int32Array([100]),
+      color3: new Int32Array([-1]), alphas: null, priorities: null, bias: null, textures: null, uvs: null,
+    }) as unknown as LitModel;
+    const plank = model(10, 16), cannon = model(-150, 15);
+    const sq: MapSquare = { ...SQUARE, locs: [{ id: 1, x: 3213, y: 3213, plane: 1, shape: 22, rotation: 0 }, { id: 2, x: 3214, y: 3213, plane: 1, shape: 10, rotation: 0 }] };
+    const view = { ...VIEW, from: { x: 3210, y: 3210, plane: 1 }, locs: true };
+    const p = buildGroundPatch(view, () => sq, DEFS, (id) => (id === 1 ? plank : cannon), () => ({ sizeX: 1, sizeY: 1, anim: -1, mergeNormals: false }))!;
+    const locY = Array.from(p.y.slice(p.count - 6));
+    // The plank's top at the floor, the cannon 10 up with its base 5 into the planks as in the game.
+    expect(Math.min(...locY.slice(0, 3))).toBe(0);
+    expect(Math.max(...locY.slice(3))).toBe(5);
+    // Actors and scene locs stand at the deck's tile height too; off the patch nothing changes.
+    expect(p.heightAt!(0, 0)).toBe(-10);
+    expect(p.heightAt!(5000, 0)).toBe(0);
+    // The sea (plane 0) under the planks, the deck plane's own floor 10 up with its locs.
+    const floorY = new Set(Array.from(p.y.slice(0, p.count - 6)));
+    expect([...floorY].sort((a, b) => a - b)).toEqual([-10, GROUND.planeDrop]);
+    // A place with no sunk floor keeps the flat stage.
+    expect(buildGroundPatch(view, () => ({ ...sq, locs: [] }), DEFS)!.heightAt).toBeUndefined();
+  });
+
   it('gives overlapping flat locs their own layer and each floor plane its own bias, so no two coplanar faces tie', () => {
     expect(paintLayers([[0, 0, 128, 128], [0, 0, 128, 128], [128, 0, 256, 128], null, [64, 64, 192, 192]])).toEqual([0, 1, 0, 0, 2]);
     // Three decals on one tile (the flat ones sit at the same height once the planes are flattened).

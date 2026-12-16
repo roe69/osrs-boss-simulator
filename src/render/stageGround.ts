@@ -42,7 +42,8 @@ export interface GroundPatch {
   readonly alpha: Uint8Array;
   /**
    * A patch with relief: its floor's height (units, negative = up, 0 at the reference ground) under a point in patch
-   * units about its centre, sampled across the tile as the game does; 0 off the patch. Absent on a flat patch.
+   * units about its centre, sampled across the tile as the game does; 0 off the patch. A flat place whose plane stands
+   * over sunk floor decoration: that plane's ground (-rise) everywhere on the patch. Absent on any other flat patch.
    */
   readonly heightAt?: (x: number, z: number) => number;
   /**
@@ -193,12 +194,27 @@ export function buildGroundPatch(
       addLocShadow(grid, l.plane, l.x - g.from.x, l.y - g.from.y, l.shape, l.rotation, odd ? d.sizeY : d.sizeX, odd ? d.sizeX : d.sizeY, amount);
     }
   }
+  // An upper plane floored by ground decoration modelled under its tiles (a ship deck's planks, 10..16 units down,
+  // over the sea a plane below): flattened, the lower floor would cover it, so the plane's ground stands `rise` (the
+  // decoration's usual depth) over the floor and its locs and the scene's actors with it - the game stands them at
+  // the tile's height over the planks. A plank raised alone buried the base of everything on the deck.
+  const tops = new Map<number, number>();
+  if (g.locs && !rf && g.from.plane > 0) {
+    for (const l of taken) {
+      if (l.shape !== GROUND_DECOR || l.plane !== g.from.plane) continue;
+      const m = model(shown(l), l.shape, l.rotation);
+      let top = Infinity;
+      for (let v = 0; v < (m?.vertexCount ?? 0); v++) top = Math.min(top, m!.vy[v]!);
+      if (top > 0 && top < Infinity) tops.set(top, (tops.get(top) ?? 0) + 1);
+    }
+  }
+  const rise = [...tops].reduce((a, b) => (b[1] > a[1] || (b[1] === a[1] && b[0] < a[0]) ? b : a), [0, 0])[0];
   // A real place shows the planes under its own through its holes (the client draws every plane up to the
   // player's): each lower floor flattened a little under the one above it, so the upper one wins where both are.
   const drops: [number, number, number][] = [];
   for (let pl = g.locs ? 0 : g.from.plane; pl <= g.from.plane; pl++) {
     emitTerrain(grid, pl, defs, out, byId);
-    drops.push([out.count, (g.from.plane - pl) * GROUND.planeDrop, pl * GROUND.planeBias]);
+    drops.push([out.count, (g.from.plane - pl) * GROUND.planeDrop - (pl === g.from.plane ? rise : 0), pl * GROUND.planeBias]);
   }
   const floorEnd = out.count;
   // A scene place's loc on another plane (one under a deck, a mast top or palm crown over it, PLANE_SHOWN_BELOW)
@@ -226,7 +242,7 @@ export function buildGroundPatch(
   // it: a pool's far floor and lower planes lie flat at the boss's feet); otherwise locs stand on the flat floor
   // (their own alpha faces join the stream: the rim decides the pass). The light was taken from the real slopes.
   if (rf) for (let i = 0; i < grid.heights.length; i++) grid.heights[i] = Math.min(grid.heights[i]!, ref);
-  else grid.heights.fill(0);
+  else grid.heights.fill(-rise);
   const see = new VertexWriter(1 << 8);
   // An object with an anim of its own is posed per frame by the renderer, not baked in its rest pose.
   const isLive = (l: { id: number; shape: number }): boolean =>
@@ -240,11 +256,10 @@ export function buildGroundPatch(
     const y = grid.heightAt(cx, cz, l.plane) - ref + (lifts.get(l) ?? 0);
     return alpha >= 250 ? [] : [{ id: shown(l), shape: l.shape, rotation: l.rotation, x: cx - hw0, y, z: cz - hh0, alpha }];
   });
-  // A floor decoration of an upper plane modelled wholly under its tile's height (a ship deck's planks, 10..16
-  // units down, over the sea one plane below): flattened, the lower plane's floor would cover it, so it is raised
-  // to its tile's height.
+  // A floor decoration of an upper plane other than `from`'s (that one has `rise`) modelled wholly under its tile's
+  // height: flattened, the lower plane's floor would cover it, so it is raised to its tile's height.
   const sunkDecor = (l: LocPlacement, m: LitModel): LitModel => {
-    if (l.shape !== GROUND_DECOR || l.plane === 0 || lifts.has(l) || rf) return m;
+    if (l.shape !== GROUND_DECOR || l.plane === 0 || lifts.has(l) || rf || (rise && l.plane === g.from.plane)) return m;
     let top = Infinity;
     for (let v = 0; v < m.vertexCount; v++) top = Math.min(top, m.vy[v]!);
     return top > 0 && top < Infinity ? { ...m, vy: m.vy.map((y) => y - top) } : m;
@@ -292,7 +307,7 @@ export function buildGroundPatch(
     ...(rf ? {
       heightAt: (x: number, z: number): number =>
         (Math.abs(x) > hw || Math.abs(z) > hh ? 0 : Math.min(0, grid.heightAt(x + hw, z + hh, g.from.plane) - ref)),
-    } : {}),
+    } : rise ? { heightAt: (x: number, z: number): number => (Math.abs(x) > hw || Math.abs(z) > hh ? 0 : -rise) } : {}),
     ...(live.length ? { live } : {}),
   };
   const r0 = Math.max(0, 1 - g.fade / (Math.min(g.w, g.h) / 2));
