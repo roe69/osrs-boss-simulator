@@ -67,6 +67,8 @@ export interface SceneActor {
    * looping one seq are not in step. Default 0. One-shot step seqs keep their tick.
    */
   readonly seqPhase?: number;
+  /** false: left out of the camera fit, its walks too (a pet beside a player): the scene frames as without it. */
+  readonly fit?: boolean;
 }
 
 /**
@@ -446,6 +448,7 @@ export function parseScene(data: unknown): { scene: StageScene } | { error: stri
     if (a.hp !== undefined && !(typeof a.hp === 'number' && Number.isInteger(a.hp) && a.hp >= 1 && a.hp <= 9999 && isPlayer)) return err(`${w}: hp is a player's hitpoints, 1..9999`);
     if (a.arrive !== undefined && !(Number.isInteger(a.arrive) && (a.arrive as number) >= 0 && (a.arrive as number) <= SCENE_LIMITS.once)) return err(`${w}: arrive is a scene tick, 0..${SCENE_LIMITS.once}`);
     if (a.seqPhase !== undefined && !(Number.isInteger(a.seqPhase) && (a.seqPhase as number) >= 0 && (a.seqPhase as number) <= SCENE_LIMITS.phase)) return err(`${w}: seqPhase is client cycles, 0..${SCENE_LIMITS.phase}`);
+    if (a.fit !== undefined && typeof a.fit !== 'boolean') return err(`${w}: fit is a boolean`);
     if (a.look !== undefined) {
       const l = a.look;
       const bad = isObj(l) ? Object.keys(l).find((k) => !['female', 'skin', 'hair', 'style', 'beard', ...PART_FIELDS, 'torsoColor', 'legsColor', 'feetColor'].includes(k)) : 'look';
@@ -816,12 +819,14 @@ export function sceneProps(
     return [...framed, ...props.filter((p) => !p.loose).map((p) => ({ ...p, aim: true }))];
   }
   for (const st of s.steps ?? []) for (const a of st.marks?.tiles ?? []) at(a, 64 * k, 0, false, false, true);
+  const unfit = new Set((s.actors ?? []).filter((a) => a.fit === false).map((a) => a.id));
   for (const a of s.actors ?? []) {
+    if (unfit.has(a.id)) continue;
     const n = a.npc === undefined ? 1 : Math.max(1, npcSize(a.npc));
     for (const p of a.path?.length ? a.path : [a.at]) at(p, n * 64 * k, Math.max(PLAYER_TOP, n * T) * k, false, a.player !== undefined);
   }
   // A boss move's `to` is an offset from its home, not a scene tile.
-  for (const st of s.steps ?? []) if (st.move && st.actor !== 'boss') at(st.move.to, 64 * k, PLAYER_TOP * k, true);
+  for (const st of s.steps ?? []) if (st.move && st.actor !== 'boss' && !unfit.has(st.actor ?? '')) at(st.move.to, 64 * k, PLAYER_TOP * k, true);
   for (const it of s.items ?? []) {
     const top = ((it.height ?? 96) + 64) * k, r = 32 * k * ((it.scale ?? 128) / 128);
     const o = it.orbit;

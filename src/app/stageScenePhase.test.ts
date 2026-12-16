@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { SCENE_LIMITS, createScenePlayer, parseScene, type SceneAnchor, type SceneDefs } from './stageScene';
+import { SCENE_LIMITS, createScenePlayer, parseScene, sceneProps, type SceneAnchor, type SceneDefs } from './stageScene';
 
 const DEFS: SceneDefs = {
   obj: () => undefined,
@@ -9,7 +9,7 @@ const DEFS: SceneDefs = {
 };
 const BOSS: SceneAnchor = { tile: { x: 100, y: 100, plane: 0 }, size: 4, orientation: 0, key: 'n4', attackSeq: 555, scale: 1 };
 
-describe('actor seqPhase: a looping seq out of step with the others', () => {
+describe('actor seqPhase and fit', () => {
   it('carries the phase onto the actor view, none when unset', () => {
     const r = parseScene({
       loop: 8,
@@ -28,6 +28,19 @@ describe('actor seqPhase: a looping seq out of step with the others', () => {
     expect(of('b').basePhase).toBeUndefined();
     expect(of('pet').basePhase).toBe(12);
     expect(of('pet').baseSeq).toBe(77);
+  });
+
+  it('leaves a fit: false actor and its walks out of the camera fit', () => {
+    const base = { loop: 8, actors: [{ id: 'me', player: [], at: [0, 0] }], steps: [] as unknown[] };
+    const withPet = {
+      ...base,
+      actors: [...base.actors, { id: 'pet', npc: 5, at: [3, 2], fit: false }],
+      steps: [{ at: 2, actor: 'pet', move: { to: [-4, 3] } }],
+    };
+    const a = parseScene(base), b = parseScene(withPet);
+    if ('error' in a || 'error' in b) throw new Error('parse');
+    expect(sceneProps(b.scene, 3, 1)).toEqual(sceneProps(a.scene, 3, 1));
+    expect('error' in parseScene({ ...withPet, actors: [{ id: 'p', npc: 5, at: [0, 0], fit: 'no' }], steps: [] })).toBe(true);
   });
 
   it('refuses a phase that is not whole client cycles in range', () => {

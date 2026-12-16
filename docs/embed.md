@@ -288,6 +288,7 @@ The front boss is never scaled. Orientations are JAU11 (0 south, 512 west, 1024 
       hidden?: true,
       arrive?: 6,           // the scene tick it first shows on (below)
       seqPhase?: 0,         // client cycles its stand / walk loop runs ahead of the shared clock (below)
+      fit?: false,          // left out of the camera fit, its walks too (below)
       name?: 'Zezima' },    // a player's name in the right-click menu (above)
     { id: 'pet', npc: 12159, at: [2, 0] },
   ],
@@ -386,6 +387,8 @@ The front boss is never scaled. Orientations are JAU11 (0 south, 512 west, 1024 
 - `seqPhase` (actors, 0..6000 client cycles): the actor's looping seq (its `seq`, a player's stand, an npc's stand
   or walk) is posed that many cycles ahead of the clock every actor shares, so several actors looping one seq are
   not in step. One-shot step seqs still start on their tick.
+- `fit: false` (actors): the camera fit leaves out the actor and its `move` targets, so adding a small extra (a pet
+  following a player) frames the scene exactly as without it. It is still drawn, collides and is listed in `sim:actors`.
 - `overhead` puts a prayer icon over the actor's head as the game draws one (the headicon sprite 440, frame by name
   as the engine's npc headicons, `OVERHEAD_FRAME`; `'missiles'` is `'ranged'`). The actor's own holds from each
   loop start; a step's `overhead` changes it to the end of the loop, `null` clears it. The boss takes none.
