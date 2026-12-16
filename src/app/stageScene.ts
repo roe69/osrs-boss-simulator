@@ -363,19 +363,34 @@ const DROP_REST = 24, BEAM_LAG = 6;
 /** Share of a tumble's speed the second, square-axis roll turns at (loot.ts `tumbleAt`). */
 const TUMBLE_WOBBLE = 0.41;
 /**
- * Identity kits of the cache (identkit config): male hair 0-9, beards 10-17; female hair 45-55; the female body
- * parts (torso 56, arms 61, hands 67, legs 70, feet 79; no jaw). The colour counts are the game's palettes.
+ * Identity kits of the cache (identkit config): male hair, beards 10-17; female hair; the female body parts (torso 56,
+ * arms 61, hands 67, legs 70, feet 79; no jaw). The colour counts are the game's palettes.
+ * Hair styles: the original kits first (male 0-9, female 0-10), then every later one of the game's hairstyle table
+ * (cache dbrows: name, body type A kit, body type B kit) in its makeover order; names in docs/embed.md. New styles go
+ * at the end: a style index never changes its look.
  */
-const MALE_HAIR = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9], MALE_BEARD = [10, 11, 12, 13, 14, 15, 16, 17];
-const FEMALE_HAIR = [45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55];
+const MALE_HAIR = [
+  0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 129, 130, 131, 132, 133, 134, 151, 144, 145, 146, 147, 148, 149, 150, 221, 222, 223,
+  224, 225, 226, 227, 228, 229, 230, 231, 232, 233, 201, 202, 216, 217, 203, 204, 205, 206, 207, 208, 209, 210, 211, 212,
+  213, 214, 215, 218, 219, 220,
+];
+const MALE_BEARD = [10, 11, 12, 13, 14, 15, 16, 17];
+const FEMALE_HAIR = [
+  45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 174, 175, 120, 176, 177, 178, 128, 179, 152, 180, 181, 182, 183, 184, 185,
+  186, 118, 119, 121, 122, 123, 124, 125, 126, 127, 143, 154, 155, 169, 170, 156, 157, 158, 159, 160, 161, 162, 163,
+  164, 165, 166, 167, 168, 171, 172, 173,
+];
+/** Original hair styles, loaded for every look; a later style's kit is loaded only by a scene that names it. */
+const BASE_HAIR = { male: 10, female: 11 } as const;
+const hairKit = (l: SceneLook): number => (l.female ? FEMALE_HAIR : MALE_HAIR)[l.style ?? 0]!;
 const FEMALE_BODY = [-1, 56, 61, 67, 70, 79];
 /** Body kits by part (torso, arms, hands, legs, feet): the selectable identity kits, male then female. */
 const MALE_PARTS = [[18, 19, 20, 21, 22, 23, 24, 25], [26, 27, 28, 29, 30, 31, 32], [33, 34], [36, 37, 38, 39, 40, 41], [42, 43]] as const;
 const FEMALE_PARTS = [[56, 57, 58, 59, 60], [61, 62, 63, 64, 65, 66], [67, 68], [70, 71, 72, 73, 74, 75, 76, 77, 78], [79]] as const;
 const PART_FIELDS = ['torso', 'arms', 'hands', 'legs', 'feet'] as const;
 const LOOK_LIMITS = { skin: 13, hair: 29, torsoColor: 28, legsColor: 28, feetColor: 5 } as const;
-/** Every kit a look can name (for the manifest). */
-const LOOK_KITS = [...MALE_HAIR, ...MALE_BEARD, ...FEMALE_HAIR, ...FEMALE_BODY.filter((k) => k >= 0), ...MALE_PARTS.flat(), ...FEMALE_PARTS.flat()];
+/** The kits every look may need (for the manifest); a look's own later hair style is added per scene. */
+const LOOK_KITS = [...MALE_HAIR.slice(0, BASE_HAIR.male), ...MALE_BEARD, ...FEMALE_HAIR.slice(0, BASE_HAIR.female), ...FEMALE_BODY.filter((k) => k >= 0), ...MALE_PARTS.flat(), ...FEMALE_PARTS.flat()];
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const isId = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 0 && (v as number) < SCENE_LIMITS.id;
 const isAt = (v: unknown): v is SceneAt =>
@@ -727,9 +742,10 @@ export function sceneManifest(s: StageScene, kits: readonly number[], bas?: (wea
   }
   const g = s.ground;
   const hits = (s.steps ?? []).some((st) => st.hit);
+  const bodies = [...(s.actors ?? []), ...(s.crowd?.looks ?? [])].flatMap((a) => (a.look ? [a.look] : []));
   return {
     npcs: [...npcs], objs: [...objs], seqs: [...seqs], spotAnims: [...spots],
-    kits: [...new Set([...kits, ...((s.actors ?? []).some((a) => a.look) || (s.crowd?.looks ?? []).some((l) => l.look) ? LOOK_KITS : [])])], ...(hits ? { fonts: [SPLAT_FONT] } : {}),
+    kits: [...new Set([...kits, ...(bodies.length ? [...LOOK_KITS, ...bodies.map(hairKit)] : [])])], ...(hits ? { fonts: [SPLAT_FONT] } : {}),
     locs: [...new Set([...(s.locs ?? []), ...(s.decor ?? [])].map((l) => l.loc))], sprites: [...sprites],
     ...(g && !g.place ? { floors: regionsUnder({ x: g.from[0], y: g.from[1] }, g.size[0], g.size[1]) } : {}),
     ...(g?.place ? { places: [{ from: { x: g.from[0], y: g.from[1], plane: g.from[2] }, w: g.size[0], h: g.size[1] }] } : {}),
@@ -1138,7 +1154,7 @@ export function sceneAppearance(items: readonly number[], defs: SceneDefs, stand
   let kits = defs.kits;
   if (look) {
     const female = look.female === true;
-    const hair = female ? FEMALE_HAIR[look.style ?? 0]! : MALE_HAIR[look.style ?? 0]!;
+    const hair = hairKit(look);
     kits = female
       ? [hair, ...FEMALE_BODY]
       : defs.kits.map((k, i) => (i === 0 ? hair : i === 1 && look.beard !== undefined ? (look.beard < 0 ? -1 : MALE_BEARD[look.beard]!) : k));

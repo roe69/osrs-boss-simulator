@@ -14,6 +14,10 @@ describe('body colours', () => {
     const out = applyBodyColors(m, [1, 0, 0, 0, 5]);
     expect(Array.from(out.faceColors)).toEqual([6806, 107, 1234]);
   });
+  it('paints the second hair shade at hair colour 0 too', () => {
+    const out = applyBodyColors(model([-10304 & 0xffff, 6798]), [0, 0, 0, 0, 0]);
+    expect(Array.from(out.faceColors)).toEqual([6554, 6798]);
+  });
   it('wraps a negative palette value to 16 bits', () => {
     const out = applyBodyColors(model([4550]), [0, 0, 0, 0, 11]);
     expect(out.faceColors[0]).toBe(-31821 & 0xffff);

@@ -232,8 +232,9 @@ describe('player look', () => {
   it('accepts a body and refuses what it cannot draw', () => {
     expect(parseScene(scene({ female: true, skin: 13, hair: 29, style: 10 }))).toHaveProperty('scene');
     expect(parseScene(scene({ skin: 14 }))).toHaveProperty('error');
-    expect(parseScene(scene({ female: true, style: 11 }))).toHaveProperty('error');
-    expect(parseScene(scene({ style: 10 }))).toHaveProperty('error');
+    expect(parseScene(scene({ female: true, style: 57 }))).toHaveProperty('error');
+    expect(parseScene(scene({ style: 57 }))).toHaveProperty('error');
+    expect(parseScene(scene({ style: 1.5 }))).toHaveProperty('error');
     expect(parseScene(scene({ female: true, beard: 0 }))).toHaveProperty('error');
     expect(parseScene(scene({ colour: 1 }))).toHaveProperty('error');
   });
@@ -245,6 +246,24 @@ describe('player look', () => {
     const m = sceneAppearance([], DEFS, 808, { style: 4, beard: -1 });
     expect(m.kits).toEqual([4, -1, 18, 26, 33, 36, 42]);
     expect(sceneAppearance([], DEFS, 808).colors).toEqual([0, 0, 0, 0, 0]);
+  });
+  it('keeps the original hair styles and adds the later ones after them, loading only the ones named', () => {
+    // Originals keep their kits; Long curtains is male 15 (kit 134), female 18 (kit 179), as the game's table.
+    expect(sceneAppearance([], DEFS, 808, { style: 9 }).kits[0]).toBe(9);
+    expect(sceneAppearance([], DEFS, 808, { female: true, style: 10 }).kits[0]).toBe(55);
+    expect(sceneAppearance([], DEFS, 808, { style: 15 }).kits[0]).toBe(134);
+    expect(sceneAppearance([], DEFS, 808, { female: true, style: 18 }).kits[0]).toBe(179);
+    expect(sceneAppearance([], DEFS, 808, { style: 56 }).kits[0]).toBe(220);
+    expect(sceneAppearance([], DEFS, 808, { female: true, style: 56 }).kits[0]).toBe(173);
+    const s = parseScene(scene({ style: 15 }));
+    if (!('scene' in s)) throw new Error(s.error);
+    const kits = sceneManifest(s.scene, []).kits ?? [];
+    expect(kits).toContain(134);
+    expect(kits).toContain(9);
+    expect(kits).not.toContain(220);
+    const plain = parseScene(scene({ style: 3 }));
+    if (!('scene' in plain)) throw new Error(plain.error);
+    expect(Math.max(...(sceneManifest(plain.scene, []).kits ?? []))).toBeLessThan(100);
   });
   it('accepts everyday clothes within each part and palette, per sex', () => {
     expect(parseScene(scene({ torso: 7, arms: 6, hands: 1, legs: 5, feet: 1, torsoColor: 28, legsColor: 28, feetColor: 5 }))).toHaveProperty('scene');

@@ -25,7 +25,7 @@ export const BODY_COLOR_COUNTS: readonly number[] = PALETTE.map((p) => p.length)
 
 const u16 = (v: number): number => v & 0xffff;
 
-/** The model with every nonzero body colour applied; the same model when all are 0. */
+/** The model with every nonzero body colour (and hair colour 0's second shade) applied; else the same model. */
 export function applyBodyColors(m: ModelData, colors: readonly number[]): ModelData {
   const find: number[] = [], replace: number[] = [];
   for (let i = 0; i < PALETTE.length; i++) {
@@ -35,7 +35,9 @@ export function applyBodyColors(m: ModelData, colors: readonly number[]): ModelD
       replace.push(u16(PALETTE[i]![c]!));
     }
     const p2 = PALETTE2[i];
-    if (p2 && c > 0 && c < p2.length) {
+    // Colour 0 repaints the second shade too where it differs: the later hair kits carry a magenta placeholder there.
+    const shade0 = c === 0 && p2 !== undefined && p2[0] !== BASE2[i] && m.faceColors?.includes(u16(BASE2[i]!));
+    if (p2 && (c > 0 || shade0) && c < p2.length) {
       find.push(u16(BASE2[i]!));
       replace.push(u16(p2[c]!));
     }

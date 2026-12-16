@@ -283,7 +283,7 @@ The front boss is never scaled. Orientations are JAU11 (0 south, 512 west, 1024 
       beside?: '<loc or actor>' | 'boss', // stands next to that prop and faces it (below); not with path
       overhead?: 'melee' | 'missiles' | 'magic' | ..., // overhead prayer icon (below)
       hp?: 99,              // a player's hitpoints: a health bar from its first hit (below)
-      look?: { female?: boolean, skin?: 0..13, hair?: 0..29, style?: 0..9 | 0..10, beard?: -1..7,
+      look?: { female?: boolean, skin?: 0..13, hair?: 0..29, style?: 0..56, beard?: -1..7,
              torso?, arms?, hands?, legs?, feet?, torsoColor?: 0..28, legsColor?: 0..28, feetColor?: 0..5 }, // a player's body (below)
       hidden?: true,
       arrive?: 6,           // the scene tick it first shows on (below)
@@ -352,12 +352,26 @@ The front boss is never scaled. Orientations are JAU11 (0 south, 512 west, 1024 
 - `look` gives a player a body: `female` the female kits (hair style 45-55, torso 56, arms 61, hands 67, legs 70,
   feet 79, no beard; the worn items use their female models), `skin` 0..13 and `hair` 0..29 index the game's body colour
   palettes (0 = the colour the kits carry; the repaint covers the whole body, worn items included, as the client's
-  does: `src/render/bodyColors.ts`), `style` a hair style (male kits 0-9, female 0-10 of the list above), `beard` a male
+  does: `src/render/bodyColors.ts`), `style` a hair style 0..56 (table below), `beard` a male
   beard (kits 10-17 as 0..7, -1 = clean shaven, absent = the default one). Everyday clothes are the game's body kits,
   worn where no item covers them: `torso` (male kits 18-25 as 0..7, female 56-60 as 0..4), `arms` (male 26-32 as 0..6,
   female 61-66 as 0..5), `hands` (33-34 / 67-68 as 0..1), `legs` (male 36-41 as 0..5, female 70-78 as 0..8), `feet`
   (42-43 as 0..1, female 79 only 0); `torsoColor` (also the arms) and `legsColor` 0..28 and `feetColor` 0..5 index the
   character creator's palettes (`bodyColors.ts`; 0 = the kit's own colour). Without `look` the player is the default man. A `wear` step keeps its actor's look.
+- Hair styles (`look.style`; names and kits from the game's hairstyle table in the cache, body type A = male kit,
+  B = female kit). The originals come first, so an index never changes its look; a later style's kit loads only when a
+  scene names it. Male / female index (kit):
+  Bald 0 (0) / 0 (45), Dreadlocks 1 (1) / 2 (47), Long 2 (2) / 3 (48), Medium 3 (3) / 4 (49), Tonsure 4 (4) / 11 (174),
+  Short 5 (5) / 6 (51), Cropped 6 (6) / 7 (52), Wild spikes 7 (7) / 8 (53), Spikes 8 (8) / 9 (54), Mohawk 9 (9) / 12 (175),
+  Bun 24 (221) / 1 (46), Pigtails 25 (222) / 5 (50), Earmuffs 26 (223) / 10 (55); from here male and female share the
+  order, male index first: Wind braids 10 / 13, Quiff 11 / 14, Samurai 12 / 15, Princely 13 / 16, Curtains 14 / 17,
+  Long curtains 15 / 18, Front split 16 / 19, Tousled 17 / 20, Side wedge 18 / 21, Front wedge 19 / 22, Front spikes
+  20 / 23, Frohawk 21 / 24, Rear skirt 22 / 25, Queue 23 / 26, Side pony 27, Curls 28, Ponytail 29, Braids 30,
+  Bunches 31, Bob 32, Layered 33, Straight 34, Straight braids 35, Two-back 36, Mullet 37, Undercut 38, Low bun 39,
+  Messy bun 40, Pompadour 41, Afro 42, Short locs 43, Spiky mohawk 44, Slicked mohawk 45, Long quiff 46, Short choppy
+  47, Side afro 48, Punk 49, Half-shaved 50, Fremennik 51, Elven 52, Medium coils 53, High ponytail 54, Plaits 55,
+  High bunches 56 (both). The kits are `MALE_HAIR` / `FEMALE_HAIR` in `src/app/stageScene.ts`. A style's hat variant
+  (the game swaps 14 of them under a head item) is not drawn: a head item hides the hair as before.
 - Arena floor: when the scene stands in a boss's arena (`arena=1`, no `ground` of its own, not `fixed`) every
   non-melee actor's tile, every `move` target and every `path` tile is moved to the nearest tile the arena's map
   collision lets a player stand on (walls, rocks and pools are not; `standable`, `SceneAnchor.floor`, searched up to
