@@ -270,8 +270,10 @@ alpha pass per level per zone with temp (dynamic) alpha models interleaved by po
   - Loc shadows (castsShadow = not op 64): shape 0 wall 50 on the two corners of its side, shapes
     1/3 50 on one corner, shapes 10/11 `min(30, XYZMag / 4)` (15 for an animated or merge-normals loc) over
     every footprint corner. Locs spawned after the map build do not change it (the light is built once).
-  - Overlay shapes: the 2D masks `TILE_SHAPE_2D` with the rotation fixups for 9/10/11 [RL MapImageDumper.java];
-    the client's 3D shape vertex tables are not ported (UNVERIFIED sub-tile edges).
+  - Overlay shapes: the client's tile shape tables, shape = overlay path + 1 (`tileShape`): up to 6 points per
+    tile out of 16 (corners, edge middles, inner points), each taking the height, colour and light of one corner
+    or the `(a + b) >> 1` mean of two, and triangles marked overlay or underlay; a rotation steps the points round.
+    Coasts and path edges are those triangles' diagonals.
   - Default palette brightness in the client is 0.8 (`ClientPreferences`); the sim defaults to 0.6.
 - Tile height lookup inside a tile (for actor y): bilinear between the 4 corner heights with the bridge-flag
   plane shift [RL Perspective.getTileHeight].

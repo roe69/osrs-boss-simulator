@@ -1,6 +1,6 @@
 // Terrain from MapSquare (docs/render.md 8). Tile colours and corner light as the game client builds them
 // (11x11 underlay blend, one colour per tile, corner light 96 + L.N / 213 minus loc
-// shadows); overlay shapes from RuneLite MapImageDumper's 4x4 TILE_SHAPE_2D masks (BSD-2).
+// shadows); overlay shapes as the client's tile shape triangles (tileShape).
 // Heights interpolate as Perspective.getTileHeight.
 
 import { REGION_SIZE, TILE_UNITS, regionIdOf, tileIndex, type MapSquare, type OverlayDef, type TextureDef, type UnderlayDef } from '../shared';
@@ -255,46 +255,58 @@ export function addLocShadow(
   }
 }
 
-/** 4x4 overlay masks, [shape 1..8][rotation], 1 = overlay; from MapImageDumper.genTileShapes1..8. */
-export const TILE_SHAPES: readonly (readonly Uint8Array[])[] = buildShapes();
+/**
+ * The game client's tile shapes (overlay path + 1; 0 = all underlay, 1 = all overlay): the point ids a shape uses
+ * (POINTS) and its triangles as (overlay?, a, b, c) over that list. A coast's diagonal is these triangles' edges.
+ */
+const SHAPE_POINTS: readonly (readonly number[])[] = [
+  [1, 3, 5, 7], [1, 3, 5, 7], [1, 3, 5, 7], [1, 3, 5, 7, 6], [1, 3, 5, 7, 6], [1, 3, 5, 7, 6], [1, 3, 5, 7, 6],
+  [1, 3, 5, 7, 2, 6], [1, 3, 5, 7, 2, 8], [1, 3, 5, 7, 2, 8], [1, 3, 5, 7, 11, 12], [1, 3, 5, 7, 11, 12], [1, 3, 5, 7, 13, 14],
+];
+const SHAPE_FACES: readonly (readonly number[])[] = [
+  [0, 1, 2, 3, 0, 0, 1, 3], [1, 1, 2, 3, 1, 0, 1, 3], [0, 1, 2, 3, 1, 0, 1, 3], [0, 0, 1, 2, 0, 0, 2, 4, 1, 0, 4, 3],
+  [0, 0, 1, 4, 0, 0, 4, 3, 1, 1, 2, 4], [0, 0, 4, 3, 1, 0, 1, 2, 1, 0, 2, 4], [0, 1, 2, 4, 1, 0, 1, 4, 1, 0, 4, 3],
+  [0, 4, 1, 2, 0, 4, 2, 5, 1, 0, 4, 5, 1, 0, 5, 3], [0, 4, 1, 2, 0, 4, 2, 3, 0, 4, 3, 5, 1, 0, 4, 5],
+  [0, 0, 4, 5, 1, 4, 1, 2, 1, 4, 2, 3, 1, 4, 3, 5],
+  [0, 0, 1, 5, 0, 1, 4, 5, 0, 1, 2, 4, 1, 0, 5, 3, 1, 5, 4, 3, 1, 4, 2, 3],
+  [1, 0, 1, 5, 1, 1, 4, 5, 1, 1, 2, 4, 0, 0, 5, 3, 0, 5, 4, 3, 0, 4, 2, 3],
+  [1, 0, 5, 4, 1, 0, 1, 5, 0, 0, 4, 3, 0, 4, 5, 3, 0, 5, 2, 3, 0, 1, 2, 5],
+];
+/**
+ * Point ids 1..16 (1, 3, 5, 7 the sw, se, ne, nw corners; 2, 4, 6, 8 the edge middles; 9..12 halfway from those to
+ * the centre; 13..16 the quarter points): fraction east, fraction north, and the two corners (0 sw, 1 se, 2 ne,
+ * 3 nw) whose height, colour and light it takes as `(a + b) >> 1`. An inner point takes its edge middle's or
+ * corner's values, as the client does.
+ */
+const POINTS: readonly (readonly [number, number, number, number])[] = [
+  [0, 0, 0, 0], [0.5, 0, 0, 1], [1, 0, 1, 1], [1, 0.5, 1, 2], [1, 1, 2, 2], [0.5, 1, 2, 3], [0, 1, 3, 3], [0, 0.5, 3, 0],
+  [0.5, 0.25, 0, 1], [0.75, 0.5, 1, 2], [0.5, 0.75, 2, 3], [0.25, 0.5, 3, 0],
+  [0.25, 0.25, 0, 0], [0.75, 0.25, 1, 1], [0.75, 0.75, 2, 2], [0.25, 0.75, 3, 3],
+];
 
-function buildShapes(): Uint8Array[][] {
-  const S = 4;
-  type Rule = [boolean, boolean, (o: number, i: number) => boolean];
-  const mk = ([oAsc, iAsc, pred]: Rule): Uint8Array => {
-    const m = new Uint8Array(S * S);
-    let k = 0;
-    for (let a = 0; a < S; a++) {
-      const o = oAsc ? a : S - 1 - a;
-      for (let b = 0; b < S; b++) {
-        const i = iAsc ? b : S - 1 - b;
-        m[k++] = pred(o, i) ? 1 : 0;
-      }
-    }
-    return m;
-  };
-  const T = true, F = false;
-  const rules: Rule[][] = [
-    [[T, T, (o, i) => i <= o], [F, T, (o, i) => i <= o], [T, T, (o, i) => i >= o], [F, T, (o, i) => i >= o]],
-    [[F, T, (o, i) => i <= o >> 1], [T, T, (o, i) => i >= o << 1], [T, F, (o, i) => i <= o >> 1], [F, F, (o, i) => i >= o << 1]],
-    [[F, F, (o, i) => i <= o >> 1], [F, T, (o, i) => i >= o << 1], [T, T, (o, i) => i <= o >> 1], [T, F, (o, i) => i >= o << 1]],
-    [[F, T, (o, i) => i >= o >> 1], [T, T, (o, i) => i <= o << 1], [T, F, (o, i) => i >= o >> 1], [F, F, (o, i) => i <= o << 1]],
-    [[F, F, (o, i) => i >= o >> 1], [F, T, (o, i) => i <= o << 1], [T, T, (o, i) => i >= o >> 1], [T, F, (o, i) => i <= o << 1]],
-    [[T, T, (_o, i) => i <= S / 2], [T, T, (o) => o <= S / 2], [T, T, (_o, i) => i >= S / 2], [T, T, (o) => o >= S / 2]],
-    [[T, T, (o, i) => i <= o - S / 2], [F, T, (o, i) => i <= o - S / 2], [F, F, (o, i) => i <= o - S / 2], [T, F, (o, i) => i <= o - S / 2]],
-    [[T, T, (o, i) => i >= o - S / 2], [F, T, (o, i) => i >= o - S / 2], [F, F, (o, i) => i >= o - S / 2], [T, F, (o, i) => i >= o - S / 2]],
-  ];
-  return rules.map((r) => r.map(mk));
+/** One tile shape turned: its points (POINTS rows) and triangles (overlay?, a, b, c indices into `points`). */
+export interface TileShape {
+  readonly points: readonly (readonly [number, number, number, number])[];
+  readonly faces: readonly (readonly [boolean, number, number, number])[];
 }
 
-/** Mask for an overlay path 1..12 and rotation (MapImageDumper convertTileShape / convertTileRotation). */
-export function overlayMask(path: number, rotation: number): Uint8Array | null {
-  if (path === 0) return null;
-  let r = rotation & 3;
-  if (path === 9) r = (r + 1) & 3;
-  if (path === 10 || path === 11) r = (r + 3) & 3;
-  const shape = path !== 9 && path !== 10 ? (path === 11 ? 8 : path) : 1;
-  return TILE_SHAPES[shape - 1]?.[r] ?? null;
+/**
+ * Shape 0..12 (overlay path + 1) turned `rotation` quarter turns (se -> sw), as the client builds it: edge and inner
+ * point ids step round, and a triangle's corner indices step back by the rotation.
+ */
+export function tileShape(shape: number, rotation: number): TileShape {
+  const r = rotation & 3;
+  const points = SHAPE_POINTS[shape]!.map((id) => {
+    let p = id;
+    if ((p & 1) === 0 && p <= 8) p = ((p - 2 * r - 1) & 7) + 1;
+    else if (p > 8 && p <= 12) p = ((p - 9 - r) & 3) + 9;
+    else if (p > 12) p = ((p - 13 - r) & 3) + 13;
+    return POINTS[p - 1]!;
+  });
+  const f = SHAPE_FACES[shape]!, faces: [boolean, number, number, number][] = [];
+  const turn = (i: number): number => (i < 4 ? (i - r) & 3 : i);
+  for (let i = 0; i < f.length; i += 4) faces.push([f[i] === 1, turn(f[i + 1]!), turn(f[i + 2]!), turn(f[i + 3]!)]);
+  return { points, faces };
 }
 
 /**
@@ -323,56 +335,36 @@ export function emitTerrain(
         const layer = def && def.texture >= 0 && textureLayer ? textureLayer(def.texture) : -1;
         if (layer >= 0) otex = layer + 1;
       }
-      const mask = ov > 0 ? overlayMask(g.paths[t]!, g.rotations[t]!) : null;
-      // Colour at (fx, fz) across the tile: bilinear corner light over the tile's one underlay colour (the
-      // client shades the same blended HSL at all four corners).
-      const colourAt = (fx: number, fz: number, base: number | null): number => {
-        const l = bilerp(light, fx, fz);
-        const hsl = base ?? (own >= 0 ? own : 0);
-        return shade(hsl, Math.round(l));
+      // Corner colours: the one blended underlay HSL (or the overlay's) shaded by each corner's light; a textured
+      // overlay carries the light level 2..126 the shader multiplies the texel by.
+      const under = own >= 0 ? light.map((l) => shade(own, l)) : null;
+      const over = otex > 0 ? light.map((l) => Math.max(2, Math.min(126, l))) : oc >= 0 ? light.map((l) => shade(oc, l)) : null;
+      const s = tileShape(ov > 0 ? g.paths[t]! + 1 : 0, g.rotations[t]!);
+      const vertex = (p: readonly [number, number, number, number], cols: readonly number[], tex: number): void => {
+        const [fx, fz, a, b] = p;
+        const h = (hgt[a]! + hgt[b]!) >> 1, c = (cols[a]! + cols[b]!) >> 1;
+        if (tex > 0) out.push((x + fx) * T, h, (y + fz) * T, packAbhsl(0, 0, c), tex, Math.round(fx * 256), Math.round(fz * 256), 0);
+        else out.push((x + fx) * T, h, (y + fz) * T, packAbhsl(0, 0, c), 0, 0, 0, 1);
       };
-      const quad = (x0: number, z0: number, x1: number, z1: number, base: number | null, tex = 0): void => {
-        const p = [[x0, z0], [x1, z0], [x1, z1], [x0, z1]] as const;
-        // Textured: the colour slot carries the light level 2..126 the shader multiplies the texel by.
-        const col = (fx: number, fz: number): number =>
-          tex > 0 ? Math.max(2, Math.min(126, Math.round(bilerp(light, fx, fz)))) : colourAt(fx, fz, base);
-        const v = p.map(([fx, fz]) => [(x + fx) * T, bilerp(hgt, fx, fz), (y + fz) * T, col(fx, fz), fx, fz] as const);
-        // Two triangles ne,nw,se and sw,se,nw (SceneUploader order).
-        for (const i of [2, 3, 1, 0, 1, 3]) {
-          const q = v[i]!;
-          if (tex > 0) out.push(q[0], q[1], q[2], packAbhsl(0, 0, q[3]), tex, Math.round(q[4] * 256), Math.round(q[5] * 256), 0);
-          else out.push(q[0], q[1], q[2], packAbhsl(0, 0, q[3]), 0, 0, 0, 1);
-        }
+      if (s.points.length === 4 && s.faces.every(([o]) => o === s.faces[0]![0])) {
+        // A whole tile of one kind: the client's quad, triangles ne,nw,se and sw,se,nw (SceneUploader order).
+        const cols = s.faces[0]![0] ? over : under;
+        if (!cols) continue;
+        const tex = s.faces[0]![0] ? otex : 0;
+        for (const i of [2, 3, 1, 0, 1, 3]) vertex(s.points[i]!, cols, tex);
         tris += 2;
-      };
-      if (ov > 0 && !mask) {
-        if (oc >= 0 || otex > 0) quad(0, 0, 1, 1, oc, otex);
         continue;
       }
-      if (!mask) {
-        quad(0, 0, 1, 1, null);
-        continue;
-      }
-      for (let iy = 0; iy < 4; iy++) {
-        for (let ix = 0; ix < 4; ix++) {
-          const isOverlay = mask[iy * 4 + ix] !== 0;
-          // Mask rows run north to south (MapImageDumper draws the image with y flipped).
-          const z0 = (3 - iy) / 4, x0 = ix / 4;
-          if (isOverlay) {
-            if (oc >= 0 || otex > 0) quad(x0, z0, x0 + 0.25, z0 + 0.25, oc, otex);
-          } else if (own >= 0) {
-            quad(x0, z0, x0 + 0.25, z0 + 0.25, null);
-          }
-        }
+      for (const [isOver, a, b, c] of s.faces) {
+        const cols = isOver ? over : under;
+        if (!cols) continue;
+        const tex = isOver ? otex : 0;
+        vertex(s.points[a]!, cols, tex);
+        vertex(s.points[b]!, cols, tex);
+        vertex(s.points[c]!, cols, tex);
+        tris++;
       }
     }
   }
   return tris;
-}
-
-/** Bilinear over corner values [sw, se, ne, nw] at (fx, fz) in 0..1. */
-function bilerp(c: readonly number[], fx: number, fz: number): number {
-  const s = c[0]! + (c[1]! - c[0]!) * fx;
-  const n = c[3]! + (c[2]! - c[3]!) * fx;
-  return s + (n - s) * fz;
 }

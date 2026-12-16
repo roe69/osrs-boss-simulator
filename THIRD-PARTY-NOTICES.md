@@ -130,7 +130,7 @@ licence above:
 - Copyright (c) 2017, Adam <Adam@sigterm.info>: `runelite-api/.../Perspective.java` (`trig.ts`: SINE/COSINE
   tables; `camera.ts`: localToCanvasCpu projection; `terrain.ts`: getTileHeight)
 - Copyright (c) 2016-2017, Adam <Adam@sigterm.info>: `cache/.../MapImageDumper.java` (`terrain.ts`: underlay
-  blend, TILE_SHAPE_2D masks, convertTileShape / convertTileRotation)
+  blend)
 - Copyright (c) 2022 Abex and Copyright 2010 JogAmp Community: `runelite-client/.../plugins/gpu/Mat4.java`
   (`camera.ts`: the infinite reverse-Z projection layout)
 - No per-file header (RuneLite project copyright above): `cache/.../definitions/ModelDefinition.java`

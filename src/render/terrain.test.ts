@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { MapSquare, OverlayDef, UnderlayDef } from '../shared';
 import {
-  TILE_SHAPES, addLocShadow, blendUnderlays, buildGrid, cornerLight, emitTerrain, locShadowAmount, overlayHsl, overlayMask, packFullHsl,
-  packTileHsl, rayTile, type TerrainDefs,
+  addLocShadow, blendUnderlays, buildGrid, cornerLight, emitTerrain, locShadowAmount, overlayHsl, packFullHsl,
+  packTileHsl, rayTile, tileShape, type TerrainDefs, type TileShape,
 } from './terrain';
 import { VertexWriter } from './vertices';
 
@@ -69,22 +69,49 @@ describe('underlay blend (MapImageDumper)', () => {
   });
 });
 
-describe('overlay shapes (TILE_SHAPE_2D)', () => {
-  it('has 8 shapes x 4 rotations of 16 cells', () => {
-    expect(TILE_SHAPES.length).toBe(8);
-    for (const s of TILE_SHAPES) for (const r of s) expect(r.length).toBe(16);
+describe('tile shapes (the client\'s tile triangles)', () => {
+  // Signed area of a triangle over (fraction east, fraction north).
+  const area = (s: TileShape, [, a, b, c]: readonly [boolean, number, number, number]): number => {
+    const [ax, az] = s.points[a]!, [bx, bz] = s.points[b]!, [cx, cz] = s.points[c]!;
+    return ((bx - ax) * (cz - az) - (cx - ax) * (bz - az)) / 2;
+  };
+
+  it('every shape and turn covers the tile once, all triangles wound alike', () => {
+    for (let shape = 0; shape <= 12; shape++) {
+      for (let r = 0; r < 4; r++) {
+        const s = tileShape(shape, r);
+        const areas = s.faces.map((f) => area(s, f));
+        expect(areas.every((a) => a > 0)).toBe(true);
+        expect(areas.reduce((a, b) => a + b, 0)).toBeCloseTo(1, 9);
+      }
+    }
   });
 
-  it('shape 1 is a diagonal half including the diagonal (10 of 16)', () => {
-    const count = (m: Uint8Array): number => m.reduce((a, b) => a + b, 0);
-    for (let r = 0; r < 4; r++) expect(count(TILE_SHAPES[0]![r]!)).toBe(10);
-    expect(overlayMask(0, 0)).toBeNull();
-    expect(overlayMask(9, 0)).toBe(TILE_SHAPES[0]![1]);
+  it('a coast tile is cut on its diagonal, not in steps, and turns with its rotation', () => {
+    // Path 1 (shape 2): overlay sw, se, nw; underlay se, ne, nw. Each a half on the se-nw diagonal.
+    const s = tileShape(2, 0);
+    const corners = (f: readonly [boolean, number, number, number]): string =>
+      f.slice(1).map((i) => s.points[i as number]!.slice(0, 2).join(',')).sort().join(' ');
+    expect(s.faces.map((f) => [f[0], corners(f), area(s, f)])).toEqual([
+      [false, '0,1 1,0 1,1', 0.5],
+      [true, '0,0 0,1 1,0', 0.5],
+    ]);
+    // A quarter turn moves the overlay half from the sw corner to the nw corner.
+    const t = tileShape(2, 1), o = t.faces.find((f) => f[0])!;
+    expect(o.slice(1).map((i) => t.points[i as number]!.slice(0, 2).join(',')).sort()).toEqual(['0,0', '0,1', '1,1']);
+  });
+
+  it('shares overlay and underlay over the tile by the shape', () => {
+    const overShare = (shape: number): number => {
+      const s = tileShape(shape, 0);
+      return s.faces.filter((f) => f[0]).reduce((a, f) => a + area(s, f), 0);
+    };
+    expect([0, 1, 2, 3, 4, 5, 6, 7].map(overShare)).toEqual([0, 1, 0.5, 0.25, 0.25, 0.75, 0.75, 0.5]);
   });
 });
 
 describe('emitTerrain', () => {
-  it('draws two triangles per underlay tile, 32 for a split overlay tile', () => {
+  it('draws two triangles per whole tile and the shape\'s triangles for a split one', () => {
     const g = buildGrid([square((x, y) => (x === 0 && y === 0 ? { u: 1, o: 1, path: 1 } : x < 2 && y < 1 ? { u: 1 } : {}))], 37 * 64, 79 * 64);
     const ov: OverlayDef = {
       id: 0, rgb: 0x123456, texture: -1, hideUnderlay: true, secondaryRgb: -1, hue: 10, saturation: 20, lightness: 30,
@@ -92,8 +119,23 @@ describe('emitTerrain', () => {
     };
     const w = new VertexWriter();
     const tris = emitTerrain(g, 0, defs([underlay(0, 0, 0, 100, 1)], [ov]), w);
-    expect(tris).toBe(2 + 32);
+    expect(tris).toBe(2 + 2);
     expect(w.count).toBe(tris * 3);
+  });
+
+  it('gives an edge middle the mean of its corners\' height and colour', () => {
+    // Path 3 (shape 4) uses the north edge middle; corner heights rise east.
+    const g = buildGrid([square((x) => ({ u: 1, o: 1, path: 3, h: -x * 64 }))], 37 * 64, 79 * 64);
+    const ov: OverlayDef = {
+      id: 0, rgb: 0x123456, texture: -1, hideUnderlay: true, secondaryRgb: -1, hue: 10, saturation: 20, lightness: 30,
+      otherHue: 0, otherSaturation: 0, otherLightness: 0,
+    };
+    const w = new VertexWriter();
+    emitTerrain(g, 0, defs([underlay(0, 0, 0, 100, 1)], [ov]), w);
+    const tile = (i: number): boolean => w.pos(i)[0] >= 10 * 128 && w.pos(i)[0] <= 11 * 128 && w.pos(i)[2] >= 10 * 128 && w.pos(i)[2] <= 11 * 128;
+    const mids = [...Array(w.count).keys()].filter((i) => tile(i) && w.pos(i)[0] === 10 * 128 + 64 && w.pos(i)[2] === 11 * 128);
+    expect(mids.length).toBeGreaterThan(0);
+    for (const i of mids) expect(w.pos(i)[1]).toBe((-10 * 64 + -11 * 64) >> 1);
   });
 
   it('a textured overlay draws its texture layer with SceneUploader tile UVs and a light level', () => {
