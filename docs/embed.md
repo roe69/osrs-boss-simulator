@@ -496,7 +496,12 @@ A scene can stand on real ground instead of the bare stage, with a few locs roun
 - `ground.place: [x, y]` makes the patch a real place: the map tile scene tile [0, 0] stands on. The patch then
   draws the map's locs inside it as well (walls, wall decoration, objects and ground decoration, each lying on the
   flattened floor and casting its shadow on it; roofs, shapes 12..21, left out), and the planes under its own
-  through its holes. Laid out facing the nearest cardinal way and turned the rest as every non-fixed scene (above),
+  through its holes. Locs of the other planes are drawn as the game shows them with roofs hidden: those of a lower
+  plane that rise over the place plane's floor (a ship's hull under its deck), and of a higher plane those on tiles
+  flagged to show from below (settings bit 8: a mast top, a palm's crown; an upper storey is not), each at its own
+  ground's height over the place plane's. A multiloc (a loc whose look a varbit or varp picks) draws its form for
+  value 0, the game's look before the server sets one. Wall decoration of shapes 5..8 is pushed off its wall or
+  diagonal as the game does. A scene loc on a map object's tile stands in only for an object of the place's plane. Laid out facing the nearest cardinal way and turned the rest as every non-fixed scene (above),
   every prop stands on its own map tile on any slot. Map tile (x, y)
   is scene tile `placeAt(place, view, [x, y])` (`src/app/stageScene.ts`: [x - px, py - y] for view 0); a prop
   bigger than a tile names its SW map tile (so does a `move` or `path` tile of an npc bigger than a tile); loc `rotation` and a numeric `face` are the map's. A scene loc on a

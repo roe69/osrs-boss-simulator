@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Assets, LocDef, ModelData, PlayerAppearance, SpotAnimDef } from '../shared';
-import { DIAGONAL_YAW, ModelStore, locModelIds, mergeModels, seqHands, transformModel } from './models';
+import { DIAGONAL_YAW, ModelStore, locModelIds, mergeModels, seqHands, transformModel, wallDecorParts } from './models';
 import { testModel } from './testModel';
 
 const tri = testModel({ verts: [[100, 0, 0], [0, -50, 0], [0, 0, 100]], faces: [[0, 1, 2]] });
@@ -48,6 +48,23 @@ describe('loc models', () => {
     expect(m.vertexX[0]).toBe(70);
     expect(m.vertexZ[0]).toBe(-71);
     expect(m.vertexY[1]).toBe(-50);
+  });
+
+  it('builds wall decoration shapes 4..8 from shape-4 models, pushed off what they hang on', () => {
+    // Shape 5 on a west wall (rotation 0): 16 + 1 east of the tile centre; on a north wall with displacement 30: 31 south.
+    expect(wallDecorParts(5, 0, undefined)).toEqual([{ rotation: 0, dx: 17, dz: 0 }]);
+    expect(wallDecorParts(5, 1, 30)).toEqual([{ rotation: 1, dx: 0, dz: -31 }]);
+    expect(wallDecorParts(4, 2, 30)).toEqual([{ rotation: 2, dx: -1, dz: 0 }]);
+    // Diagonals draw the model turned onto the diagonal (rotation + 4); 8 = the outer side and the inner one.
+    expect(wallDecorParts(6, 0, undefined)).toEqual([{ rotation: 4, dx: 9, dz: -9 }]);
+    expect(wallDecorParts(7, 0, undefined)).toEqual([{ rotation: 6, dx: -1, dz: 1 }]);
+    expect(wallDecorParts(8, 1, 20)).toEqual([{ rotation: 5, dx: -11, dz: -11 }, { rotation: 7, dx: 1, dz: 1 }]);
+    expect(wallDecorParts(10, 0, undefined)).toEqual([]);
+    // A rotation 4..7 shape-4 model: mirrored, turned 45 degrees and moved (45, -45) before its quarter turns.
+    const d = { models: [{ model: 7, shape: 4 }], modelSizeX: 128, modelSizeHeight: 128, modelSizeY: 128,
+      offsetX: 0, offsetHeight: 0, offsetY: 0, ambient: 0, contrast: 0, recolor: null, retexture: null } as unknown as LocDef;
+    const m = new ModelStore({ loc: () => d, model: () => tri } as unknown as Assets).loc(1, 4, 4)!;
+    expect([m.vx[0], m.vz[0]]).toEqual([70 + 45, -71 - 45]);
   });
 });
 

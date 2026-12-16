@@ -172,6 +172,39 @@ export function s16(v: number): number {
 
 /** Shape 11 (diagonal centrepiece) draws shape 10's models turned 45 degrees, JAU11. */
 export const DIAGONAL_YAW = 256;
+/** How far a diagonal wall decoration's model is moved (x, z) before its quarter turns (ObjectComposition model build). */
+const DIAGONAL_SHIFT = [45, -45] as const;
+
+/** (x, z) turned by `rotation` quarter turns, the rule transformModel turns vertices by. */
+function quarterTurn(x: number, z: number, rotation: number): [number, number] {
+  for (let r = 0; r < (rotation & 3); r++) [x, z] = [z, -x];
+  return [x, z];
+}
+
+/** Off-wall push per rotation of straight (shapes 4, 5) and diagonal (6..8) wall decoration, x and z (client tables). */
+const DECOR_X = [1, 0, -1, 0], DECOR_Z = [0, -1, 0, 1];
+const DIAG_X = [1, -1, -1, 1], DIAG_Z = [-1, -1, 1, 1];
+
+/**
+ * The models a wall decoration placement draws, as the client loads shapes 4..8: shape-4 models at `rotation` (4..7 =
+ * turned onto the diagonal, ModelStore.loc), moved (dx, dz) units off the tile centre (z north). `disp` = the
+ * decorDisplacement of what it hangs on, on the same tile (shape 5: the wall, shapes 6 / 8: the object), undefined
+ * with none: shape 5 sits disp + 1 (default 16 + 1) off its wall, 6 and 8 disp / 2 + 1 (default 8 + 1) off the
+ * diagonal, 4 and 7 one unit. The client draws only the camera's side of a diagonal pair (shape 8); the sim both.
+ */
+export function wallDecorParts(shape: number, rotation: number, disp: number | undefined): { rotation: number; dx: number; dz: number }[] {
+  const r = rotation & 3, r2 = (r + 2) & 3;
+  const off = shape === 5 ? (disp ?? 16) + 1 : shape === 6 || shape === 8 ? (disp === undefined ? 8 : disp >> 1) + 1 : 1;
+  const diag = (q: number, k: number): { rotation: number; dx: number; dz: number } => ({ rotation: q + 4, dx: k * DIAG_X[q]!, dz: k * DIAG_Z[q]! });
+  switch (shape) {
+    case 4:
+    case 5: return [{ rotation: r, dx: off * DECOR_X[r]!, dz: off * DECOR_Z[r]! }];
+    case 6: return [diag(r, off)];
+    case 7: return [diag(r2, 1)];
+    case 8: return [diag(r, off), diag(r2, 1)];
+    default: return [];
+  }
+}
 
 /**
  * Loc model ids for a placement shape: 11 uses 10's models; the shape-agnostic list (op 5, shape -1) serves
@@ -260,9 +293,14 @@ export class ModelStore {
       const parts = this.parts(locModelIds(def, shape));
       if (!parts) return null;
       const merged = mergeModels(parts);
+      // Wall decoration on a diagonal (rotation 4..7, wallDecorParts): turned 45 degrees and moved (45, -45) before
+      // its quarter turns, as the client builds it.
+      const diag = shape === 4 && rotation > 3;
+      const [dx, dz] = diag ? quarterTurn(DIAGONAL_SHIFT[0], DIAGONAL_SHIFT[1], rotation) : [0, 0];
       const m = transformModel(
         locMirrored(def, shape, rotation) ? mirrorModel(merged) : merged, rotation, def.modelSizeX, def.modelSizeHeight, def.modelSizeY,
-        s16(def.offsetX), s16(def.offsetHeight), s16(def.offsetY), shape === 11 ? DIAGONAL_YAW : 0,
+        s16(def.offsetX) + Math.trunc((dx * def.modelSizeX) / 128), s16(def.offsetHeight), s16(def.offsetY) + Math.trunc((dz * def.modelSizeY) / 128),
+        shape === 11 || diag ? DIAGONAL_YAW : 0,
       );
       return lightModel(m, locLight(def.ambient, def.contrast), def);
     });

@@ -89,7 +89,7 @@ export function decodeLoc(id: number, data: Uint8Array): LocDef {
     else if (op === 70) d.offsetX = r.s16();
     else if (op === 71) d.offsetHeight = r.s16();
     else if (op === 72) d.offsetY = r.s16();
-    else if (op === 77 || op === 92) readMorph(r, op === 92);
+    else if (op === 77 || op === 92) d.morph = readMorph(r, op === 92);
     else if (op === 78) r.skip(4); // u16 sound, u8 distance, u8 retain
     else if (op === 79) {
       r.skip(6); // u16 min, u16 max, u8 distance, u8 retain

@@ -139,6 +139,8 @@ export interface LocDef {
   readonly mirror?: boolean;
   /** Op 64 sets false: the loc casts no shadow on the ground light (class194); absent = true. */
   readonly castsShadow?: boolean;
+  /** Varbit/varp morph table (ops 77/92, last id = the op 92 default or -1); absent = none. */
+  readonly morph?: { readonly varbit: number; readonly varp: number; readonly ids: readonly number[] };
   readonly params: Params;
 }
 

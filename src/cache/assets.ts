@@ -26,7 +26,7 @@ import type {
   TextureDef,
   UnderlayDef,
 } from '../shared';
-import { Archive, ConfigGroup, inPlace, regionsUnder } from '../shared';
+import { Archive, ConfigGroup, inPlace, regionsUnder, shownLoc } from '../shared';
 import { decodeFrame, decodeFramemap, decodeSkeletalAnim, frameFramemapId } from './anim';
 import { CacheArchiveReader } from './archive';
 import { decodeLoc } from './config/loc';
@@ -391,9 +391,13 @@ export class CacheAssetsImpl implements Assets {
     // A real place: every loc inside its rectangle (walls, objects; roofs left out).
     for (const p of places) {
       const ids = new Set<number>();
-      for (const r of regionsUnder(p.from, p.w, p.h)) for (const l of this.squares.get(r)?.locs ?? []) if (inPlace(p, l)) ids.add(l.id);
+      for (const r of regionsUnder(p.from, p.w, p.h)) {
+        const sq = this.squares.get(r);
+        for (const l of sq?.locs ?? []) if (inPlace(p, l, sq!)) ids.add(l.id);
+      }
       for (const id of ids) {
-        const loc = this.loc(id);
+        // A multiloc draws the form it shows by default (`shownLoc`).
+        const loc = this.loc(shownLoc(this.loc(id), id));
         if (!loc) continue;
         // An animated object of the place plays its own anim (stageGround.ts `live`).
         addAll(seqs, [loc.anim]);

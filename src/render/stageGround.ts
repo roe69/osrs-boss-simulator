@@ -2,8 +2,9 @@
 // terrain's own colours and light (terrain.ts) and drawn flat each frame where the scene stands, turned with its
 // slot. Its edge fades out (vertex alpha) and darkens toward the backdrop, so the patch has no hard border.
 
-import { inPlace, regionsUnder, TILE_UNITS, type GroundView, type LocDef, type MapSquare, type PlaceRect } from '../shared';
+import { inPlace, regionsUnder, shownLoc, TILE_UNITS, type GroundView, type LocDef, type LocPlacement, type MapSquare, type PlaceRect } from '../shared';
 import { shade, type LitModel } from './lighting';
+import { wallDecorParts } from './models';
 import { emitStatic, locCentre, xzRadius } from './scene';
 import { addLocShadow, buildGrid, emitTerrain, locShadowAmount, type TerrainDefs } from './terrain';
 import { cos11, sin11 } from './trig';
@@ -99,13 +100,15 @@ export function paintLayers(boxes: readonly (Box | null)[]): number[] {
 }
 
 /** What a patch reads of a loc def: footprint, shadow and model kind. */
-export type PatchLocDef = Pick<LocDef, 'sizeX' | 'sizeY' | 'castsShadow' | 'anim' | 'mergeNormals'>;
+export type PatchLocDef = Pick<LocDef, 'sizeX' | 'sizeY' | 'castsShadow' | 'anim' | 'mergeNormals'> & Partial<Pick<LocDef, 'morph' | 'decorDisplacement'>>;
 
 /**
  * Build a patch from loaded map squares: the terrain of `w` x `h` tiles from `from` on its plane and its ground
  * decoration (shape 22 locs: many floors are drawn by them), heights flattened (the light keeps their slopes). With
- * `locs` (a real place) every loc inside it on its planes is drawn too (placeShape: walls, wall decoration, objects),
- * standing on the flattened floor and casting its shadow on it, less those in `omit`. The rim is an ellipse inside
+ * `locs` (a real place) every loc inside it on its planes is drawn too (placeShape: walls, wall decoration, objects;
+ * a multiloc as `shownLoc`), standing on the flattened floor and casting its shadow on it, less those in `omit`; with
+ * no `planes` and no relief a loc of another plane stands at its own height over the floor of `from`'s plane, and one
+ * below that does not rise over it is left out. The rim is an ellipse inside
  * the rectangle: transparent at its edge, opaque `fade` tiles in, and darkening from the middle out. Null when a
  * square it needs is not loaded.
  */
@@ -126,12 +129,15 @@ export function buildGroundPatch(
   const byId = (id: number): number => id;
   // A real place takes every drawn loc on its planes; otherwise only the floor's ground decoration.
   const place: PlaceRect = { from: g.from, w: g.w, h: g.h, planes: g.planes };
-  const omitted = (l: { id: number; x: number; y: number; rotation: number; shape: number }, d: PatchLocDef | undefined): boolean =>
+  // The loc a placement draws (a multiloc's default form, -1 = none).
+  const shown = (l: { id: number }): number => shownLoc(locDef(l.id), l.id);
+  const omitted = (l: { id: number; x: number; y: number; plane: number; rotation: number; shape: number }, d: PatchLocDef | undefined): boolean =>
     !!g.omit?.some((o) => {
       const odd = (l.rotation & 1) === 1, sx = l.shape >= 10 && l.shape <= 11 ? (odd ? d?.sizeY : d?.sizeX) ?? 1 : 1;
       const sy = l.shape >= 10 && l.shape <= 11 ? (odd ? d?.sizeX : d?.sizeY) ?? 1 : 1;
-      // An object gives way to whatever the scene stands on its tiles (a lit brazier for the map's unlit one); any other loc only to its own id.
-      return (o.id === l.id || (l.shape >= 10 && l.shape <= 11)) && o.x >= l.x && o.y >= l.y && o.x < l.x + sx && o.y < l.y + sy;
+      // An object of the scene's plane gives way to whatever the scene stands on its tiles (a lit brazier for the map's
+      // unlit one; not the mast top a plane up); any other loc only to its own id.
+      return (o.id === l.id || (l.shape >= 10 && l.shape <= 11 && l.plane === g.from.plane)) && o.x >= l.x && o.y >= l.y && o.x < l.x + sx && o.y < l.y + sy;
     });
   // A cutaway: walls toward the viewer from the cut tile's row go (0 south, 1 west, 2 north, 3 east of it); with
   // `objects` the objects too, but not a flat one (a floor laid as locs, the Wardens' room).
@@ -148,7 +154,7 @@ export function buildGroundPatch(
       const across = v & 1 ? l.y + sy / 2 - (c.y + 0.5) : l.x + sx / 2 - (c.x + 0.5);
       if (Math.abs(across) > c.half) return false;
     }
-    return -(model(l.id, l.shape, l.rotation)?.minY ?? 0) > GROUND.flatTop;
+    return -(model(shown(l), l.shape, l.rotation)?.minY ?? 0) > GROUND.flatTop;
   };
   // With relief a loc whose plane lies far under the reference ground is out of sight in the game (the room is
   // built over it) and the clamp below would stand it flush at the boss's feet: it is left out.
@@ -156,8 +162,21 @@ export function buildGroundPatch(
   const ref = rf ? grid.heightAt((rf.x - g.from.x) * TILE_UNITS, (rf.y - g.from.y) * TILE_UNITS, rf.plane) : 0;
   const sunk = (l: { x: number; y: number; plane: number }): boolean =>
     !!rf && l.plane < rf.plane && grid.heightAt((l.x + 0.5 - g.from.x) * TILE_UNITS, (l.y + 0.5 - g.from.y) * TILE_UNITS, l.plane) - ref > GROUND.deep;
-  const taken = squares.flatMap((sq) => sq.locs.filter((l) => (g.locs ? inPlace(place, l) : l.shape === GROUND_DECOR && l.plane === g.from.plane
+  const taken = squares.flatMap((sq) => sq.locs.filter((l) => (g.locs ? inPlace(place, l, sq) && shown(l) >= 0 : l.shape === GROUND_DECOR && l.plane === g.from.plane
     && l.x >= g.from.x && l.y >= g.from.y && l.x < g.from.x + g.w && l.y < g.from.y + g.h) && !omitted(l, locDef(l.id)) && !cutAway(l) && !sunk(l)));
+  // What wall decoration hangs on (wallDecorParts): the decorDisplacement of the wall (shapes 0..3) and of the object
+  // (9..11) on each tile, by "plane,x,y".
+  const hangs = new Map<string, { wall?: number; object?: number }>();
+  if (g.locs) {
+    for (const sq of squares) {
+      for (const l of sq.locs) {
+        if (l.shape > 3 && (l.shape < 9 || l.shape > 11)) continue;
+        const k = `${l.plane},${l.x},${l.y}`, h = hangs.get(k) ?? {};
+        h[l.shape <= 3 ? 'wall' : 'object'] = locDef(l.id)?.decorDisplacement ?? 16;
+        hangs.set(k, h);
+      }
+    }
+  }
   // Loc shadows darken the floor's light (as the static scene does), so they go in before the terrain.
   if (g.locs) {
     for (const l of taken) {
@@ -165,9 +184,10 @@ export function buildGroundPatch(
       if (!d || d.castsShadow === false) continue;
       let amount = 0;
       if (l.shape === 10 || l.shape === 11) {
-        const m = model(l.id, l.shape, l.rotation);
+        const m = model(shown(l), l.shape, l.rotation);
         if (!m) continue;
-        amount = locShadowAmount(d.anim !== -1 || d.mergeNormals ? null : xzRadius(m));
+        // A multiloc is another renderable in the client (a DynamicObject), like an animated loc.
+        amount = locShadowAmount(d.anim !== -1 || d.mergeNormals || d.morph ? null : xzRadius(m));
       }
       const odd = (l.rotation & 1) === 1;
       addLocShadow(grid, l.plane, l.x - g.from.x, l.y - g.from.y, l.shape, l.rotation, odd ? d.sizeY : d.sizeX, odd ? d.sizeX : d.sizeY, amount);
@@ -181,6 +201,27 @@ export function buildGroundPatch(
     drops.push([out.count, (g.from.plane - pl) * GROUND.planeDrop, pl * GROUND.planeBias]);
   }
   const floorEnd = out.count;
+  // A scene place's loc on another plane (one under a deck, a mast top or palm crown over it, PLANE_SHOWN_BELOW)
+  // stands at its own ground's height over `from`'s plane's ground (units, negative = up), read before the flattening.
+  const lifts = new Map<LocPlacement, number>();
+  if (g.locs && !rf && !g.planes) {
+    const raw = (plane: number, x: number, z: number): number => {
+      const tx = Math.floor(x / TILE_UNITS), tz = Math.floor(z / TILE_UNITS), fx = x / TILE_UNITS - tx, fz = z / TILE_UNITS - tz;
+      const a = grid.corner(plane, tx, tz) * (1 - fx) + grid.corner(plane, tx + 1, tz) * fx;
+      const b = grid.corner(plane, tx, tz + 1) * (1 - fx) + grid.corner(plane, tx + 1, tz + 1) * fx;
+      return a * (1 - fz) + b * fz;
+    };
+    for (const l of taken) {
+      if (l.plane === g.from.plane) continue;
+      const d = locDef(l.id);
+      const [cx, cz] = locCentre(l.x, l.y, l.shape, l.rotation, d?.sizeX ?? 1, d?.sizeY ?? 1, g.from.x, g.from.y);
+      lifts.set(l, raw(l.plane, cx, cz) - raw(g.from.plane, cx, cz));
+    }
+  }
+  const lifted = (l: LocPlacement, m: LitModel): LitModel => {
+    const k = lifts.get(l);
+    return k ? { ...m, vy: m.vy.map((y) => y + k) } : m;
+  };
   // With relief the map's heights stay about the reference point's ground, none lower (the stage glass would hide
   // it: a pool's far floor and lower planes lie flat at the boss's feet); otherwise locs stand on the flat floor
   // (their own alpha faces join the stream: the rim decides the pass). The light was taken from the real slopes.
@@ -189,39 +230,53 @@ export function buildGroundPatch(
   const see = new VertexWriter(1 << 8);
   // An object with an anim of its own is posed per frame by the renderer, not baked in its rest pose.
   const isLive = (l: { id: number; shape: number }): boolean =>
-    !!g.locs && (l.shape === 10 || l.shape === 11 || l.shape === GROUND_DECOR) && (locDef(l.id)?.anim ?? -1) >= 0;
+    !!g.locs && (l.shape === 10 || l.shape === 11 || l.shape === GROUND_DECOR) && (locDef(shown(l))?.anim ?? -1) >= 0;
   const hw0 = (g.w * TILE_UNITS) / 2, hh0 = (g.h * TILE_UNITS) / 2;
   const rim0 = Math.max(0, 1 - g.fade / (Math.min(g.w, g.h) / 2));
   const live: PatchLoc[] = taken.filter(isLive).flatMap((l) => {
     const d = locDef(l.id);
     const [cx, cz] = locCentre(l.x, l.y, l.shape, l.rotation, d?.sizeX ?? 1, d?.sizeY ?? 1, g.from.x, g.from.y);
     const alpha = Math.round(255 * smooth(rim0, 1, Math.hypot((cx - hw0) / hw0, (cz - hh0) / hh0)));
-    return alpha >= 250 ? [] : [{ id: l.id, shape: l.shape, rotation: l.rotation, x: cx - hw0, y: grid.heightAt(cx, cz, l.plane) - ref, z: cz - hh0, alpha }];
+    const y = grid.heightAt(cx, cz, l.plane) - ref + (lifts.get(l) ?? 0);
+    return alpha >= 250 ? [] : [{ id: shown(l), shape: l.shape, rotation: l.rotation, x: cx - hw0, y, z: cz - hh0, alpha }];
   });
   // A floor decoration of an upper plane modelled wholly under its tile's height (a ship deck's planks, 10..16
   // units down, over the sea one plane below): flattened, the lower plane's floor would cover it, so it is raised
   // to its tile's height.
-  const sunkDecor = (l: { shape: number; plane: number }, m: LitModel): LitModel => {
-    if (l.shape !== GROUND_DECOR || l.plane === 0 || rf) return m;
+  const sunkDecor = (l: LocPlacement, m: LitModel): LitModel => {
+    if (l.shape !== GROUND_DECOR || l.plane === 0 || lifts.has(l) || rf) return m;
     let top = Infinity;
     for (let v = 0; v < m.vertexCount; v++) top = Math.min(top, m.vy[v]!);
     return top > 0 && top < Infinity ? { ...m, vy: m.vy.map((y) => y - top) } : m;
   };
-  // The game's paint order: lower planes first, then the map's own order.
+  // The game's paint order: lower planes first, then the map's own order. Wall decoration (shapes 4..8) is one or
+  // two shape-4 models pushed off what it hangs on.
   const drawn = taken.filter((l) => !isLive(l)).map((l, i) => [l, i] as const).sort((a, b) => a[0].plane - b[0].plane || a[1] - b[1]).flatMap(([l]) => {
-    const m = model(l.id, l.shape, l.rotation);
-    if (!m) return [];
-    const d = locDef(l.id);
+    const d = locDef(l.id), id = shown(l);
     const [cx, cz] = locCentre(l.x, l.y, l.shape, l.rotation, d?.sizeX ?? 1, d?.sizeY ?? 1, g.from.x, g.from.y);
-    let box: Box | null = null;
-    if (l.shape === GROUND_DECOR || l.shape === 10 || l.shape === 11) {
-      let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
-      for (let v = 0; v < m.vertexCount; v++) {
-        x0 = Math.min(x0, m.vx[v]!); x1 = Math.max(x1, m.vx[v]!); z0 = Math.min(z0, m.vz[v]!); z1 = Math.max(z1, m.vz[v]!);
+    const hang = l.shape >= 4 && l.shape <= 8 ? hangs.get(`${l.plane},${l.x},${l.y}`) : undefined;
+    const parts = l.shape >= 4 && l.shape <= 8 ? wallDecorParts(l.shape, l.rotation, l.shape === 5 ? hang?.wall : hang?.object)
+      : [{ rotation: l.rotation, dx: 0, dz: 0 }];
+    return parts.flatMap((p) => {
+      const at = model(id, l.shape >= 4 && l.shape <= 8 ? 4 : l.shape, p.rotation);
+      if (!at) return [];
+      const m = lifted(l, at);
+      // A loc under `from`'s plane that does not rise over its floor is hidden by it.
+      if (l.plane < g.from.plane && lifts.has(l)) {
+        let top = Infinity;
+        for (let v = 0; v < m.vertexCount; v++) top = Math.min(top, m.vy[v]!);
+        if (top >= 0) return [];
       }
-      if (x0 <= x1) box = [cx + x0, cz + z0, cx + x1, cz + z1];
-    }
-    return [{ l, m, cx, cz, box }];
+      let box: Box | null = null;
+      if (l.shape === GROUND_DECOR || l.shape === 10 || l.shape === 11) {
+        let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+        for (let v = 0; v < m.vertexCount; v++) {
+          x0 = Math.min(x0, m.vx[v]!); x1 = Math.max(x1, m.vx[v]!); z0 = Math.min(z0, m.vz[v]!); z1 = Math.max(z1, m.vz[v]!);
+        }
+        if (x0 <= x1) box = [cx + x0, cz + z0, cx + x1, cz + z1];
+      }
+      return [{ l, m, cx: cx + p.dx, cz: cz + p.dz, box }];
+    });
   });
   const layers = paintLayers(drawn.map((e) => e.box));
   drawn.forEach(({ l, m, cx, cz }, i) => {

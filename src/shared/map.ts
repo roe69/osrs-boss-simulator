@@ -1,5 +1,7 @@
 // Decoded map squares, archive 5 (docs/cache.md 12). Group = region id (rx << 8) | ry, no XTEA.
 
+import type { LocDef } from './defs';
+
 /** One loc placement from file 1. */
 export interface LocPlacement {
   readonly id: number;
@@ -46,7 +48,10 @@ export function regionIdOf(x: number, y: number): number {
   return ((x >> 6) << 8) | (y >> 6);
 }
 
-/** A rectangle of map tiles from its SW tile, and the planes whose locs it takes (default the plane of `from`). */
+/**
+ * A rectangle of map tiles from its SW tile, and the planes whose locs it takes (default: every plane up to the
+ * plane of `from`, and above it the tiles flagged to show from below, `PLANE_SHOWN_BELOW`).
+ */
 export interface PlaceRect {
   readonly from: { readonly x: number; readonly y: number; readonly plane: number };
   readonly w: number;
@@ -54,13 +59,29 @@ export interface PlaceRect {
   readonly planes?: readonly number[];
 }
 
+/** Tile settings bit 8: the tile's locs show to a player on a lower plane with roofs hidden (a ship's mast top, a palm's crown). */
+export const PLANE_SHOWN_BELOW = 8;
+
 /** Loc shapes a real place draws: walls, wall decoration and objects (0..11) and ground decoration (22); roofs (12..21) are left out. */
 export const placeShape = (shape: number): boolean => shape <= 11 || shape === 22;
 
-/** A map loc that a place takes: its plane listed, a drawn shape, its tile inside the rectangle. */
-export function inPlace(p: PlaceRect, l: { readonly x: number; readonly y: number; readonly plane: number; readonly shape: number }): boolean {
+/** A map loc that a place takes: a drawn shape, its tile inside the rectangle, on a plane it draws (`sq` = the loc's map square). */
+export function inPlace(
+  p: PlaceRect, l: { readonly x: number; readonly y: number; readonly plane: number; readonly shape: number },
+  sq: Pick<MapSquare, 'baseX' | 'baseY' | 'settings'>,
+): boolean {
   const x = l.x - p.from.x, y = l.y - p.from.y;
-  return x >= 0 && y >= 0 && x < p.w && y < p.h && placeShape(l.shape) && (p.planes ?? [p.from.plane]).includes(l.plane);
+  if (x < 0 || y < 0 || x >= p.w || y >= p.h || !placeShape(l.shape)) return false;
+  if (p.planes) return p.planes.includes(l.plane);
+  return l.plane <= p.from.plane || (sq.settings[tileIndex(l.plane, l.x - sq.baseX, l.y - sq.baseY)]! & PLANE_SHOWN_BELOW) !== 0;
+}
+
+/**
+ * The loc a placement of `id` draws: a multiloc (morph) draws the form its varbit / varp picks, which with no state
+ * set (value 0) is its first id; -1 = nothing. The sim keeps no varbits, so this is the form before the server sets one.
+ */
+export function shownLoc(def: Pick<LocDef, 'morph'> | undefined, id: number): number {
+  return def?.morph ? def.morph.ids[0] ?? -1 : id;
 }
 
 /** Regions under a rectangle of tiles. */

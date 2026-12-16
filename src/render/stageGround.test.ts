@@ -117,6 +117,48 @@ describe('stage scene ground', () => {
     expect(open - relief).toBe(1);
   });
 
+  it('draws a scene place\'s other planes at their own height, a multiloc\'s default form and offset wall decoration', () => {
+    const tri = {
+      vertexCount: 3, faceCount: 1, vx: new Int32Array([0, 10, 0]), vy: new Int32Array([-2, -2, -2]), vz: new Int32Array([0, 0, 10]),
+      fa: new Int32Array([0]), fb: new Int32Array([1]), fc: new Int32Array([2]), color1: new Int32Array([100]), color2: new Int32Array([100]),
+      color3: new Int32Array([-1]), alphas: null, priorities: null, bias: null, textures: null, uvs: null,
+    } as unknown as LitModel;
+    const tall = { ...tri, vy: new Int32Array([-300, -300, -300]) } as LitModel;
+    // A storey a plane: plane 0 at 0, plane 1 at -240 (the place's), plane 2 at -480.
+    const at = (plane: number, x: number, y: number): number => (plane << 12) | ((x - 3200) << 6) | (y - 3200);
+    const heights = new Int32Array(N), settings = new Uint8Array(N);
+    for (let p = 0; p < 4; p++) for (let i = 0; i < 4096; i++) heights[(p << 12) | i] = -240 * p;
+    // The tile of the mast top shows from below (settings bit 8); the one beside it does not.
+    settings[at(2, 3214, 3213)] = 8;
+    const loc = (id: number, x: number, y: number, plane: number, shape = 10) => ({ id, x, y, plane, shape, rotation: 0 });
+    const locs = [
+      loc(1, 3212, 3213, 0), // a hull side 300 tall under the deck: rises 60 over it
+      loc(2, 3213, 3213, 0), // a low thing under the deck: hidden
+      loc(3, 3214, 3213, 2), // the mast top
+      loc(3, 3215, 3213, 2), // an upper floor's loc (roofs hidden): not drawn
+      loc(7, 3212, 3212, 1), // a multiloc whose first form is 8
+      loc(9, 3213, 3212, 1, 5), // a banner on a west wall
+    ];
+    const sq: MapSquare = { ...SQUARE, heights, settings, locs };
+    const model = (id: number, shape: number): LitModel | null => (id === 7 ? null : id === 9 ? (shape === 4 ? tri : null) : id === 1 ? tall : tri);
+    const def = (id: number) => ({ sizeX: 1, sizeY: 1, anim: -1, mergeNormals: false, ...(id === 7 ? { morph: { varbit: 5, varp: -1, ids: [8, -1] } } : {}) });
+    const view = { ...VIEW, from: { x: 3210, y: 3210, plane: 1 }, locs: true };
+    const floor = buildGroundPatch(view, () => ({ ...sq, locs: [] }), DEFS)!.count;
+    const p = buildGroundPatch(view, () => sq, DEFS, model, def)!;
+    expect((p.count - floor) / 3).toBe(4);
+    const ys = Array.from(p.y.slice(floor));
+    // The hull side 240 down and 300 tall; the mast top a storey up.
+    expect(ys).toContain(-60);
+    expect(ys).toContain(-242);
+    // The banner 17 units east of its tile's centre: x 3213.5 * 128 + 17 about the patch centre (3214, 3213).
+    const xs = Array.from(p.x.slice(floor)), zs = Array.from(p.z.slice(floor));
+    expect(xs.some((x, i) => x === -64 + 17 && zs[i] === -64)).toBe(true);
+    // A scene loc on the mast's tile stands in for the place plane's object there, not for the mast top a plane up.
+    expect(buildGroundPatch({ ...view, omit: [{ id: 50, x: 3214, y: 3213 }] }, () => sq, DEFS, model, def)!.count).toBe(p.count);
+    // An explicit plane list (an arena) keeps to it.
+    expect(buildGroundPatch({ ...view, planes: [1] }, () => sq, DEFS, model, def)!.count - floor).toBe(2 * 3);
+  });
+
   it('gives overlapping flat locs their own layer and each floor plane its own bias, so no two coplanar faces tie', () => {
     expect(paintLayers([[0, 0, 128, 128], [0, 0, 128, 128], [128, 0, 256, 128], null, [64, 64, 192, 192]])).toEqual([0, 1, 0, 0, 2]);
     // Three decals on one tile (the flat ones sit at the same height once the planes are flattened).
