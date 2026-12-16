@@ -235,13 +235,15 @@ describe('player look', () => {
     expect(parseScene(scene({ female: true, style: 57 }))).toHaveProperty('error');
     expect(parseScene(scene({ style: 57 }))).toHaveProperty('error');
     expect(parseScene(scene({ style: 1.5 }))).toHaveProperty('error');
-    expect(parseScene(scene({ female: true, beard: 0 }))).toHaveProperty('error');
+    expect(parseScene(scene({ female: true, beard: 15 }))).toHaveProperty('error');
+    expect(parseScene(scene({ beard: 15 }))).toHaveProperty('error');
+    expect(parseScene(scene({ beard: -2 }))).toHaveProperty('error');
     expect(parseScene(scene({ colour: 1 }))).toHaveProperty('error');
   });
-  it('builds female kits, a skin and hair colour, a hair style and no beard', () => {
+  it('builds female kits (the first jaw), a skin and hair colour, a hair style and no beard', () => {
     const f = sceneAppearance([], DEFS, 808, { female: true, skin: 3, hair: 7, style: 2 });
     expect(f.female).toBe(true);
-    expect(f.kits).toEqual([47, -1, 56, 61, 67, 70, 79]);
+    expect(f.kits).toEqual([47, 296, 56, 61, 67, 70, 79]);
     expect(f.colors).toEqual([7, 0, 0, 0, 3]);
     const m = sceneAppearance([], DEFS, 808, { style: 4, beard: -1 });
     expect(m.kits).toEqual([4, -1, 18, 26, 33, 36, 42]);
@@ -268,7 +270,9 @@ describe('player look', () => {
   it('accepts everyday clothes within each part and palette, per sex', () => {
     expect(parseScene(scene({ torso: 7, arms: 6, hands: 1, legs: 5, feet: 1, torsoColor: 28, legsColor: 28, feetColor: 5 }))).toHaveProperty('scene');
     expect(parseScene(scene({ female: true, torso: 4, arms: 5, hands: 1, legs: 8, feet: 0 }))).toHaveProperty('scene');
-    for (const bad of [{ torso: 8 }, { arms: 7 }, { hands: 2 }, { legs: 6 }, { feet: 2 }, { torsoColor: 29 }, { legsColor: 29 }, { feetColor: 6 }, { female: true, torso: 5 }, { female: true, feet: 1 }, { legs: -1 }]) {
+    expect(parseScene(scene({ torso: 19, arms: 16, legs: 21 }))).toHaveProperty('scene');
+    expect(parseScene(scene({ female: true, torso: 19, arms: 16, legs: 21, feet: 1 }))).toHaveProperty('scene');
+    for (const bad of [{ torso: 20 }, { arms: 17 }, { hands: 2 }, { legs: 22 }, { feet: 2 }, { torsoColor: 29 }, { legsColor: 29 }, { feetColor: 6 }, { female: true, torso: 20 }, { female: true, feet: 2 }, { legs: -1 }]) {
       expect(parseScene(scene(bad)), JSON.stringify(bad)).toHaveProperty('error');
     }
   });
@@ -277,7 +281,36 @@ describe('player look', () => {
     expect(m.kits).toEqual([0, 10, 21, 32, 34, 41, 43]);
     expect(m.colors).toEqual([0, 9, 4, 2, 0]);
     const f = sceneAppearance([], DEFS, 808, { female: true, torso: 2, legs: 8 });
-    expect(f.kits).toEqual([45, -1, 58, 61, 67, 78, 79]);
+    expect(f.kits).toEqual([45, 296, 58, 61, 67, 78, 79]);
+  });
+  it('keeps the original part and beard indexes and appends the later selectable kits', () => {
+    expect(sceneAppearance([], DEFS, 808, { beard: 7 }).kits[1]).toBe(17);
+    expect(sceneAppearance([], DEFS, 808, { beard: 8 }).kits[1]).toBe(111);
+    expect(sceneAppearance([], DEFS, 808, { beard: 14 }).kits[1]).toBe(117);
+    const m = sceneAppearance([], DEFS, 808, { torso: 19, arms: 16, legs: 21 });
+    expect(m.kits).toEqual([0, 10, 259, 264, 33, 291, 42]);
+    const f = sceneAppearance([], DEFS, 808, { female: true, torso: 19, arms: 16, legs: 21, feet: 1 });
+    expect(f.kits).toEqual([45, 296, 273, 253, 67, 280, 80]);
+  });
+  it('gives a female look a jaw in its jaw slot, the skin-only 296 by default (her head is open without one)', () => {
+    expect(sceneAppearance([], DEFS, 808, { female: true }).kits[1]).toBe(296);
+    expect(sceneAppearance([], DEFS, 808, { female: true, beard: -1 }).kits[1]).toBe(-1);
+    expect(sceneAppearance([], DEFS, 808, { female: true, beard: 0 }).kits[1]).toBe(292);
+    expect(sceneAppearance([], DEFS, 808, { female: true, beard: 4 }).kits[1]).toBe(296);
+    expect(sceneAppearance([], DEFS, 808, { female: true, beard: 14 }).kits[1]).toBe(306);
+    expect(parseScene(scene({ female: true, beard: 4, feet: 1 }))).toHaveProperty('scene');
+  });
+  it('loads a later jaw or part kit only for a look that names it', () => {
+    const kitsOf = (look: unknown): readonly number[] => {
+      const s = parseScene(scene(look));
+      if (!('scene' in s)) throw new Error(s.error);
+      return sceneManifest(s.scene, []).kits ?? [];
+    };
+    const named = kitsOf({ female: true, beard: 4, feet: 1, torso: 19 });
+    expect(named).toEqual(expect.arrayContaining([296, 80, 273, 79, 56]));
+    const plain = kitsOf({ female: true });
+    for (const k of [292, 80, 111, 273]) expect(plain).not.toContain(k);
+    expect(plain).toEqual(expect.arrayContaining([10, 17, 79, 42, 78, 296]));
   });
 });
 

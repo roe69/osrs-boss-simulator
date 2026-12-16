@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { Assets, LocDef, ModelData, PlayerAppearance, SpotAnimDef } from '../shared';
 import { DIAGONAL_YAW, ModelStore, locModelIds, mergeModels, seqHands, transformModel, wallDecorParts } from './models';
+import { lightModel, npcLight } from './lighting';
+import { newPose } from './pose';
 import { testModel } from './testModel';
 
 const tri = testModel({ verts: [[100, 0, 0], [0, -50, 0], [0, 0, 100]], faces: [[0, 1, 2]] });
@@ -84,6 +86,28 @@ describe('mergeModels priorities', () => {
 
   it('stays table-free when every part shares one priority', () => {
     expect(mergeModels([part(4), part(4)]).facePriorities).toBeNull();
+  });
+});
+
+describe('mergeModels vertex weld', () => {
+  // A head (label 1) and a body (label 2) meeting at the neck; the body also has a vertex no face uses.
+  const head = testModel({ verts: [[-5, -160, 0], [5, -160, 0], [0, -190, 0]], faces: [[0, 1, 2]], skins: [1, 1, 1] });
+  const body = testModel({ verts: [[5, -160, 0], [-5, -160, 0], [0, -100, 0], [9, 9, 9]], faces: [[0, 1, 2]], skins: [2, 2, 2, 2] });
+
+  it('shares a corner at a position an earlier part already took, keeping that part\'s label, as the game client does', () => {
+    const m = mergeModels([head, body]);
+    expect(m.vertexCount).toBe(4);
+    expect([m.faceA[1], m.faceB[1], m.faceC[1]]).toEqual([1, 0, 3]);
+    expect(Array.from(m.vertexSkins!)).toEqual([1, 1, 1, 2]);
+    expect(Array.from(m.vertexY)).toEqual([-160, -160, -190, -100]);
+  });
+
+  it('keeps the seam closed when the head\'s label moves (the laugh emote tilting the head back)', () => {
+    const m = lightModel(mergeModels([head, body]), npcLight(0, 0));
+    const p = newPose(m);
+    for (const v of m.vertexGroups![1]!) p.z[v] = p.z[v]! - 20;
+    // The body's top corners are the head's: they moved with it, so no gap opens between the parts.
+    expect([p.z[m.fa[1]!], p.z[m.fb[1]!], p.z[m.fc[1]!]]).toEqual([-20, -20, 0]);
   });
 });
 

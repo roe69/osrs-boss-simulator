@@ -283,7 +283,7 @@ The front boss is never scaled. Orientations are JAU11 (0 south, 512 west, 1024 
       beside?: '<loc or actor>' | 'boss', // stands next to that prop and faces it (below); not with path
       overhead?: 'melee' | 'missiles' | 'magic' | ..., // overhead prayer icon (below)
       hp?: 99,              // a player's hitpoints: a health bar from its first hit (below)
-      look?: { female?: boolean, skin?: 0..13, hair?: 0..29, style?: 0..56, beard?: -1..7,
+      look?: { female?: boolean, skin?: 0..13, hair?: 0..29, style?: 0..56, beard?: -1..14,
              torso?, arms?, hands?, legs?, feet?, torsoColor?: 0..28, legsColor?: 0..28, feetColor?: 0..5 }, // a player's body (below)
       hidden?: true,
       arrive?: 6,           // the scene tick it first shows on (below)
@@ -350,13 +350,19 @@ The front boss is never scaled. Orientations are JAU11 (0 south, 512 west, 1024 
   (808 stand, 819 walk, 824 run) without one; a `seq` replaces only the stand (a skilling loop). The embed loads no
   item index, so a weapon with no row of its own takes its cache name's and combat interface's set (`weaponBasOf`).
 - `look` gives a player a body: `female` the female kits (hair style 45-55, torso 56, arms 61, hands 67, legs 70,
-  feet 79, no beard; the worn items use their female models), `skin` 0..13 and `hair` 0..29 index the game's body colour
+  feet 79, jaw 296; the worn items use their female models), `skin` 0..13 and `hair` 0..29 index the game's body colour
   palettes (0 = the colour the kits carry; the repaint covers the whole body, worn items included, as the client's
-  does: `src/render/bodyColors.ts`), `style` a hair style 0..56 (table below), `beard` a male
-  beard (kits 10-17 as 0..7, -1 = clean shaven, absent = the default one). Everyday clothes are the game's body kits,
-  worn where no item covers them: `torso` (male kits 18-25 as 0..7, female 56-60 as 0..4), `arms` (male 26-32 as 0..6,
-  female 61-66 as 0..5), `hands` (33-34 / 67-68 as 0..1), `legs` (male 36-41 as 0..5, female 70-78 as 0..8), `feet`
-  (42-43 as 0..1, female 79 only 0); `torsoColor` (also the arms) and `legsColor` 0..28 and `feetColor` 0..5 index the
+  does: `src/render/bodyColors.ts`), `style` a hair style 0..56 (table below), `beard` the jaw, which takes the hair
+  colour: male kits 10-17 as 0..7, then 111-117 as 8..14 (-1 = clean shaven, absent = the default one), female kits
+  292-306 as 0..14 (absent = 4, kit 296, the skin-only jaw recorded female players wear; the others are beards; -1 = none, which leaves her head
+  open from nose to chin). Everyday clothes are the game's selectable body kits, worn where no item
+  covers them, the original kits first and later ones after them in kit id order:
+  `torso` male 18-25, 105-110, 254-259 as 0..19, female 56-60, 89-94, 265-273 as 0..19;
+  `arms` male 26-32, 84-88, 260-264 as 0..16, female 61-66, 95-99, 248-253 as 0..16;
+  `hands` 33-34 / 67-68 as 0..1;
+  `legs` male 36-41, 100-104, 281-291 as 0..21, female 70-78, 135-140, 274-280 as 0..21;
+  `feet` 42-43 / 79-80 as 0..1.
+  A later beard, jaw or part kit loads only when a scene names it. `torsoColor` (also the arms) and `legsColor` 0..28 and `feetColor` 0..5 index the
   character creator's palettes (`bodyColors.ts`; 0 = the kit's own colour). Without `look` the player is the default man. A `wear` step keeps its actor's look.
 - Hair styles (`look.style`; names and kits from the game's hairstyle table in the cache, body type A = male kit,
   B = female kit). The originals come first, so an index never changes its look; a later style's kit loads only when a

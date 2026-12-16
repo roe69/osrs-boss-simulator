@@ -23,7 +23,12 @@ export function seqHands(a: PlayerAppearance, seq: Pick<SeqDef, 'leftHandItem' |
   return { ...a, worn };
 }
 
-/** Concatenate models (npc parts, player kits + worn items) into one; per-face arrays default where absent. */
+/**
+ * Merge models (npc parts, player kits + worn items) into one as the game client does: faces concatenate, and a face
+ * corner at a position an earlier corner already took shares that vertex (with its label and bone weights), so
+ * unused vertices drop out. Unwelded, a seam where two parts meet opens when their labels move apart (the laugh
+ * emote's head tilt opened the neck and showed the floor through the head). Per-face arrays default where absent.
+ */
 export function mergeModels(parts: readonly ModelData[]): ModelData {
   if (parts.length === 1) return parts[0]!;
   let vc = 0, fc = 0;
@@ -33,6 +38,23 @@ export function mergeModels(parts: readonly ModelData[]): ModelData {
   }
   const any = <K extends keyof ModelData>(k: K): boolean => parts.some((p) => p[k] != null);
   const vx = new Int32Array(vc), vy = new Int32Array(vc), vz = new Int32Array(vc);
+  const vskin = any('vertexSkins') ? new Int32Array(vc).fill(-1) : null;
+  const weights = any('boneWeights') ? new Array<NonNullable<ModelData['boneWeights']>[number]>(vc) : null;
+  const seen = new Map<string, number>();
+  let used = 0;
+  const vertex = (p: ModelData, v: number): number => {
+    const x = p.vertexX[v]!, y = p.vertexY[v]!, z = p.vertexZ[v]!;
+    const key = `${x},${y},${z}`;
+    const found = seen.get(key);
+    if (found !== undefined) return found;
+    vx[used] = x;
+    vy[used] = y;
+    vz[used] = z;
+    if (vskin && p.vertexSkins) vskin[used] = p.vertexSkins[v]!;
+    if (weights) weights[used] = p.boneWeights?.[v] ?? [];
+    seen.set(key, used);
+    return used++;
+  };
   const fa = new Int32Array(fc), fb = new Int32Array(fc), fcc = new Int32Array(fc);
   const colors = new Uint16Array(fc);
   const rt = any('faceRenderTypes') ? new Int8Array(fc) : null;
@@ -43,17 +65,13 @@ export function mergeModels(parts: readonly ModelData[]): ModelData {
   const tex = any('faceTextures') ? new Int16Array(fc).fill(-1) : null;
   const bias = any('faceBias') ? new Int8Array(fc) : null;
   const uvs = any('faceUVs') ? new Float32Array(fc * 6) : null;
-  const vskin = any('vertexSkins') ? new Int32Array(vc).fill(-1) : null;
   const fskin = any('faceSkins') ? new Int32Array(fc).fill(-1) : null;
-  let vo = 0, fo = 0;
+  let fo = 0;
   for (const p of parts) {
-    vx.set(p.vertexX, vo);
-    vy.set(p.vertexY, vo);
-    vz.set(p.vertexZ, vo);
     for (let f = 0; f < p.faceCount; f++) {
-      fa[fo + f] = p.faceA[f]! + vo;
-      fb[fo + f] = p.faceB[f]! + vo;
-      fcc[fo + f] = p.faceC[f]! + vo;
+      fa[fo + f] = vertex(p, p.faceA[f]!);
+      fb[fo + f] = vertex(p, p.faceB[f]!);
+      fcc[fo + f] = vertex(p, p.faceC[f]!);
     }
     colors.set(p.faceColors, fo);
     if (rt && p.faceRenderTypes) rt.set(p.faceRenderTypes, fo);
@@ -65,18 +83,16 @@ export function mergeModels(parts: readonly ModelData[]): ModelData {
     if (tex && p.faceTextures) tex.set(p.faceTextures, fo);
     if (bias && p.faceBias) bias.set(p.faceBias, fo);
     if (uvs && p.faceUVs) uvs.set(p.faceUVs, fo * 6);
-    if (vskin && p.vertexSkins) vskin.set(p.vertexSkins, vo);
     if (fskin && p.faceSkins) fskin.set(p.faceSkins, fo);
-    vo += p.vertexCount;
     fo += p.faceCount;
   }
   return {
     id: parts[0]!.id,
-    vertexCount: vc,
+    vertexCount: used,
     faceCount: fc,
-    vertexX: vx,
-    vertexY: vy,
-    vertexZ: vz,
+    vertexX: vx.slice(0, used),
+    vertexY: vy.slice(0, used),
+    vertexZ: vz.slice(0, used),
     faceA: fa,
     faceB: fb,
     faceC: fcc,
@@ -91,10 +107,10 @@ export function mergeModels(parts: readonly ModelData[]): ModelData {
     texTriangleM: null,
     texTriangleN: null,
     texRenderTypes: null,
-    vertexSkins: vskin,
+    vertexSkins: vskin && vskin.slice(0, used),
     faceSkins: fskin,
     faceBias: bias,
-    boneWeights: any('boneWeights') ? parts.flatMap((p) => p.boneWeights ?? Array.from({ length: p.vertexCount }, () => [])) : null,
+    boneWeights: weights && weights.slice(0, used),
     vertexNormals: null,
     faceNormals: null,
     faceUVs: uvs,

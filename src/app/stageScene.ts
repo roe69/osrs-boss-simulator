@@ -73,10 +73,9 @@ export interface SceneActor {
 
 /**
  * A player's body: `female` the female body kits; `skin` 0..13, `hair` 0..29 the game's colour palette indices (0 =
- * the default); `style` a hair style (male 0..9, female 0..10); `beard` a male beard 0..7 (omit = the default one,
- * -1 = clean shaven). Everyday clothes are the game's body kits, worn where no item covers them: `torso` (male
- * 0..7, female 0..4), `arms` (male 0..6, female 0..5), `hands` (0..1), `legs` (male 0..5, female 0..8), `feet`
- * (male 0..1, female 0); their colours `torsoColor` / `legsColor` 0..28 and `feetColor` 0..5 are the character
+ * the default); `style` a hair style (male 0..9, female 0..10); `beard` the jaw, male 0..14 (omit = the default one,
+ * -1 = clean shaven) or female 0..14 (omit = 4, the skin-only jaw; -1 = none). Everyday clothes are the game's body kits, worn where no
+ * item covers them: `torso` (0..19), `arms` (0..16), `hands` (0..1), `legs` (0..21), `feet` (0..1); their colours `torsoColor` / `legsColor` 0..28 and `feetColor` 0..5 are the character
  * creator's palettes (0 = the default).
  */
 export interface SceneLook {
@@ -364,7 +363,7 @@ const DROP_REST = 24, BEAM_LAG = 6;
 const TUMBLE_WOBBLE = 0.41;
 /**
  * Identity kits of the cache (identkit config): male hair, beards 10-17; female hair; the female body parts (torso 56,
- * arms 61, hands 67, legs 70, feet 79; no jaw). The colour counts are the game's palettes.
+ * arms 61, hands 67, legs 70, feet 79; no jaw by default). The colour counts are the game's palettes.
  * Hair styles: the original kits first (male 0-9, female 0-10), then every later one of the game's hairstyle table
  * (cache dbrows: name, body type A kit, body type B kit) in its makeover order; names in docs/embed.md. New styles go
  * at the end: a style index never changes its look.
@@ -374,7 +373,9 @@ const MALE_HAIR = [
   224, 225, 226, 227, 228, 229, 230, 231, 232, 233, 201, 202, 216, 217, 203, 204, 205, 206, 207, 208, 209, 210, 211, 212,
   213, 214, 215, 218, 219, 220,
 ];
-const MALE_BEARD = [10, 11, 12, 13, 14, 15, 16, 17];
+/** Selectable jaw kits (male body part 1, female 8); a jaw carries the hair colour. Kit 153 repeats 117's model. */
+const MALE_BEARD = [10, 11, 12, 13, 14, 15, 16, 17, 111, 112, 113, 114, 115, 116, 117];
+const FEMALE_JAW = [292, 293, 294, 295, 296, 297, 298, 299, 300, 301, 302, 303, 304, 305, 306];
 const FEMALE_HAIR = [
   45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 174, 175, 120, 176, 177, 178, 128, 179, 152, 180, 181, 182, 183, 184, 185,
   186, 118, 119, 121, 122, 123, 124, 125, 126, 127, 143, 154, 155, 169, 170, 156, 157, 158, 159, 160, 161, 162, 163,
@@ -384,13 +385,48 @@ const FEMALE_HAIR = [
 const BASE_HAIR = { male: 10, female: 11 } as const;
 const hairKit = (l: SceneLook): number => (l.female ? FEMALE_HAIR : MALE_HAIR)[l.style ?? 0]!;
 const FEMALE_BODY = [-1, 56, 61, 67, 70, 79];
-/** Body kits by part (torso, arms, hands, legs, feet): the selectable identity kits, male then female. */
-const MALE_PARTS = [[18, 19, 20, 21, 22, 23, 24, 25], [26, 27, 28, 29, 30, 31, 32], [33, 34], [36, 37, 38, 39, 40, 41], [42, 43]] as const;
-const FEMALE_PARTS = [[56, 57, 58, 59, 60], [61, 62, 63, 64, 65, 66], [67, 68], [70, 71, 72, 73, 74, 75, 76, 77, 78], [79]] as const;
+/**
+ * Body kits by part (torso, arms, hands, legs, feet): every selectable identity kit, the original ones first (their
+ * count in BASE_PARTS), later ones appended in id order. Never renumber: append.
+ */
+const MALE_PARTS = [
+  [18, 19, 20, 21, 22, 23, 24, 25, 105, 106, 107, 108, 109, 110, 254, 255, 256, 257, 258, 259],
+  [26, 27, 28, 29, 30, 31, 32, 84, 85, 86, 87, 88, 260, 261, 262, 263, 264],
+  [33, 34],
+  [36, 37, 38, 39, 40, 41, 100, 101, 102, 103, 104, 281, 282, 283, 284, 285, 286, 287, 288, 289, 290, 291],
+  [42, 43],
+] as const;
+const FEMALE_PARTS = [
+  [56, 57, 58, 59, 60, 89, 90, 91, 92, 93, 94, 265, 266, 267, 268, 269, 270, 271, 272, 273],
+  [61, 62, 63, 64, 65, 66, 95, 96, 97, 98, 99, 248, 249, 250, 251, 252, 253],
+  [67, 68],
+  [70, 71, 72, 73, 74, 75, 76, 77, 78, 135, 136, 137, 138, 139, 140, 274, 275, 276, 277, 278, 279, 280],
+  [79, 80],
+] as const;
+/** Original kits, loaded for every look; a later beard, jaw or part kit is loaded only by a scene that names it. */
+const BASE_PARTS = { beard: 8, male: [8, 7, 2, 6, 2], female: [5, 6, 2, 9, 1] } as const;
 const PART_FIELDS = ['torso', 'arms', 'hands', 'legs', 'feet'] as const;
 const LOOK_LIMITS = { skin: 13, hair: 29, torsoColor: 28, legsColor: 28, feetColor: 5 } as const;
-/** The kits every look may need (for the manifest); a look's own later hair style is added per scene. */
-const LOOK_KITS = [...MALE_HAIR.slice(0, BASE_HAIR.male), ...MALE_BEARD, ...FEMALE_HAIR.slice(0, BASE_HAIR.female), ...FEMALE_BODY.filter((k) => k >= 0), ...MALE_PARTS.flat(), ...FEMALE_PARTS.flat()];
+/** The kits every look may need (for the manifest); a look's own later kits are added per scene (`lookKits`). */
+const LOOK_KITS = [
+  ...MALE_HAIR.slice(0, BASE_HAIR.male), ...MALE_BEARD.slice(0, BASE_PARTS.beard), ...FEMALE_HAIR.slice(0, BASE_HAIR.female),
+  ...FEMALE_BODY.filter((k) => k >= 0), ...MALE_PARTS.flatMap((p, i) => p.slice(0, BASE_PARTS.male[i])),
+  ...FEMALE_PARTS.flatMap((p, i) => p.slice(0, BASE_PARTS.female[i])),
+];
+/**
+ * A look's jaw kit: undefined = the male default, -1 = none. A female's default is kit 296, the only skin-only female
+ * jaw and the one every recorded female player wears: her hair kit's head is open from nose to chin and the jaw
+ * closes it (the other female jaws are beards in the hair colour).
+ */
+const FEMALE_PLAIN_JAW = 4;
+const jawKit = (l: SceneLook): number | undefined =>
+  l.beard === undefined ? (l.female ? FEMALE_JAW[FEMALE_PLAIN_JAW] : undefined) : l.beard < 0 ? -1 : (l.female ? FEMALE_JAW : MALE_BEARD)[l.beard]!;
+/** The kits a look names itself (hair, jaw, parts), for the manifest. */
+const lookKits = (l: SceneLook): number[] => {
+  const parts = l.female ? FEMALE_PARTS : MALE_PARTS;
+  const named = PART_FIELDS.flatMap((f, i) => (l[f] !== undefined ? [parts[i]![l[f]!]!] : []));
+  return [hairKit(l), jawKit(l) ?? -1, ...named].filter((k) => k >= 0);
+};
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const isId = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 0 && (v as number) < SCENE_LIMITS.id;
 const isAt = (v: unknown): v is SceneAt =>
@@ -472,7 +508,8 @@ export function parseScene(data: unknown): { scene: StageScene } | { error: stri
       if (l.female !== undefined && typeof l.female !== 'boolean') return err(`${w}: look.female is a boolean`);
       if (!whole(l.skin, 0, LOOK_LIMITS.skin) || !whole(l.hair, 0, LOOK_LIMITS.hair)) return err(`${w}: look.skin is 0..${LOOK_LIMITS.skin}, look.hair 0..${LOOK_LIMITS.hair}`);
       if (!whole(l.style, 0, l.female ? FEMALE_HAIR.length - 1 : MALE_HAIR.length - 1)) return err(`${w}: look.style is a hair style, 0..${(l.female ? FEMALE_HAIR : MALE_HAIR).length - 1}`);
-      if (!whole(l.beard, -1, MALE_BEARD.length - 1) || (l.female && l.beard !== undefined)) return err(`${w}: look.beard is -1..${MALE_BEARD.length - 1}, male only`);
+      const jaws = l.female ? FEMALE_JAW : MALE_BEARD;
+      if (!whole(l.beard, -1, jaws.length - 1)) return err(`${w}: look.beard is a jaw, -1..${jaws.length - 1}`);
       const parts = l.female ? FEMALE_PARTS : MALE_PARTS;
       for (const [n, f] of PART_FIELDS.entries()) if (!whole(l[f], 0, parts[n]!.length - 1)) return err(`${w}: look.${f} is 0..${parts[n]!.length - 1}`);
       for (const f of ['torsoColor', 'legsColor', 'feetColor'] as const) if (!whole(l[f], 0, LOOK_LIMITS[f])) return err(`${w}: look.${f} is 0..${LOOK_LIMITS[f]}`);
@@ -745,7 +782,7 @@ export function sceneManifest(s: StageScene, kits: readonly number[], bas?: (wea
   const bodies = [...(s.actors ?? []), ...(s.crowd?.looks ?? [])].flatMap((a) => (a.look ? [a.look] : []));
   return {
     npcs: [...npcs], objs: [...objs], seqs: [...seqs], spotAnims: [...spots],
-    kits: [...new Set([...kits, ...(bodies.length ? [...LOOK_KITS, ...bodies.map(hairKit)] : [])])], ...(hits ? { fonts: [SPLAT_FONT] } : {}),
+    kits: [...new Set([...kits, ...(bodies.length ? [...LOOK_KITS, ...bodies.flatMap(lookKits)] : [])])], ...(hits ? { fonts: [SPLAT_FONT] } : {}),
     locs: [...new Set([...(s.locs ?? []), ...(s.decor ?? [])].map((l) => l.loc))], sprites: [...sprites],
     ...(g && !g.place ? { floors: regionsUnder({ x: g.from[0], y: g.from[1] }, g.size[0], g.size[1]) } : {}),
     ...(g?.place ? { places: [{ from: { x: g.from[0], y: g.from[1], plane: g.from[2] }, w: g.size[0], h: g.size[1] }] } : {}),
@@ -1155,9 +1192,8 @@ export function sceneAppearance(items: readonly number[], defs: SceneDefs, stand
   if (look) {
     const female = look.female === true;
     const hair = hairKit(look);
-    kits = female
-      ? [hair, ...FEMALE_BODY]
-      : defs.kits.map((k, i) => (i === 0 ? hair : i === 1 && look.beard !== undefined ? (look.beard < 0 ? -1 : MALE_BEARD[look.beard]!) : k));
+    const jaw = jawKit(look);
+    kits = (female ? [hair, ...FEMALE_BODY] : defs.kits).map((k, i) => (i === 0 ? hair : i === 1 && jaw !== undefined ? jaw : k));
     // Torso, arms, hands, legs, feet are kit slots 2..6.
     const parts = female ? FEMALE_PARTS : MALE_PARTS;
     kits = kits.map((k, i) => (i >= 2 && i < 7 && look[PART_FIELDS[i - 2]!] !== undefined ? parts[i - 2]![look[PART_FIELDS[i - 2]!]!]! : k));
