@@ -17,9 +17,14 @@ export interface SeqFrame {
 
 const frameLen = (seq: SeqDef, i: number): number => Math.max(1, seq.frameLengths[i] ?? 1);
 
+/** Seqs whose last frame the game client never tweens toward the next. */
+const NO_TWEEN_WRAP = new Set([472, 1729]);
+
 /**
- * Frame of `seq` after `elapsed` client cycles. Movement seqs (`loop`) wrap to frame 0. Action seqs play once;
- * with frameStep >= 0 they step back frameStep frames at the end (UNVERIFIED reading of op 2) up to maxLoops.
+ * Frame of `seq` after `elapsed` client cycles, as the game client steps it: at the end of the frames it steps back
+ * frameStep frames (op 2) and counts a loop; at maxLoops loops (or with no frameStep) an action seq is done and a
+ * movement seq (`loop`) starts again at frame 0. So a looping seq with a frameStep plays its opening frames once per
+ * maxLoops passes, not on every pass (the crab dance loop 10052: an intro of 6 frames, then frames 6..36 repeat).
  */
 export function seqFrameAt(seq: SeqDef, elapsed: number, loop: boolean): SeqFrame {
   if (seq.animMayaId >= 0) return skeletalFrameAt(seq, elapsed, loop);
@@ -27,11 +32,19 @@ export function seqFrameAt(seq: SeqDef, elapsed: number, loop: boolean): SeqFram
   if (n === 0) return { frame: 0, next: 0, t: 0, done: true };
   let total = 0;
   for (let i = 0; i < n; i++) total += frameLen(seq, i);
+  const stepOk = seq.frameStep > 0 && seq.frameStep <= n;
   let e = Math.max(0, elapsed);
   let start = 0;
   if (e >= total) {
     if (loop) {
-      e %= total;
+      if (stepOk) {
+        start = n - seq.frameStep;
+        const tail = total - sumTo(seq, start);
+        e %= total + (Math.max(1, seq.maxLoops) - 1) * tail;
+        if (e >= total) e = sumTo(seq, start) + ((e - total) % tail);
+      } else {
+        e %= total;
+      }
     } else {
       if (seq.frameStep <= 0 || seq.frameStep > n) return { frame: n - 1, next: n - 1, t: 1, done: true };
       start = n - seq.frameStep;
@@ -45,7 +58,7 @@ export function seqFrameAt(seq: SeqDef, elapsed: number, loop: boolean): SeqFram
   }
   let i = 0;
   while (i < n - 1 && e >= frameLen(seq, i)) e -= frameLen(seq, i++);
-  const next = i + 1 < n ? i + 1 : loop ? 0 : seq.frameStep > 0 && seq.frameStep <= n ? n - seq.frameStep : i;
+  const next = i + 1 < n ? i + 1 : NO_TWEEN_WRAP.has(seq.id) ? i : stepOk ? n - seq.frameStep : loop ? 0 : i;
   return { frame: i, next, t: Math.min(1, e / frameLen(seq, i)), done: false };
 }
 
@@ -148,16 +161,68 @@ export function applyFrame(
   mask: Uint8Array | null = null, mode: MaskMode = 'all',
 ): void {
   // Alpha transforms work on face groups, so a model without vertex groups still gets them.
-  const groups = m.vertexGroups ?? [];
   if (!m.vertexGroups && !m.faceGroups) return;
   const inMask = (label: number): boolean => (mask ? mask.includes(label) : false);
-  let ox = 0, oy = 0, oz = 0;
+  org.fill(0);
   for (let i = 0; i < frame.labels.length; i++) {
     const label = frame.labels[i]!;
     const type = map.types[label]!;
     if (type !== TransformType.Origin && mode !== 'all' && inMask(label) !== (mode === 'in')) continue;
-    const members = map.labels[label]!;
-    const dx = frame.dx[i]!, dy = frame.dy[i]!, dz = frame.dz[i]!;
+    transformLabel(p, m, type, map.labels[label]!, frame.dx[i]!, frame.dy[i]!, frame.dz[i]!, snap, false);
+  }
+}
+
+/**
+ * Animation smoothing as the game client does it: the transform values of each label are interpolated from `a`
+ * toward `b` by `t` (a label missing from one frame counts as 0, or 128 for a scale), rotations the short way round
+ * (deltas wrap at 256), alpha not at all, and the frame applied with real trigonometry. Lerping the posed vertices
+ * instead pulls a part that turns far in one frame through the body (the crab dance's arms).
+ */
+export function applyTween(p: Pose, m: LitModel, a: FrameData, b: FrameData, map: Framemap, t: number): void {
+  if (!m.vertexGroups && !m.faceGroups) return;
+  org.fill(0);
+  let i = 0, j = 0;
+  for (let label = 0; label < map.types.length; label++) {
+    const inA = i < a.labels.length && a.labels[i] === label;
+    const inB = j < b.labels.length && b.labels[j] === label;
+    if (!inA && !inB) continue;
+    const type = map.types[label]!;
+    const d = type === TransformType.Scale ? 128 : 0;
+    let ax = d, ay = d, az = d, bx = d, by = d, bz = d;
+    if (inA) { ax = a.dx[i]!; ay = a.dy[i]!; az = a.dz[i]!; i++; }
+    if (inB) { bx = b.dx[j]!; by = b.dy[j]!; bz = b.dz[j]!; j++; }
+    let x: number, y: number, z: number;
+    if (type === TransformType.Rotate) {
+      x = ax + wrapTurn(bx - ax) * t;
+      y = ay + wrapTurn(by - ay) * t;
+      z = az + wrapTurn(bz - az) * t;
+    } else if (type === TransformType.Alpha) {
+      x = ax; y = 0; z = 0;
+    } else {
+      x = ax + (bx - ax) * t;
+      y = ay + (by - ay) * t;
+      z = az + (bz - az) * t;
+    }
+    transformLabel(p, m, type, map.labels[label]!, x, y, z, false, true);
+  }
+}
+
+/** A rotation delta in 1/256 turns, the short way round (-128..127). */
+const wrapTurn = (d: number): number => {
+  const w = d & 255;
+  return w >= 128 ? w - 256 : w;
+};
+
+/** The pivot origin labels set for the labels after them (one frame at a time). */
+const org = new Float64Array(3);
+
+/** One label's transform. `trig`: rotations by real sin / cos of fractional values (tweened frames). */
+function transformLabel(
+  p: Pose, m: LitModel, type: number, members: Uint8Array, dx: number, dy: number, dz: number, snap: boolean, trig: boolean,
+): void {
+  const groups = m.vertexGroups ?? [];
+  let ox = org[0]!, oy = org[1]!, oz = org[2]!;
+  {
     if (type === TransformType.Origin) {
       let n = 0;
       ox = oy = oz = 0;
@@ -180,6 +245,9 @@ export function applyFrame(
         oy = dy;
         oz = dz;
       }
+      org[0] = ox;
+      org[1] = oy;
+      org[2] = oz;
     } else if (type === TransformType.Translate) {
       // Plain loops, not a per-vertex callback: this runs for every label of every posed model each frame.
       const px = p.x, py = p.y, pz = p.z;
@@ -194,8 +262,9 @@ export function applyFrame(
         }
       }
     } else if (type === TransformType.Rotate) {
-      const ax = (dx & 255) * 8, ay = (dy & 255) * 8, az = (dz & 255) * 8;
-      const sz = SINE[az]!, cz = COSINE[az]!, sx = SINE[ax]!, cx = COSINE[ax]!, sy = SINE[ay]!, cy = COSINE[ay]!;
+      // Table units: 65536 * sin of 2048ths of a turn; a value is 256ths of a turn (x 8).
+      const ax = trig ? dx : (dx & 255) * 8, ay = trig ? dy : (dy & 255) * 8, az = trig ? dz : (dz & 255) * 8;
+      const sz = sin(az, trig), cz = cos(az, trig), sx = sin(ax, trig), cx = cos(ax, trig), sy = sin(ay, trig), cy = cos(ay, trig);
       const px = p.x, py = p.y, pz = p.z;
       for (let gi = 0; gi < members.length; gi++) {
         const vs = groups[members[gi]!];
@@ -254,6 +323,10 @@ export function applyInterleaved(
   if (movement && movementMap) applyFrame(p, m, movement, movementMap, snap, list, 'in');
 }
 
+const TURN = (Math.PI * 2) / 256;
+const sin = (a: number, trig: boolean): number => (trig ? Math.sin(a * TURN) * 65536 : SINE[a]!);
+const cos = (a: number, trig: boolean): number => (trig ? Math.cos(a * TURN) * 65536 : COSINE[a]!);
+
 /** Integer path: Java `>> 16` (floor); float path: exact division. */
 function rot(v: number, snap: boolean): number {
   return snap ? Math.floor(v / 65536) : v / 65536;
@@ -285,14 +358,5 @@ export function turnPose(p: Pose, turns: number): void {
   for (let i = 0; i < x.length; i++) {
     const a = x[i]!, c = z[i]!;
     if (n === 1) { x[i] = c; z[i] = -a; } else if (n === 2) { x[i] = -a; z[i] = -c; } else { x[i] = -c; z[i] = a; }
-  }
-}
-
-/** Lerp `a` toward `b` by t into `a` (Animation Smoothing, render.md 10.3). */
-export function lerpPose(a: Pose, b: Pose, t: number): void {
-  for (let i = 0; i < a.x.length; i++) {
-    a.x[i] = a.x[i]! + (b.x[i]! - a.x[i]!) * t;
-    a.y[i] = a.y[i]! + (b.y[i]! - a.y[i]!) * t;
-    a.z[i] = a.z[i]! + (b.z[i]! - a.z[i]!) * t;
   }
 }

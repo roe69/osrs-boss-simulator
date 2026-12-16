@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { FrameData, Framemap, SeqDef } from '../shared';
 import { itemLight, lightModel } from './lighting';
 import { transformModel } from './models';
-import { actionFrame, applyFrame, applyInterleaved, lerpPose, newPose, seqFrameAt, skeletalFrameAt, spotDone, turnPose } from './pose';
+import { actionFrame, applyFrame, applyInterleaved, applyTween, newPose, seqFrameAt, skeletalFrameAt, spotDone, turnPose } from './pose';
 import { testModel } from './testModel';
 
 function seq(lengths: number[], frameStep = -1, maxLoops = 99): SeqDef {
@@ -38,6 +38,18 @@ describe('seqFrameAt', () => {
   it('a movement seq wraps', () => {
     expect(seqFrameAt(ranged, 55 + 6, true)).toMatchObject({ frame: 1, done: false });
     expect(seqFrameAt(ranged, 54, true).next).toBe(0);
+  });
+
+  it('a movement seq with a frameStep loops its last frameStep frames, back to frame 0 after maxLoops passes', () => {
+    // As the crab dance loop 10052: opening frames once, then the tail; 3 frames of 10, frameStep 2, maxLoops 3.
+    const s = seq([10, 10, 10], 2, 3);
+    expect(seqFrameAt(s, 29, true)).toMatchObject({ frame: 2, next: 1 });
+    expect(seqFrameAt(s, 30, true).frame).toBe(1);
+    expect(seqFrameAt(s, 30 + 20, true).frame).toBe(1);
+    expect(seqFrameAt(s, 30 + 39, true).frame).toBe(2);
+    // Pass 1 (30) + 2 tails (40) = 70 cycles, then frame 0 again.
+    expect(seqFrameAt(s, 70, true).frame).toBe(0);
+    expect(seqFrameAt(s, 70 + 30, true).frame).toBe(1);
   });
 
   it('frameStep steps back that many frames, up to maxLoops', () => {
@@ -136,12 +148,37 @@ describe('applyFrame (ModelDefinition.animate)', () => {
     expect(p.x[0]).toBe(105);
   });
 
-  it('lerps two poses', () => {
+  it('smoothing blends the transform values: translation linearly, a missing label as 0', () => {
+    const p = newPose(model);
+    applyTween(p, model, frame([1], [[0, 0, 0]]), frame([1], [[10, 0, 0]]), map, 0.25);
+    expect(p.x[0]).toBeCloseTo(102.5);
+    const q = newPose(model);
+    applyTween(q, model, frame([1], [[8, 0, 0]]), frame([0], [[0, 0, 0]]), map, 0.5);
+    expect(q.x[0]).toBeCloseTo(104);
+  });
+
+  it('smoothing turns a part the short way round and keeps its length (posed-vertex lerp cut through the pivot)', () => {
+    // Yaw 32 -> 224 of 256: the short way is -64 through 0, a quarter of the way = 16.
+    const p = newPose(model);
+    applyTween(p, model, frame([0, 2], [[0, 0, 0], [0, 32, 0]]), frame([0, 2], [[0, 0, 0], [0, 224, 0]]), map, 0.25);
+    const r = (v: number): number => Math.hypot(p.x[v]! - 200, p.z[v]!);
+    expect(r(0)).toBeCloseTo(100);
+    expect(r(1)).toBeCloseTo(100);
+    const half = newPose(model);
+    applyFrame(half, model, frame([0, 2], [[0, 0, 0], [0, 16, 0]]), map, false);
+    for (let v = 0; v < 2; v++) {
+      expect(p.x[v]).toBeCloseTo(half.x[v]!);
+      expect(p.z[v]).toBeCloseTo(half.z[v]!);
+    }
+  });
+
+  it('smoothing at t 0 is the frame itself (real trig vs the sine table: within a hundredth of a unit)', () => {
+    const f = frame([0, 2, 3], [[0, 0, 0], [5, 40, 3], [140, 128, 100]]);
     const a = newPose(model);
     const b = newPose(model);
-    applyFrame(b, model, frame([1], [[10, 0, 0]]), map, false);
-    lerpPose(a, b, 0.25);
-    expect(a.x[0]).toBe(102.5);
+    applyFrame(a, model, f, map, false);
+    applyTween(b, model, f, frame([1], [[50, 0, 0]]), map, 0);
+    for (let v = 0; v < 3; v++) for (const k of ['x', 'y', 'z'] as const) expect(Math.abs(b[k][v]! - a[k][v]!)).toBeLessThan(0.01);
   });
 
   it('op 3: listed labels come from the movement frame, the rest from the action (skeletal.md 7)', () => {

@@ -22,7 +22,7 @@ import { ICON_BRIGHTNESS, ICON_H, ICON_W, iconRgba, rasterIcon, stackDef } from 
 import type { LitModel } from './lighting';
 import { ModelStore, seqHands } from './models';
 import { createPalette } from './palette';
-import { actionFrame, applyFrame, applyInterleaved, lerpPose, newPose, resetPose, seqCycles, seqFrameAt, spotDone, turnPose, type Pose } from './pose';
+import { actionFrame, applyFrame, applyInterleaved, applyTween, newPose, resetPose, seqCycles, seqFrameAt, spotDone, turnPose, type Pose, type SeqFrame } from './pose';
 import { createCrowdDraw, type CrowdStats } from './crowdDraw';
 import { createScreenDraw } from './screenDraw';
 import { projectileAt } from './projectile';
@@ -396,7 +396,7 @@ const createSimRenderer = (canvas: HTMLCanvasElement, assets: Assets, initial: R
   const visibleHulls = new Set<ActorKey>();
   /** Plane of the local player on the last frame (picking on plane-1 arenas). */
   let lastPlane = 0;
-  const poses = new Map<LitModel, [Pose, Pose]>();
+  const poses = new Map<LitModel, Pose>();
   /** Item icons by `${objId}:${stack def id}`; a miss (def or model not loaded) is retried on the next call. */
   const icons = new Map<string, HTMLCanvasElement>();
   let iconPalette: Uint32Array | null = null;
@@ -449,12 +449,11 @@ const createSimRenderer = (canvas: HTMLCanvasElement, assets: Assets, initial: R
   const posed = (
     m: LitModel, action: SeqPlay | null, base: number, cycle: number, interleaveOk: boolean, dead = false, turns = 0,
   ): Pose => {
-    let pair = poses.get(m);
-    if (!pair) {
-      pair = [newPose(m), newPose(m)];
-      poses.set(m, pair);
+    let p = poses.get(m);
+    if (!p) {
+      p = newPose(m);
+      poses.set(m, p);
     }
-    const [p, q] = pair;
     resetPose(p, m);
     turnPose(p, -turns);
     const snap = !opts.removeVertexSnapping;
@@ -474,35 +473,31 @@ const createSimRenderer = (canvas: HTMLCanvasElement, assets: Assets, initial: R
       const fd = id === undefined ? undefined : assets.frame(id);
       return [fd, fd ? assets.framemap(fd.framemapId) : undefined];
     };
-    const apply = (target: Pose, seq: SeqDef, frame: number): void => {
-      const [fd, fm] = frameOf(seq, frame);
-      if (fd && fm) applyFrame(target, m, fd, fm, snap);
-    };
-    const pass = (target: Pose, which: 'frame' | 'next'): void => {
-      if (useAct && actFrame) {
-        const list = useAct.interleave;
-        if (list && interleaveOk && mov) {
-          const mf = seqFrameAt(mov, c, true);
-          const [af, am] = frameOf(useAct, which === 'frame' ? actFrame.frame : actFrame.next);
-          const [vf, vm] = frameOf(mov, which === 'frame' ? mf.frame : mf.next);
-          applyInterleaved(target, m, af, am, vf, vm, snap, list);
-        } else {
-          apply(target, useAct, which === 'frame' ? actFrame.frame : actFrame.next);
+    // Smoothing tweens one seq's frame toward its next (applyTween); an interleaved pair is never tweened (game client).
+    const apply = (seq: SeqDef, f: SeqFrame): void => {
+      const [fd, fm] = frameOf(seq, f.frame);
+      if (!fd || !fm) return;
+      if (opts.smoothAnimations && f.t > 0 && f.next !== f.frame) {
+        const [nd] = frameOf(seq, f.next);
+        if (nd && nd.framemapId === fd.framemapId) {
+          applyTween(p, m, fd, nd, fm, f.t);
+          return;
         }
-      } else if (mov) {
-        const mf = seqFrameAt(mov, c, true);
-        apply(target, mov, which === 'frame' ? mf.frame : mf.next);
       }
+      applyFrame(p, m, fd, fm, snap);
     };
-    pass(p, 'frame');
-    if (opts.smoothAnimations) {
-      const t = useAct && actFrame ? actFrame.t : mov ? seqFrameAt(mov, c, true).t : 0;
-      if (t > 0) {
-        resetPose(q, m);
-        turnPose(q, -turns);
-        pass(q, 'next');
-        lerpPose(p, q, t);
+    if (useAct && actFrame) {
+      const list = useAct.interleave;
+      if (list && interleaveOk && mov) {
+        const mf = seqFrameAt(mov, c, true);
+        const [af, am] = frameOf(useAct, actFrame.frame);
+        const [vf, vm] = frameOf(mov, mf.frame);
+        applyInterleaved(p, m, af, am, vf, vm, snap, list);
+      } else {
+        apply(useAct, actFrame);
       }
+    } else if (mov) {
+      apply(mov, seqFrameAt(mov, c, true));
     }
     turnPose(p, turns);
     return p;

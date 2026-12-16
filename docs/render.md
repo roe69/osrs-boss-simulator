@@ -327,14 +327,20 @@ Maya (skeletal, op 13) sequences are a separate format (docs/skeletal.md, implem
 `src/render/skeletal.ts`): none of the Jad seqs use it [CACHE]; Sol and Ocellus do.
 
 ### 10.3 Playback and smoothing
-- Vanilla: show frame `i` for `frameLengths[i]` cycles, advance per 20 ms cycle, loop to `frameStep` up to
-  `maxLoops`. No in-between poses.
+- Vanilla: show frame `i` for `frameLengths[i]` cycles, advance per 20 ms cycle. At the end the frame steps
+  back `frameStep` frames and a loop is counted; with no frameStep, or at `maxLoops` loops, an action seq ends
+  and a movement / stand seq starts again at frame 0. So a looping seq with a frameStep plays its opening
+  frames once, then only its last `frameStep` frames (crab dance loop 10052: 6 intro frames, then 31 looping;
+  wrapping to frame 0 every pass made the player stand up once a loop). No in-between poses.
 - RuneLite "Animation Smoothing" (off by default): installs `setAnimationInterpolationFilter` for every
-  animation except a hard-coded list; the blend itself lives in RuneLite's closed injected client [RL
-  AnimationSmoothingPlugin.java, Client.java]. Blend formula: UNVERIFIED; the observable behaviour is a pose
-  between frame i and i+1 by the fraction of the frame elapsed. Implement as: transform the base model by
-  frame i and by frame i+1, lerp vertex positions by `t = elapsedCycles / frameLength` using the render clock.
-  Keep it a setting ("Smooth animations"); vanilla mode snaps per cycle.
+  animation except a hard-coded list [RL AnimationSmoothingPlugin.java, Client.java]. The game client then
+  blends the frame's transform VALUES, not the posed vertices: per label (a label missing from one frame = 0, a
+  scale 128) `v = a + (b - a) * t`, `t = cycles into the frame / frame length`, rotations by the short way
+  round (delta wrapped to -128..127 of 256), alpha untouched, applied with real sin / cos (`applyTween`). The
+  next frame is i + 1, at the end `n - frameStep`, else frame 0 for a movement seq, else none (seqs 472 and
+  1729 never blend their wrap). An interleaved action + movement pair is not blended. Lerping posed vertices
+  instead pulled an arm that turns far in one frame through the body (crab dance). Keep it a setting
+  ("Smooth animations"); vanilla mode snaps per cycle.
 
 ### 10.4 Spotanims
 Model id, seq id, resize X/Y (128 = 1.0, e.g. 444 tzhaar_heal is 200/200), rotation, ambient/contrast,
