@@ -108,6 +108,8 @@ export interface ActorView {
   readonly instantTurn?: boolean;
   /** Movement seq chosen by the engine (stand / walk / run ids from the def or appearance). */
   readonly baseSeq: number;
+  /** Client cycles added to the base seq's clock (a scene actor's `seqPhase`), absent = 0: actors on one loop out of step. */
+  readonly basePhase?: number;
   /** Action seq (attack, block, death), null = none. */
   readonly actionSeq: SeqPlay | null;
   readonly spotAnims: readonly ActorSpotAnim[];

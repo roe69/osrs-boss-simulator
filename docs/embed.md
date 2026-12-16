@@ -287,6 +287,7 @@ The front boss is never scaled. Orientations are JAU11 (0 south, 512 west, 1024 
              torso?, arms?, hands?, legs?, feet?, torsoColor?: 0..28, legsColor?: 0..28, feetColor?: 0..5 }, // a player's body (below)
       hidden?: true,
       arrive?: 6,           // the scene tick it first shows on (below)
+      seqPhase?: 0,         // client cycles its stand / walk loop runs ahead of the shared clock (below)
       name?: 'Zezima' },    // a player's name in the right-click menu (above)
     { id: 'pet', npc: 12159, at: [2, 0] },
   ],
@@ -382,6 +383,9 @@ The front boss is never scaled. Orientations are JAU11 (0 south, 512 west, 1024 
 - `hp` (players, 1..9999): from its first `hit` step of the loop the actor wears the game's health bar (30 x 5, red under green) over its head, the green share falling by each hit's `amount` (empty at the death) and the bar hiding 10 ticks after the last one; a show step starts the count again.
 - `arrive` (actors, 0..1500): the actor is hidden until that scene tick, counted from the scene's first tick like a
   camera move and never restarted by the loop, so a scene can open on a few actors and bring the rest in once.
+- `seqPhase` (actors, 0..6000 client cycles): the actor's looping seq (its `seq`, a player's stand, an npc's stand
+  or walk) is posed that many cycles ahead of the clock every actor shares, so several actors looping one seq are
+  not in step. One-shot step seqs still start on their tick.
 - `overhead` puts a prayer icon over the actor's head as the game draws one (the headicon sprite 440, frame by name
   as the engine's npc headicons, `OVERHEAD_FRAME`; `'missiles'` is `'ranged'`). The actor's own holds from each
   loop start; a step's `overhead` changes it to the end of the loop, `null` clears it. The boss takes none.

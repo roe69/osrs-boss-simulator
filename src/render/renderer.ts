@@ -447,7 +447,7 @@ const createSimRenderer = (canvas: HTMLCanvasElement, assets: Assets, initial: R
   };
 
   const posed = (
-    m: LitModel, action: SeqPlay | null, base: number, cycle: number, interleaveOk: boolean, dead = false, turns = 0,
+    m: LitModel, action: SeqPlay | null, base: number, cycle: number, interleaveOk: boolean, dead = false, turns = 0, basePhase = 0,
   ): Pose => {
     let p = poses.get(m);
     if (!p) {
@@ -458,13 +458,15 @@ const createSimRenderer = (canvas: HTMLCanvasElement, assets: Assets, initial: R
     turnPose(p, -turns);
     const snap = !opts.removeVertexSnapping;
     const c = opts.smoothAnimations ? cycle : Math.floor(cycle);
+    // The base (stand / walk) loop's own clock: the actor's phase ahead of the shared one.
+    const bc = c + basePhase;
     const act = action ? assets.seq(action.seqId) : undefined;
     const actFrame = act ? actionFrame(act, c - action!.startCycle, dead) : null;
     const useAct = act && actFrame ? act : null;
     const mov = base >= 0 ? assets.seq(base) : undefined;
     const main = useAct ?? mov;
     if (main && main.animMayaId >= 0) {
-      skeletal.pose(p, m, main, useAct && actFrame ? actFrame : seqFrameAt(main, c, true), useAct && interleaveOk ? mov : undefined, c);
+      skeletal.pose(p, m, main, useAct && actFrame ? actFrame : seqFrameAt(main, bc, true), useAct && interleaveOk ? mov : undefined, bc);
       turnPose(p, turns);
       return p;
     }
@@ -489,7 +491,7 @@ const createSimRenderer = (canvas: HTMLCanvasElement, assets: Assets, initial: R
     if (useAct && actFrame) {
       const list = useAct.interleave;
       if (list && interleaveOk && mov) {
-        const mf = seqFrameAt(mov, c, true);
+        const mf = seqFrameAt(mov, bc, true);
         const [af, am] = frameOf(useAct, actFrame.frame);
         const [vf, vm] = frameOf(mov, mf.frame);
         applyInterleaved(p, m, af, am, vf, vm, snap, list);
@@ -497,7 +499,7 @@ const createSimRenderer = (canvas: HTMLCanvasElement, assets: Assets, initial: R
         apply(useAct, actFrame);
       }
     } else if (mov) {
-      apply(mov, seqFrameAt(mov, c, true));
+      apply(mov, seqFrameAt(mov, bc, true));
     }
     turnPose(p, turns);
     return p;
@@ -731,7 +733,7 @@ const createSimRenderer = (canvas: HTMLCanvasElement, assets: Assets, initial: R
         const orientation = carry?.views.has(a) ? ((mv ? mv.current : a.orientation) + turnBy) & 2047 : mv ? mv.current : a.orientation;
         let top = -2 * TILE_UNITS;
         if (m) {
-          const pose = posed(m, a.actionSeq, base, frame.cycle, base !== seqs.stand, a.dead);
+          const pose = posed(m, a.actionSeq, base, frame.cycle, base !== seqs.stand, a.dead, 0, a.basePhase);
           const at: Placement = {
             x: p[0], y: p[1], z: p[2], orientation, pitch: 0,
             scaleXZ: ((def?.widthScale ?? 128) * (a.scale ?? 128)) / 128, scaleY: ((def?.heightScale ?? 128) * (a.scale ?? 128)) / 128, tint: a.tint, textureColor, textureLayer,

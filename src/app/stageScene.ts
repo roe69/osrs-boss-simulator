@@ -62,6 +62,11 @@ export interface SceneActor {
    * camera move): hidden until then, whatever its steps say. Default 0.
    */
   readonly arrive?: number;
+  /**
+   * Client cycles (0..`SCENE_LIMITS.phase`) its looping stand / walk seq runs ahead of the shared clock, so actors
+   * looping one seq are not in step. Default 0. One-shot step seqs keep their tick.
+   */
+  readonly seqPhase?: number;
 }
 
 /**
@@ -344,7 +349,7 @@ export interface SceneScreen {
 
 export const SCENE_LIMITS = {
   loop: 300, once: 1500, reach: 16, actors: 32, items: 128, locs: 64, sprites: 48, steps: 1200, path: 64, marks: 16, scale: 6, id: 1 << 20,
-  decor: 24, ground: 96, crowd: 1500, crowdLooks: 32, crowdEmotes: 6, exact: 60, screens: 4,
+  decor: 24, ground: 96, crowd: 1500, crowdLooks: 32, crowdEmotes: 6, exact: 60, screens: 4, phase: 6000,
 } as const;
 /** A screen's image: a root-relative path or an http(s) URL, no quotes, spaces or backslashes. */
 const SCREEN_IMAGE = /^(\/(?!\/)|https?:\/\/)[^\s"'<>\\]{0,500}$/;
@@ -440,6 +445,7 @@ export function parseScene(data: unknown): { scene: StageScene } | { error: stri
     if (a.overhead !== undefined && !isOverhead(a.overhead)) return err(`${w}: overhead is a headicon name`);
     if (a.hp !== undefined && !(typeof a.hp === 'number' && Number.isInteger(a.hp) && a.hp >= 1 && a.hp <= 9999 && isPlayer)) return err(`${w}: hp is a player's hitpoints, 1..9999`);
     if (a.arrive !== undefined && !(Number.isInteger(a.arrive) && (a.arrive as number) >= 0 && (a.arrive as number) <= SCENE_LIMITS.once)) return err(`${w}: arrive is a scene tick, 0..${SCENE_LIMITS.once}`);
+    if (a.seqPhase !== undefined && !(Number.isInteger(a.seqPhase) && (a.seqPhase as number) >= 0 && (a.seqPhase as number) <= SCENE_LIMITS.phase)) return err(`${w}: seqPhase is client cycles, 0..${SCENE_LIMITS.phase}`);
     if (a.look !== undefined) {
       const l = a.look;
       const bad = isObj(l) ? Object.keys(l).find((k) => !['female', 'skin', 'hair', 'style', 'beard', ...PART_FIELDS, 'torsoColor', 'legsColor', 'feetColor'].includes(k)) : 'look';
@@ -1879,6 +1885,7 @@ export function createScenePlayer(scene: StageScene, anchor: SceneAnchor, defs: 
           actionSeq: st.seq, spotAnims: st.spots, health: null, healthUntil: 0, overhead: st.overhead === 'missiles' ? 'ranged' : st.overhead,
           dead: false, tint: null, scale: S,
           ...(st.fade ? { transparency: st.fade } : {}),
+          ...(a.seqPhase ? { basePhase: a.seqPhase } : {}),
         });
       }
       const locs: LocView[] = [
