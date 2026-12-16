@@ -2017,7 +2017,7 @@ export function createScenePlayer(scene: StageScene, anchor: SceneAnchor, defs: 
         tick, actors: views, projectiles, mapAnims, locs, objs, sprites, marks, splats, bars, ground: groundView, crowd: crowdView,
         ...(screenViews.length ? { screens: screenViews.filter((s) => visible.get(s.id)).map((s) => s.view) } : {}),
         boss: {
-          actionSeq: b?.seq ?? null, spotAnims: b?.spots ?? [],
+          actionSeq: b?.seq && b.seq.seqId !== deathSeq ? { ...b.seq, once: true } : b?.seq ?? null, spotAnims: b?.spots ?? [],
           facing: fixed || bossMove?.steps ? null : faceKey(b?.face ?? bossTarget ?? 'me'), move: bossMove,
         },
       };

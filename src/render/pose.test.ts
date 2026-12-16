@@ -35,6 +35,15 @@ describe('seqFrameAt', () => {
     expect(actionFrame(ranged, 4000, true)).toMatchObject({ frame: 11, next: 11, t: 0 });
   });
 
+  it('a one-pass seq ends after its frames even with a frameStep and maxLoops (a scene boss: the Olm attack)', () => {
+    // 3 frames of 10, frameStep 1, maxLoops 99: the game would hold the last frame ~100 passes.
+    const s = seq([10, 10, 10], 1, 99);
+    expect(actionFrame(s, 100, false)).toMatchObject({ frame: 2, done: false });
+    expect(actionFrame(s, 100, false, true)).toBeNull();
+    expect(actionFrame(s, 29, false, true)).toMatchObject({ frame: 2 });
+    expect(actionFrame(s, 30, false, true)).toBeNull();
+  });
+
   it('a movement seq wraps', () => {
     expect(seqFrameAt(ranged, 55 + 6, true)).toMatchObject({ frame: 1, done: false });
     expect(seqFrameAt(ranged, 54, true).next).toBe(0);

@@ -441,7 +441,7 @@ const createSimRenderer = (canvas: HTMLCanvasElement, assets: Assets, initial: R
   const playerModel = (look: PlayerAppearance, action: SeqPlay | null, base: number, cycle: number, dead?: boolean): LitModel | null => {
     const act = action ? assets.seq(action.seqId) : undefined;
     const c = opts.smoothAnimations ? cycle : Math.floor(cycle);
-    const held = act && actionFrame(act, c - action!.startCycle, dead === true) ? act : base === look.standSeq ? assets.seq(base) : undefined;
+    const held = act && actionFrame(act, c - action!.startCycle, dead === true, action!.once) ? act : base === look.standSeq ? assets.seq(base) : undefined;
     const shown = seqHands(look, held);
     return (shown !== look && models.player(shown)) || models.player(look);
   };
@@ -461,7 +461,7 @@ const createSimRenderer = (canvas: HTMLCanvasElement, assets: Assets, initial: R
     // The base (stand / walk) loop's own clock: the actor's phase ahead of the shared one.
     const bc = c + basePhase;
     const act = action ? assets.seq(action.seqId) : undefined;
-    const actFrame = act ? actionFrame(act, c - action!.startCycle, dead) : null;
+    const actFrame = act ? actionFrame(act, c - action!.startCycle, dead, action!.once) : null;
     const useAct = act && actFrame ? act : null;
     const mov = base >= 0 ? assets.seq(base) : undefined;
     const main = useAct ?? mov;
@@ -781,7 +781,7 @@ const createSimRenderer = (canvas: HTMLCanvasElement, assets: Assets, initial: R
           cz = pz - ox * sn + oz * cs;
         }
         const [x, z] = carried(l, cx, cz);
-        const pose = posed(m, l.seq, l.seq ? -1 : def.anim, frame.cycle, false, false, l.rotation);
+        const pose = posed(m, l.seq, l.seq && !l.seq.once ? -1 : def.anim, frame.cycle, false, false, l.rotation);
         const lo = carry?.views.has(l) ? ((l.orientation ?? 0) + turnBy) & 2047 : l.orientation ?? 0;
         const at: Placement = { x, y: groundAt(x, z, l.tile.plane), z, orientation: lo, pitch: 0, scaleXZ: l.scale ?? 128, scaleY: l.scale ?? 128, tint: l.tint ?? null, textureColor, textureLayer, transparency: l.transparency ?? 0 };
         owners.push(`l${l.id}`);

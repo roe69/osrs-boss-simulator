@@ -114,8 +114,8 @@ export function spotDone(seq: SeqDef, elapsed: number): boolean {
  * The action seq's frame to draw, or null to fall back to the movement seq. A dead actor holds the last frame
  * of its (death) seq once it ends instead of popping back to the stand pose.
  */
-export function actionFrame(seq: SeqDef, elapsed: number, dead: boolean): SeqFrame | null {
-  const f = seqFrameAt(seq, elapsed, false);
+export function actionFrame(seq: SeqDef, elapsed: number, dead: boolean, once = false): SeqFrame | null {
+  const f = once && elapsed >= seqCycles(seq) ? { frame: 0, next: 0, t: 0, done: true } : seqFrameAt(seq, elapsed, false);
   if (!f.done) return f;
   const n = seq.animMayaId >= 0 ? seqLength(seq) : seq.frameLengths.length;
   if (!dead || n === 0) return null;

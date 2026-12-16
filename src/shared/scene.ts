@@ -9,6 +9,11 @@ import type { ActorKey, Cycle, TickNo, Tile } from './types';
 export interface SeqPlay {
   readonly seqId: number;
   readonly startCycle: Cycle;
+  /**
+   * One pass only: a seq with a frameStep and maxLoops repeats its tail (the Olm's attacks hold their last frame 99
+   * times) where the server would send the next anim. A stage scene sets it on its boss's seqs.
+   */
+  readonly once?: boolean;
 }
 
 /** What a player looks like (kits + worn items + colours). */

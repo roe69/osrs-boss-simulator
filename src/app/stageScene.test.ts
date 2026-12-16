@@ -337,12 +337,12 @@ describe('stage scene timeline', () => {
     expect(me.key).toBe('p100000');
     // The boss's attack is its first showcase seq, facing the player.
     const f5 = play.frame(T0 + 5);
-    expect(f5.boss.actionSeq).toEqual({ seqId: 555, startCycle: (T0 + 5) * C });
+    expect(f5.boss.actionSeq).toMatchObject({ seqId: 555, startCycle: (T0 + 5) * C });
     expect(f5.boss.facing).toBe(me.key);
     // Next loop: the cast again, the boss's attack from the loop before still the last it played.
     const g = play.frame(T0 + 16);
     expect(g.actors.find((a) => a.appearance)!.actionSeq).toEqual({ seqId: 10092, startCycle: (T0 + 16) * C });
-    expect(g.boss.actionSeq).toEqual({ seqId: 555, startCycle: (T0 + 5) * C });
+    expect(g.boss.actionSeq).toMatchObject({ seqId: 555, startCycle: (T0 + 5) * C });
   });
 
   it('shows and hides props from their step to the end of the loop', () => {
@@ -549,12 +549,12 @@ describe('fixed stage scenes', () => {
   it('bind makes a new ring boss the scene\'s boss without restarting the loop', () => {
     const p = createScenePlayer(FIXED, SOUTH, DEFS, 0);
     const before = p.frame(3);
-    expect(before.boss.actionSeq).toEqual({ seqId: 555, startCycle: 0 });
+    expect(before.boss.actionSeq).toMatchObject({ seqId: 555, startCycle: 0 });
     expect(before.projectiles[0]!.target).toBe('n4');
     p.bind({ key: 'n7', attackSeq: 777 });
     const after = p.frame(3);
     expect(after).not.toBe(before);
-    expect(after.boss.actionSeq).toEqual({ seqId: 777, startCycle: 0 });
+    expect(after.boss.actionSeq).toMatchObject({ seqId: 777, startCycle: 0 });
     expect(after.projectiles[0]!.target).toBe('n7');
     // Same place and loop tick.
     expect(after.actors.map((a) => a.tile)).toEqual(before.actors.map((a) => a.tile));
