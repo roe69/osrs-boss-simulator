@@ -157,6 +157,8 @@ export interface EncounterInfo {
    * its head, which never turns, is fought from the summit south of it.
    */
   readonly arenaView?: 0 | 1 | 2 | 3;
+  /** Tiles its stage arena reaches past the boss each side, where it fights farther out (default ARENA_REACH). */
+  readonly arenaReach?: number;
   /**
    * Boss select ring (docs/ux.md 2): what it plays while it is the front boss - seqs of the lobby npc's own
    * skeleton (as its stand seq), or the lobby loc's when there is one - and an optional pitch. Absent = idles only.

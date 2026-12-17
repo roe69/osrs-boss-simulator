@@ -75,15 +75,15 @@ export function arenaOf(enc: Encounter): StageArena | null {
     return null;
   }
   if (!found) return null;
-  return arenaAround(found.tile, found.size, enc.planes?.(options) ?? [0], info.arenaView ?? sideOf(found.tile, found.size, start), regions);
+  return arenaAround(found.tile, found.size, enc.planes?.(options) ?? [0], info.arenaView ?? sideOf(found.tile, found.size, start), regions, info.arenaReach);
 }
 
 /**
- * The arena round a footprint (SW `tile`, `size`) seen from `view`: ARENA_REACH tiles past it each side, every plane
+ * The arena round a footprint (SW `tile`, `size`) seen from `view`: `far` tiles past it each side (ARENA_REACH), every plane
  * in `planes` and every plane under them, kept inside the box of `regions` when given.
  */
-export function arenaAround(tile: Tile, size: number, planes: readonly number[], view: number, regions?: readonly number[]): StageArena {
-  const side = Math.min(ARENA_MAX, size + 2 * ARENA_REACH);
+export function arenaAround(tile: Tile, size: number, planes: readonly number[], view: number, regions?: readonly number[], far = ARENA_REACH): StageArena {
+  const side = Math.min(ARENA_MAX, size + 2 * far);
   const reach = Math.floor((side - size) / 2);
   // Every plane the fight draws and every plane under them: the game draws each one under the player's, so a floor
   // can be locs of a lower plane (the Wardens' room, Phosani's), and a bridge column's plane above the boss's is

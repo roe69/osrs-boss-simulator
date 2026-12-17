@@ -45,6 +45,8 @@ export const zulrahEncounter: Encounter = {
     wikiUrl: 'https://oldschool.runescape.wiki/w/Zulrah',
     tags: ['Boss', 'Slayer', 'Available'],
     lobbyNpcId: NPC.serpentine,
+    // Her west and east spots are 10 tiles off the centre one, in the swamp round the shrine.
+    arenaReach: 14,
     showcase: { seqs: [SEQ.spit, SEQ.tailLeft, SEQ.tailRight], ...STAGE_SEQ },
     options: [
       ...SETUP_OPTIONS,
