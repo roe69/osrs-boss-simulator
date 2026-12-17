@@ -1,9 +1,14 @@
 // Turning cache defs into lit models: merge parts, recolour, bake loc rotation/scale, light once, cache.
 
-import type { Assets, LocDef, ModelData, PlayerAppearance, SeqDef } from '../shared';
+import { KIT_WEARPOS, type Assets, type LocDef, type ModelData, type PlayerAppearance, type SeqDef } from '../shared';
 import { lightModel, locLight, lootLight, npcLight, recolorModel, spotLight, type LitModel } from './lighting';
 import { applyBodyColors } from './bodyColors';
 import { COSINE, SINE } from './trig';
+
+/** Wear position of each worn slot (stage scenes also name arms / hair / jaw); other slots merge last. */
+const WORN_POS: { readonly [slot: string]: number } = {
+  head: 0, cape: 1, amulet: 2, weapon: 3, body: 4, shield: 5, arms: 6, legs: 7, hair: 8, hands: 9, feet: 10, jaw: 11,
+};
 
 /**
  * A player's look while a seq plays, as the game client builds it: the seq's hand items (op 6 shield, op 7 weapon;
@@ -322,26 +327,34 @@ export class ModelStore {
     });
   }
 
-  /** Player from kits + worn items, the body colours (hair, torso, legs, feet, skin) applied over all of it. */
+  /**
+   * Player from kits + worn items, the body colours (hair, torso, legs, feet, skin) applied over all of it. Parts
+   * merge in wear position order (head 0 .. jaw 11), the game client's: the weld keeps the first part's label, so a
+   * hood after the jaw took the jaw's labels and floated off the body under a skilling seq.
+   */
   player(a: PlayerAppearance): LitModel | null {
     return this.memo(`p${JSON.stringify(a)}`, () => {
-      const ids: number[] = [];
-      for (const k of a.kits) {
-        if (k < 0) continue;
-        const kit = this.assets.kit(k);
-        if (!kit) return null;
-        ids.push(...kit.models);
-      }
-      const parts = this.parts(ids) ?? [];
-      if (ids.length && !parts.length) return null;
-      // Worn models carry their item's recolours (rune armour is a recoloured base model).
-      for (const objId of Object.values(a.worn)) {
-        if (objId == null) continue;
-        const obj = this.assets.obj(objId);
-        const worn = obj && this.parts((a.female ? obj.female : obj.male).models.filter((m) => m >= 0));
+      const slots: { pos: number; kit?: number; obj?: number }[] = [];
+      a.kits.forEach((k, i) => { if (k >= 0) slots.push({ pos: KIT_WEARPOS[i] ?? 99, kit: k }); });
+      for (const [slot, objId] of Object.entries(a.worn)) if (objId != null) slots.push({ pos: WORN_POS[slot] ?? 99, obj: objId });
+      // Stable: a kit stays before an item of its own position, as the client checks the kit first.
+      slots.sort((x, y) => x.pos - y.pos);
+      const parts: ModelData[] = [];
+      for (const s of slots) {
+        if (s.kit !== undefined) {
+          const kit = this.assets.kit(s.kit);
+          const models = kit && this.parts(kit.models);
+          if (!kit || (kit.models.length && !models)) return null;
+          if (models) parts.push(...models);
+          continue;
+        }
+        // Worn models carry their item's recolours (rune armour is a recoloured base model).
+        const obj = this.assets.obj(s.obj!);
         if (!obj) return null;
+        const ids = (a.female ? obj.female : obj.male).models.filter((m) => m >= 0);
+        const worn = this.parts(ids);
         if (worn) parts.push(...worn.map((m) => recolorModel(m, obj)));
-        else if ((a.female ? obj.female : obj.male).models.some((m) => m >= 0)) return null;
+        else if (ids.length) return null;
       }
       return parts.length ? lightModel(applyBodyColors(mergeModels(parts), a.colors), npcLight(0, 0)) : null;
     });

@@ -111,6 +111,32 @@ describe('mergeModels vertex weld', () => {
   });
 });
 
+describe('ModelStore.player part order', () => {
+  // A hood (head slot, label 5) and a jaw kit (label 1) sharing a corner at the chin, plus a torso kit (label 2).
+  const hood = testModel({ verts: [[0, -200, 0], [20, -220, 0], [-20, -220, 0]], faces: [[0, 1, 2]], skins: [5, 5, 5] });
+  const jaw = testModel({ verts: [[0, -200, 0], [10, -190, 0], [-10, -190, 0]], faces: [[0, 1, 2]], skins: [1, 1, 1] });
+  const torso = testModel({ verts: [[0, -150, 0], [30, -100, 0], [-30, -100, 0]], faces: [[0, 1, 2]], skins: [2, 2, 2] });
+  const models: Record<number, ModelData> = { 1: hood, 2: jaw, 3: torso };
+  const assets = {
+    model: (id: number) => models[id],
+    kit: (id: number) => ({ 10: { models: [2] }, 18: { models: [3] } } as Record<number, { models: number[] }>)[id],
+    obj: (id: number) => (id === 9803 ? { male: { models: [1, -1] }, female: { models: [1, -1] } } : undefined),
+  } as unknown as Assets;
+  const look: PlayerAppearance = {
+    female: false, kits: [-1, 10, 18, -1, -1, -1, -1], worn: { head: 9803 }, colors: [0, 0, 0, 0, 0], standSeq: 808, walkSeq: 819, runSeq: 824,
+  };
+
+  it('merges in wear position order, so a hood keeps its own labels where it meets the jaw, as the game client does', () => {
+    const m = new ModelStore(assets).player(look)!;
+    // Head slot first, then the torso (4), then the jaw (11).
+    expect(Array.from(m.vy.slice(0, 3))).toEqual([-200, -220, -220]);
+    expect(Array.from(m.vertexGroups![5]!)).toEqual([0, 1, 2]);
+    expect(Array.from(m.vertexGroups![2]!)).toEqual([3, 4, 5]);
+    // The shared chin corner stays the hood's: the jaw's group holds only its own two corners.
+    expect(Array.from(m.vertexGroups![1]!)).toEqual([6, 7]);
+  });
+});
+
 describe('seqHands', () => {
   const look: PlayerAppearance = {
     female: false, kits: [0], worn: { weapon: 21028, shield: 8850, body: 10939 }, colors: [0, 0, 0, 0, 0], standSeq: 808, walkSeq: 819, runSeq: 824,

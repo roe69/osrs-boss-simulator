@@ -16,10 +16,13 @@ export interface SeqPlay {
   readonly once?: boolean;
 }
 
+/** Equipment wear position each body part's kit sits in (hair 8, jaw 11, torso 4, arms 6, hands 9, legs 7, feet 10). */
+export const KIT_WEARPOS = [8, 11, 4, 6, 9, 7, 10];
+
 /** What a player looks like (kits + worn items + colours). */
 export interface PlayerAppearance {
   readonly female: boolean;
-  /** Identkit ids per body part (-1 = none), hidden where an item covers it. */
+  /** Identkit ids per body part (hair, jaw, torso, arms, hands, legs, feet; -1 = none), hidden where an item covers it. */
   readonly kits: readonly number[];
   /** Worn obj ids by slot. */
   readonly worn: { readonly [K in EquipSlot]?: number };

@@ -2,6 +2,7 @@
 
 import {
   CYCLES_PER_TICK,
+  KIT_WEARPOS,
   stepDirection,
   type ActorRef,
   type ActorView,
@@ -40,8 +41,7 @@ export interface SnapshotLog {
 
 /** Default male kits by body part (head, jaw, torso, arms, hands, legs, feet). */
 const DEFAULT_KITS = [0, 10, 18, 26, 33, 36, 42];
-/** Equipment wear position each body part's kit sits in (hair 8, jaw 11, torso 4, arms 6, hands 9, legs 7, feet 10). */
-export const KIT_WEARPOS = [8, 11, 4, 6, 9, 7, 10];
+export { KIT_WEARPOS };
 /** Wear position of each equipment slot, for worn items whose obj def is not loaded. */
 const SLOT_WEARPOS: { readonly [slot: string]: number } = { head: 0, cape: 1, amulet: 2, weapon: 3, body: 4, shield: 5, legs: 7, hands: 9, feet: 10, ring: 12, ammo: 13 };
 
