@@ -17,7 +17,7 @@ const fake = (at: (t: number) => Tile) => {
       calls++;
       return {
         tick: t, actors: [view(at(t), t % 4 === 0 ? 390 : null)], projectiles: [], mapAnims: [], locs: [], objs: [], sprites: [], marks: [], splats: [], bars: [],
-        ground: null, crowd: null, boss: { actionSeq: null, spotAnims: [], facing: null, move: null },
+        ground: null, crowd: null, boss: { actionSeq: null, spotAnims: [], facing: null, move: null, form: null, hidden: false },
       };
     },
     begin() {},

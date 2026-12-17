@@ -226,11 +226,16 @@ export interface SceneStep {
   readonly marks?: { readonly tiles: readonly SceneAt[]; readonly ticks: number; readonly colour?: readonly [number, number, number] };
   /** A spotanim on a tile, `delay` client cycles after the step's tick (the game's map anim delay; default 0). */
   readonly mapAnim?: { readonly id: number; readonly at: SceneAt; readonly height?: number; readonly delay?: number };
-  /** Prop ids (actors, items, locs, sprites) shown or hidden from this tick to the end of the loop. */
+  /** Prop ids (actors, items, locs, sprites, or 'boss') shown or hidden from this tick to the end of the loop. */
   readonly show?: readonly string[];
   readonly hide?: readonly string[];
   /** The actor fades from `from` (default 0) to this model transparency (0 opaque .. 255 gone) over `ticks`. */
   readonly fade?: { readonly from?: number; readonly to: number; readonly ticks: number };
+  /**
+   * 'boss' only: from this tick it is drawn as this npc (its models and stand seq, its size about the same middle), as
+   * the game's transform: a seq started before it stops. It holds into the next loop until that loop's first `form`.
+   */
+  readonly form?: number;
 }
 
 export interface StageScene {
@@ -722,6 +727,7 @@ export function parseScene(data: unknown): { scene: StageScene } | { error: stri
     }
     if (s.overhead !== undefined && !(s.overhead === null || isOverhead(s.overhead))) return err(`${w}: overhead is a headicon name or null`);
     if (s.overhead !== undefined && s.actor === 'boss') return err(`${w}: the boss takes no overhead`);
+    if (s.form !== undefined && !(isId(s.form) && s.actor === 'boss')) return err(`${w}: form is an npc id on the boss`);
     if (s.seq !== undefined && !(isId(s.seq) || s.seq === 'attack' || s.seq === 'death')) return err(`${w}: seq is a seq id, 'attack' or 'death'`);
     if (s.spot !== undefined && !spotOk(s.spot)) return err(`${w}: spot is { id, height }`);
     if (!faceOk(s.face)) return err(`${w}: face is viewer, boss, an actor or 0..2047`);
@@ -756,7 +762,7 @@ export function parseScene(data: unknown): { scene: StageScene } | { error: stri
     }
     for (const k of ['show', 'hide'] as const) {
       const v = s[k];
-      if (v !== undefined && !(Array.isArray(v) && v.every((x) => typeof x === 'string' && ids.has(x)))) return err(`${w}: ${k} names no prop`);
+      if (v !== undefined && !(Array.isArray(v) && v.every((x) => typeof x === 'string' && (ids.has(x) || x === 'boss')))) return err(`${w}: ${k} names no prop`);
     }
     if (s.fade !== undefined) {
       const f = s.fade;
@@ -798,6 +804,7 @@ export function sceneManifest(s: StageScene, kits: readonly number[], bas?: (wea
     if (st.overhead) sprites.add(HEADICONS_PRAYER);
     for (const o of st.wear ?? []) objs.add(o);
     if (st.hit) sprites.add(HITMARK[hitKind(st.hit)]);
+    if (st.form !== undefined) npcs.add(st.form);
   }
   // Every worn item's movement seqs (wear positions are unknown before the objs load; a non-weapon gives the defaults).
   if (bas) {
@@ -1146,6 +1153,10 @@ export interface SceneFrame {
     readonly actionSeq: SeqPlay | null; readonly spotAnims: readonly ActorSpotAnim[]; readonly facing: ActorKey | null;
     /** Where its `move` steps have it this tick (null = it stands at home): drawn over the ring's own placement. */
     readonly move: Pick<ActorView, 'tile' | 'prevTile' | 'moveMode' | 'steps' | 'forceMove'> & { readonly orientation?: number } | null;
+    /** The npc it is drawn as this tick (`form` steps), null = its own. */
+    readonly form: number | null;
+    /** Hidden by a `hide` step: not drawn. */
+    readonly hidden: boolean;
   };
 }
 
@@ -1666,7 +1677,8 @@ export function createScenePlayer(scene: StageScene, anchor: SceneAnchor, defs: 
     const list = moves.get(s.actor) ?? [];
     const boss = s.actor === 'boss';
     let to = boss ? bossTileAt(s.move.to) : walkTile(s.actor, s.move.to);
-    if (boss && floorOf && !footOnFloor(to)) to = list.length ? list[list.length - 1]!.to : anchor.tile;
+    // An exact move is a jump the host placed (a boss that surfaces elsewhere in water): never held.
+    if (boss && floorOf && !s.move.exact && !footOnFloor(to)) to = list.length ? list[list.length - 1]!.to : anchor.tile;
     list.push({
       at: s.at, to,
       stride: s.move.exact ? EXACT_STRIDE : s.move.run || (K > 1 && !boss) ? 2 : 1, ...(s.move.exact ? { exact: s.move.exact } : {}),
@@ -2214,12 +2226,27 @@ export function createScenePlayer(scene: StageScene, anchor: SceneAnchor, defs: 
         if (visible.get(id) && tick <= d.last + SCENE_BAR_TICKS) bars.push({ on: keyOf.get(id)!, ratio: Math.max(0, 1 - d.lost / hpOf.get(id)!), scale: K });
       }
       const b = act.get('boss');
+      // Its form: the last `form` at or before now, this loop's or the loop before's; as a transform, it stops a seq
+      // started before it.
+      let form: number | null = null, formAt = -Infinity;
+      for (const m of [n - 1, n]) {
+        if (m < 0) continue;
+        for (const { s } of ordered) {
+          if (m === n && s.at > k) break;
+          if (s.actor === 'boss' && s.form !== undefined) {
+            form = s.form;
+            formAt = abs(s.at, m);
+          }
+        }
+      }
+      if (b?.seq && b.seq.startCycle < formAt * C) b.seq = null;
       last = {
         tick, actors: views, projectiles, mapAnims, locs, objs, sprites, marks, splats, bars, ground: groundView, crowd: crowdView,
         ...(screenViews.length ? { screens: screenViews.filter((s) => visible.get(s.id)).map((s) => s.view) } : {}),
         boss: {
           actionSeq: b?.seq && b.seq.seqId !== deathSeq ? { ...b.seq, once: true } : b?.seq ?? null, spotAnims: b?.spots ?? [],
           facing: fixed || bossMove?.steps ? null : faceKey(b?.face ?? bossTarget ?? 'me'), move: bossMove,
+          form, hidden: visible.get('boss') === false,
         },
       };
       return last;

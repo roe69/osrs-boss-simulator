@@ -740,6 +740,7 @@ async function boot(): Promise<void> {
       // The engine's player is never drawn; npc index = model index.
       const i = a.kind === 'npc' ? Number(a.key.slice(1)) : -1;
       if (i < 0 || !(opacityOf[i]! > 0)) continue;
+      if (i === boss && sf?.boss.hidden) continue;
       const t = fadeOf(i);
       let v = t > 0 ? { ...a, transparency: { from: t, to: t, startCycle: 0, endCycle: 0 } } : a;
       if (i === boss && sf) {
@@ -761,6 +762,12 @@ async function boot(): Promise<void> {
             ...v, tile: mv.tile, prevTile: mv.prevTile, moveMode: mv.moveMode, ...(mv.steps ? { steps: mv.steps } : {}),
             ...(mv.forceMove ? { forceMove: mv.forceMove } : {}), ...(mv.orientation !== undefined ? { orientation: mv.orientation } : {}),
           };
+        }
+        // A `form` step: drawn as that npc, its footprint about the same middle (whole tiles).
+        const fd = sf.boss.form === null ? undefined : assets.npc(sf.boss.form);
+        if (fd) {
+          const d = Math.floor((v.size - fd.size) / 2), at = (u: typeof v.tile): typeof v.tile => ({ ...u, x: u.x + d, y: u.y + d });
+          v = { ...v, npcId: sf.boss.form!, size: fd.size, tile: at(v.tile), prevTile: at(v.prevTile), ...(fd.standSeq >= 0 ? { baseSeq: fd.standSeq } : {}) };
         }
       }
       // Spawning or despawning: sized about its feet and glowing (presence.ts).

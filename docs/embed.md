@@ -493,7 +493,8 @@ The front boss is never scaled. Orientations are JAU11 (0 south, 512 west, 1024 
   the camera fit ignores it. Its shots still leave its drawn model, and an `orbit` round `'boss'` goes with it, the
   centre sliding over each step. A loop starts it back home, so a scene walks it home itself. On an arena floor
   (`SceneAnchor.floor`) a target whose footprint is not all walkable holds the boss on its last target, so a host
-  that follows a player about with one-tile steps never walks it into a wall. The follow camera (below) cannot
+  that follows a player about with one-tile steps never walks it into a wall; an `exact` move is never held (a
+  boss that surfaces elsewhere in water). The follow camera (below) cannot
   follow `'boss'`; the fit frames the boss at home and every actor's `move` targets.
 - `marks`: tile markers with a countdown, from the step's tick for `ticks` ticks: each scene tile's footprint
   (`scale` world tiles a side) outlined and filled translucent in `colour` on the overlay layer, under the sprites,
@@ -504,6 +505,12 @@ The front boss is never scaled. Orientations are JAU11 (0 south, 512 west, 1024 
   can keep its own start time and re-send the scene after a slide change. `frame` lists scene tiles the camera frames
   instead of the props' extents, for a line that walks out of view.
 - `show` / `hide` hold from their tick to the end of the loop; every loop starts from each prop's own `hidden`.
+  They also take `'boss'`: hidden, the front boss is not drawn (a boss gone under water between surfacings), and it
+  starts each loop shown.
+- `form` (an npc id, actor `'boss'` only): from that tick the front boss is drawn as that npc, its models, stand seq
+  and size about the same middle (whole tiles), as the game's transform: a seq it started before the step stops. It
+  holds into the next loop until that loop's first `form`, so a loop that ends in the form it opens in wraps clean;
+  a scene with no `form` draws the slot's own npc. A boss with phases shows one with a `form` on tick 0.
   A `once` sprite plays its frames from each show, then draws nothing.
 - Sprites are drawn on the overlay layer, on the floor centred on the tile or over an actor's head, sized to the
   scene's models as the game's 1x sprites are to its own: their pixels times the scene's scale times the stage's
