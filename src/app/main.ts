@@ -1989,17 +1989,33 @@ async function boot(): Promise<void> {
     // A left click on the stage (docs/embed.md "Click to walk"): the scene's one player walks to the floor tile under
     // the pointer, or attacks what he attacks in the scene. The pick's tile is the drawn one: the scene may be turned
     // (carry), so the laid-out tile is the one whose drawn quad holds the point.
-    const stageClick = (x: number, y: number): void => {
+    /** The click-controlled scene player, while his scene is up and playing. */
+    const clickable = () => {
       const play = scenePlay, ctl = play?.click;
-      if (!ctl || !play || play.held || play.stop !== undefined || !sceneLook.visible) return;
-      const tick = engine.world.tick;
+      return ctl && play && !play.held && play.stop === undefined && sceneLook.visible ? { play, ctl } : null;
+    };
+    /** Attack an actor; the action cross at `cross`. */
+    const clickAttackKey = (key: ActorKey, cross: { x: number; y: number }): void => {
+      const c = clickable();
+      if (c && c.ctl.attackable(key) && c.ctl.click(engine.world.tick, { target: key })) stageCross = { ...cross, kind: 'act', t: performance.now() };
+    };
+    const stageClick = (x: number, y: number): void => {
+      const c = clickable();
+      const target = c ? renderer.pick({ x, y }).actors.find((k) => c.ctl.attackable(k)) : undefined;
+      if (target) clickAttackKey(target, { x, y });
+      else clickWalk(x, y, { x, y });
+    };
+    /** Walk to the floor tile under (x, y); the walk cross at `cross`. */
+    const clickWalk = (x: number, y: number, cross: { x: number; y: number }): void => {
+      const cl = clickable();
+      const tile = cl && clickTile(x, y);
+      if (cl && tile && cl.ctl.click(engine.world.tick, { tile })) stageCross = { ...cross, kind: 'walk', t: performance.now() };
+    };
+    /** The laid-out scene tile drawn under (x, y), null off the floor's drawn quads. */
+    const clickTile = (x: number, y: number): Tile | null => {
+      const play = scenePlay;
       const pick = renderer.pick({ x, y });
-      const target = pick.actors.find((k) => ctl.attackable(k));
-      if (target) {
-        if (ctl.click(tick, { target })) stageCross = { x, y, kind: 'act', t: performance.now() };
-        return;
-      }
-      if (!pick.tile) return;
+      if (!play || !pick.tile) return null;
       const c = spriteCtx.carry, plane = lobbyModels[play.front]!.spawn.tile.plane;
       const [ux, uy] = c ? uncarryPoint(c, pick.tile.x + 0.5, pick.tile.y + 0.5) : [pick.tile.x + 0.5, pick.tile.y + 0.5];
       const corner = (cx: number, cy: number) => {
@@ -2017,10 +2033,24 @@ async function boot(): Promise<void> {
           }
         }
       }
-      if (tile && ctl.click(tick, { tile })) stageCross = { x, y, kind: 'walk', t: performance.now() };
+      return tile;
     };
     createEmbedMenu({
       click: stageClick,
+      // The walk tile is the one under the menu's point when it opened (the camera may move before a row is chosen).
+      actions: (at, cross) => {
+        const c = clickable();
+        if (!c) return null;
+        const tile = clickTile(at.x, at.y);
+        return {
+          attackable: (k) => c.ctl.attackable(k),
+          walk: () => {
+            const now = clickable();
+            if (tile && now?.play === c.play && now.ctl.click(engine.world.tick, { tile })) stageCross = { ...cross(), kind: 'walk', t: performance.now() };
+          },
+          attack: (k) => (clickable()?.play === c.play ? clickAttackKey(k, cross()) : undefined),
+        };
+      },
       renderer, assets, toHost, stage: () => stage,
       snapshot: () => ringSnapshot(engine.snapshot()),
       names: () => sceneNames(stageScene?.actors, scenePlay?.player.keys),

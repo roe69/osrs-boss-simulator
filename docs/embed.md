@@ -100,11 +100,19 @@ It posts to the parent with target origin `'*'` (the messages carry no private d
 
 ## Right-click menu
 A right click on the stage opens the game's "Choose Option" menu at the pointer (`src/app/embedMenu.ts`, drawn on
-its own canvas over the stage). It lists what is under the pointer by the game's pick rule (`src/render/pick.ts`):
-scene players by name (a scene actor's optional `name`, 1-32 printable characters; else "Player"), then
-"Examine <npc>" with its combat level for the ring boss and scene npcs, "Examine <item>" for floating and floor items
-(a pet drawn as its npc is named by its item), "Examine <loc>" for scene locs, then "Cancel". There is no
-"Walk here" row (a left click walks, below) and a player row does nothing. Examine shows "<name>." (npcs
+its own canvas over the stage). Its rows are in the game's order for what is under the pointer by the game's pick
+rule (`src/render/pick.ts`), the top row being what a left click does:
+
+- In a scene with one player ("Click to walk", below): "Attack <npc> (level-N)" for each npc under the pointer that
+  the scene has him attack (the ring boss or a scene npc), then "Walk here". Attack makes him attack it as a left
+  click on it does, Walk here walks him to the floor tile that was under the pointer when the menu opened; the
+  red / yellow cross is drawn where the choosing press was. In any other scene (a crowd, no player, several) neither
+  row is there.
+- Then "Examine <npc>" with its combat level for the ring boss and scene npcs, "Examine <player>" for scene players
+  (a scene actor's optional `name`, 1-32 printable characters; else "Player"), "Examine <item>" for floating and
+  floor items (a pet drawn as its npc is named by its item), "Examine <loc>" for scene locs, then "Cancel".
+
+The hovered row's text is yellow. Examine shows "<name>." (npcs
 "<name> (level-N).") as a chat-style line at the stage's bottom left for 5 s; the cache holds no examine text. Crowd
 players, the ground and a place's map objects are not picked. The menu closes when the pointer moves 10 px past it,
 on a left press (running the row under it), on leaving the frame, the wheel, Escape or blur. Nothing here stops
@@ -118,7 +126,8 @@ A host whose frame takes no pointer events (it sits under the page's own content
 | `{ type: 'sim:menu', close: true }` | close it |
 | `{ type: 'sim:pointer', x, y, down? }` | while it is open: the pointer moved (hover, closes when it left the menu), or `down: true` a left press there; `x` / `y` as above, absent = left the frame (closes) |
 
-The host listens for its own `contextmenu` over the frame (prevents the browser's menu, posts `sim:menu`) and,
+The host listens for its own `contextmenu` over the frame where the stage shows through (no text, control or
+painted box of the page at the point; prevents the browser's menu there, posts `sim:menu`) and,
 from `sim:menu { open: true }` to `{ open: false }`, forwards `pointermove` / left `pointerdown` as `sim:pointer`
 and a wheel as `sim:menu { close: true }`.
 

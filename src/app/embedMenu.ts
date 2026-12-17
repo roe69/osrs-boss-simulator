@@ -1,6 +1,7 @@
 // Stage embed right-click menu (docs/embed.md "Right-click menu"): the game's "Choose Option" menu over the stage,
-// listing what is under the pointer with Examine on each; no "Walk here" (a left click walks). Examine shows
-// a chat-style line over the stage for a few seconds. Opened by a right click in the frame, or by the host's
+// in the game's order: "Attack" on what the scene's one player fights and "Walk here" (both only in a scene with one
+// player, stageClick.ts), then Examine on each thing under the pointer, then Cancel. Examine shows a chat-style line
+// over the stage for a few seconds. Opened by a right click in the frame, or by the host's
 // sim:menu (a host that keeps pointer events off its frame forwards the press and the moves while it is open). A left
 // click with no menu open is handed on (click to walk, stageClick.ts); a host forwards those as sim:click.
 
@@ -15,6 +16,8 @@ import type { Rect } from './lobby';
 export interface StageHit {
   readonly kind: 'npc' | 'player' | 'item' | 'loc';
   readonly name: string;
+  /** Actors: the drawn actor's key. */
+  readonly key?: ActorKey;
   /** Npcs: combat level, absent when 0. */
   readonly level?: number;
 }
@@ -53,14 +56,14 @@ export function stageHits(
     const a = byKey.get(key);
     if (!a || a.dead) continue;
     if (a.kind === 'player') {
-      add({ kind: 'player', name: names.get(key) ?? 'Player' });
+      add({ kind: 'player', name: names.get(key) ?? 'Player', key });
       continue;
     }
     const def = a.npcId !== undefined ? defs.npc(a.npcId) : undefined;
     const name = def?.name ?? a.name;
     if (!shown(name)) continue;
     const level = def?.combatLevel || a.combatLevel;
-    add({ kind: 'npc', name, ...(level > 0 ? { level } : {}) });
+    add({ kind: 'npc', name, key, ...(level > 0 ? { level } : {}) });
   }
   for (const p of pick.props ?? []) {
     if (p[0] === 'l') {
@@ -80,17 +83,31 @@ export function examineText(h: StageHit): string {
   return h.level ? `${h.name} (level-${h.level}).` : `${h.name}.`;
 }
 
+/** What the scene's one player can be told from the menu (stageClick.ts). */
+export interface StageActions {
+  /** Whether the scene has him attack this actor. */
+  attackable(key: ActorKey): boolean;
+  /** Walk to the tile under the menu's point. */
+  walk(): void;
+  /** Attack the actor. */
+  attack(key: ActorKey): void;
+}
+
 /**
- * Menu rows for the hits: player names first (no option to pick), then Examine on each npc, item and loc in that
- * order, then Cancel. No "Walk here": nothing on the stage is controllable.
+ * Menu rows for the hits in the game's order (the top row is the left-click action): "Attack" on each npc he fights,
+ * "Walk here", then Examine on each npc, player, item and loc in that order, then Cancel. With no actions (no single
+ * player in the scene) only the Examine rows and Cancel.
  */
-export function stageEntries(hits: readonly StageHit[], examine: (text: string) => void): MenuEntry[] {
-  const players: MenuEntry[] = hits.filter((h) => h.kind === 'player').map((h) => ({ option: h.name, target: '', targetColor: 'player', select: () => {} }));
-  const color = { npc: 'npc', item: 'item', loc: 'loc' } as const;
-  const examines: MenuEntry[] = (['npc', 'item', 'loc'] as const).flatMap((kind) => hits.filter((h) => h.kind === kind).map((h): MenuEntry => ({
+export function stageEntries(hits: readonly StageHit[], examine: (text: string) => void, act?: StageActions | null): MenuEntry[] {
+  const attacks: MenuEntry[] = !act ? [] : hits.filter((h) => h.kind === 'npc' && h.key !== undefined && act.attackable(h.key)).map((h): MenuEntry => ({
+    option: 'Attack', target: h.name, targetColor: 'npc', ...(h.level ? { level: h.level } : {}), select: () => act.attack(h.key!),
+  }));
+  const walk: MenuEntry[] = act ? [{ option: 'Walk here', target: '', targetColor: 'none', select: () => act.walk() }] : [];
+  const color = { npc: 'npc', player: 'player', item: 'item', loc: 'loc' } as const;
+  const examines: MenuEntry[] = (['npc', 'player', 'item', 'loc'] as const).flatMap((kind) => hits.filter((h) => h.kind === kind).map((h): MenuEntry => ({
     option: 'Examine', target: h.name, targetColor: color[kind], ...(h.level ? { level: h.level } : {}), select: () => examine(examineText(h)),
   })));
-  return [...players, ...examines, CANCEL];
+  return [...attacks, ...walk, ...examines, CANCEL];
 }
 
 /** Point in a frame from shares of its width and height (sim:menu / sim:pointer), null when not two numbers 0..1. */
@@ -111,6 +128,11 @@ export interface EmbedMenuDeps {
   toHost(msg: object): void;
   /** A left click on the stage with no menu open (frame px): click to walk. */
   click?(x: number, y: number): void;
+  /**
+   * The scene player's actions for a menu opened at `at` (frame px); `cross()` is where the choosing press was (the
+   * walk / action cross is drawn there, as in the game). Null = no single player.
+   */
+  actions?(at: { x: number; y: number }, cross: () => { x: number; y: number }): StageActions | null;
 }
 
 /** Wire the menu: its own canvas over the stage, the frame's own pointer events and the host's sim:menu / sim:pointer. */
@@ -124,6 +146,8 @@ export function createEmbedMenu(d: EmbedMenuDeps): void {
   let hovered = -1;
   let line: { text: string; until: number } | null = null;
   let lineTimer = 0;
+  /** The press that chose a row. */
+  let pressAt = { x: 0, y: 0 };
 
   const paint = (): void => {
     const px = pixels();
@@ -164,7 +188,7 @@ export function createEmbedMenu(d: EmbedMenuDeps): void {
     }, d.names());
     menu.setBounds(innerWidth, innerHeight);
     hovered = -1;
-    menu.show(x, y, stageEntries(hits, examine));
+    menu.show(x, y, stageEntries(hits, examine, d.actions?.({ x, y }, () => pressAt) ?? null));
     paint();
   };
   const move = (x: number, y: number): void => {
@@ -180,6 +204,7 @@ export function createEmbedMenu(d: EmbedMenuDeps): void {
     if (!menu.open) return;
     const row = menu.rowAt(x, y);
     const e = row >= 0 ? menu.entries[row] : undefined;
+    pressAt = { x, y };
     menu.close();
     e?.select(performance.now());
     paint();

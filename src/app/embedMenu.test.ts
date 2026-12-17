@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { ActorKey, ActorView } from '../shared';
-import { examineText, sceneNames, sharePoint, stageEntries, stageHits, type StageDefs } from './embedMenu';
+import type { ActorKey, ActorView, MenuEntry } from '../shared';
+import { examineText, sceneNames, sharePoint, stageEntries, stageHits, type StageActions, type StageDefs, type StageHit } from './embedMenu';
 
 const actor = (key: ActorKey, kind: 'npc' | 'player', extra: Partial<ActorView> = {}): ActorView =>
   ({ key, kind, name: '', combatLevel: 0, dead: false, ...extra }) as ActorView;
@@ -26,37 +26,64 @@ describe('stage menu', () => {
     const names = new Map<ActorKey, string>([['p100000', 'Roe']]);
     const hits = stageHits({ actors: ['p100000', 'n0', 'n1', 'n2', 'p100001', 'p9'], props: ['o20997', 'o20997', 'l9', 'l10', 'o1/7', 'o2'] }, snap, defs, names);
     expect(hits).toEqual([
-      { kind: 'player', name: 'Roe' },
-      { kind: 'npc', name: 'TzTok-Jad', level: 702 },
-      { kind: 'player', name: 'Player' },
+      { kind: 'player', name: 'Roe', key: 'p100000' },
+      { kind: 'npc', name: 'TzTok-Jad', key: 'n0', level: 702 },
+      { kind: 'player', name: 'Player', key: 'p100001' },
       { kind: 'item', name: 'Twisted bow' },
       { kind: 'loc', name: 'Gravestone' },
       { kind: 'item', name: 'Pet thing' },
     ]);
   });
 
-  it('builds player names, then Examine on npcs, items and locs, then Cancel, with no Walk here', () => {
+  const hits: StageHit[] = [
+    { kind: 'loc', name: 'Gravestone' },
+    { kind: 'npc', name: 'Jal-MejJak', key: 'n100003', level: 250 },
+    { kind: 'npc', name: 'TzTok-Jad', key: 'n0', level: 702 },
+    { kind: 'player', name: 'Roe', key: 'p100000' },
+    { kind: 'item', name: 'Twisted bow' },
+  ];
+  const rowsOf = (rows: MenuEntry[]) => rows.map((r) => [r.option, r.target, r.targetColor, r.level]);
+
+  it('with no single player: Examine on npcs, players, items and locs, then Cancel', () => {
     const shown: string[] = [];
-    const rows = stageEntries([
-      { kind: 'loc', name: 'Gravestone' },
-      { kind: 'npc', name: 'TzTok-Jad', level: 702 },
-      { kind: 'player', name: 'Roe' },
-      { kind: 'item', name: 'Twisted bow' },
-    ], (t) => shown.push(t));
-    expect(rows.map((r) => [r.option, r.target, r.targetColor, r.level])).toEqual([
-      ['Roe', '', 'player', undefined],
+    const rows = stageEntries(hits, (t) => shown.push(t), null);
+    expect(rowsOf(rows)).toEqual([
+      ['Examine', 'Jal-MejJak', 'npc', 250],
       ['Examine', 'TzTok-Jad', 'npc', 702],
+      ['Examine', 'Roe', 'player', undefined],
       ['Examine', 'Twisted bow', 'item', undefined],
       ['Examine', 'Gravestone', 'loc', undefined],
       ['Cancel', '', 'none', undefined],
     ]);
     rows.forEach((r) => r.select(0));
-    expect(shown).toEqual(['TzTok-Jad (level-702).', 'Twisted bow.', 'Gravestone.']);
+    expect(shown).toEqual(['Jal-MejJak (level-250).', 'TzTok-Jad (level-702).', 'Roe.', 'Twisted bow.', 'Gravestone.']);
   });
 
-  it('is only Cancel over empty floor', () => {
-    const rows = stageEntries(stageHits({ actors: [], props: [] }, snap, defs, new Map()), () => {});
-    expect(rows.map((r) => r.option)).toEqual(['Cancel']);
+  it('with a player: Attack on what he fights, then Walk here, then the Examine rows, and each runs its action', () => {
+    const done: string[] = [];
+    const act: StageActions = { attackable: (k) => k === 'n0', walk: () => done.push('walk'), attack: (k) => done.push(`attack ${k}`) };
+    const rows = stageEntries(hits, (t) => done.push(t), act);
+    expect(rowsOf(rows)).toEqual([
+      ['Attack', 'TzTok-Jad', 'npc', 702],
+      ['Walk here', '', 'none', undefined],
+      ['Examine', 'Jal-MejJak', 'npc', 250],
+      ['Examine', 'TzTok-Jad', 'npc', 702],
+      ['Examine', 'Roe', 'player', undefined],
+      ['Examine', 'Twisted bow', 'item', undefined],
+      ['Examine', 'Gravestone', 'loc', undefined],
+      ['Cancel', '', 'none', undefined],
+    ]);
+    rows[0]!.select(0);
+    rows[1]!.select(0);
+    rows[7]!.select(0);
+    expect(done).toEqual(['attack n0', 'walk']);
+  });
+
+  it('over empty floor: Walk here on top with a player, else only Cancel', () => {
+    const empty = stageHits({ actors: [], props: [] }, snap, defs, new Map());
+    expect(stageEntries(empty, () => {}).map((r) => r.option)).toEqual(['Cancel']);
+    const act: StageActions = { attackable: () => true, walk: () => {}, attack: () => {} };
+    expect(stageEntries(empty, () => {}, act).map((r) => r.option)).toEqual(['Walk here', 'Cancel']);
   });
 
   it('reads examine text, share points and scene names', () => {
