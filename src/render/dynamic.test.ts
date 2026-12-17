@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { OrbitCamera, projectPoint, viewProjection } from './camera';
-import { DynamicEmitter, type Placement } from './dynamic';
+import { BACK_FACE_BIAS, DynamicEmitter, type Placement } from './dynamic';
 import { itemLight, lightModel } from './lighting';
 import { PickBuffer } from './pick';
 import { newPose } from './pose';
@@ -52,6 +52,13 @@ describe('DynamicEmitter', () => {
     // Face 2 is [0, 2, 1] seen from behind: written as 0, 1, 2 (the same screen winding as face 0).
     const tris = [0, 3].map((i) => [o.pos(i), o.pos(i + 1), o.pos(i + 2)]);
     for (const t of tris) expect(t).toEqual([[900, 0, 900], [1100, 0, 900], [1100, 0, 1100]]);
+  });
+
+  it('twoSided: a face seen from behind gives way to a front face at the same depth (two-layer items)', () => {
+    const o = new VertexWriter(), a = new VertexWriter();
+    new DynamicEmitter().emit(m, newPose(m), { ...at, twoSided: true }, view, o, a, null, 0);
+    const biases = [0, 3].map((i) => (o.abhsl(i) >>> 16) & 255).sort((x, y) => x - y);
+    expect(biases).toEqual([OVER_FLOOR_BIAS - BACK_FACE_BIAS, OVER_FLOOR_BIAS]);
   });
 
   it('fades the whole model by its transparency: opaque faces go to the alpha stream, alpha faces fade further', () => {

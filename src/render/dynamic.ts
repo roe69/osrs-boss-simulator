@@ -13,6 +13,9 @@ import { cos11, cos14, sin11, sin14 } from './trig';
 import { overFloor, packAbhsl, WORDS, type VertexWriter } from './vertices';
 import type { ScreenPoint } from '../shared';
 
+/** Depth bias (vertices.ts units, 128 = about depth / 100) taken off a two-sided face drawn from behind. */
+export const BACK_FACE_BIAS = 8;
+
 /** Where and how one model instance is drawn. */
 export interface Placement {
   readonly x: number;
@@ -242,7 +245,9 @@ export class DynamicEmitter {
         c3 = interpolateHsl(c3, t.h, t.s, t.l, t.amount);
       }
       const al = faceTransparency(modelAlpha, alphas ? alphas[f]! : 0);
-      const bias = overFloor(m.bias ? m.bias[f]! : 0);
+      // A face seen from behind gives way to a front face at its depth: a two-layer item (the infernal cape's lava
+      // over its lining, the same corners wound both ways) otherwise showed its back layer through the front.
+      const bias = Math.max(0, overFloor(m.bias ? m.bias[f]! : 0) - (back ? BACK_FACE_BIAS : 0));
       // Written in place (VertexWriter.reserve): same fields as push(), untextured faces get tex, u, v = 0.
       const w = al !== 0 ? alpha : opaque;
       const o = w.reserve(3);

@@ -386,6 +386,8 @@ const createSimRenderer = (canvas: HTMLCanvasElement, assets: Assets, initial: R
   const pick = new PickBuffer();
   const opaque = new VertexWriter(1 << 15);
   const alpha = new VertexWriter(1 << 13);
+  /** A floating item's translucent faces, held back so they go into `alpha` after its rim (which writes no depth). */
+  const itemAlpha = new VertexWriter(1 << 10);
   /** Opaque vertex ranges [start, count] of player models, which the game paints in face order with no depth test. */
   const painted: [number, number][] = [];
   const motion = new Motion();
@@ -845,8 +847,10 @@ const createSimRenderer = (canvas: HTMLCanvasElement, assets: Assets, initial: R
           }
         }
         if (o.tumble) tumbleAt(o.tumble, frame.cycle, tumbleM);
+        // The icon turns the model by xan2d the other way to Placement.pitch (icon.ts): with +xan2d the infernal
+        // cape's lava side faced the floor and only its lining turned to the eye.
         const at: Placement = {
-          x, y: gy - up, z, orientation: o.tumble ? 0 : (o.spin * frame.cycle) % 2048, pitch: o.flat || creature ? 0 : def!.xan2d & 2047,
+          x, y: gy - up, z, orientation: o.tumble ? 0 : (o.spin * frame.cycle) % 2048, pitch: o.flat || creature ? 0 : -def!.xan2d & 2047,
           tumble: o.tumble ? tumbleM : undefined,
           scaleXZ: creature ? (sc * npcDef!.widthScale) / 128 : sc, scaleY: creature ? (sc * npcDef!.heightScale) / 128 : sc,
           tint: o.beam ? beamTintOf(o.beam.rgb) : null, textureColor, textureLayer, unfogged: true,
@@ -855,7 +859,8 @@ const createSimRenderer = (canvas: HTMLCanvasElement, assets: Assets, initial: R
         };
         owners.push(o.npc !== undefined ? `o${o.item}/${o.npc}` : `o${o.item}`);
         const itemPose = posed(m, null, creature ? npcDef!.standSeq : -1, frame.cycle, false);
-        emitter.emit(m, itemPose, { ...at, boundsOnly: true }, view, opaque, alpha, pick, owners.length - 1);
+        itemAlpha.reset();
+        emitter.emit(m, itemPose, { ...at, boundsOnly: true }, view, opaque, itemAlpha, pick, owners.length - 1);
         if (o.beam) {
           // The rarity rim (loot.ts RIM): a soft band in the colour round the item's silhouette, richer with more motes.
           const w = smooth((frame.cycle - o.beam.from) / MOTE.swell) * (o.grow ?? 1) * (1 + (o.beam.glints - MOTE.count) * RIM.perGlint);
@@ -864,6 +869,9 @@ const createSimRenderer = (canvas: HTMLCanvasElement, assets: Assets, initial: R
             emitter.emitRim(m, itemPose, view, alpha, rimHsl(r, g, b, s.light), s.alpha * w, s.px, (RIM.fit * s.px) / RIM.outer.px);
           }
         }
+        // After the rim: a translucent item (uncut onyx, alpha 64 on every face) writes no depth, so a rim drawn
+        // after it covered it in the beam colour.
+        alpha.append(itemAlpha);
       }
 
       // Scene screens face the camera: their width runs along its right on the ground.
