@@ -36,8 +36,8 @@ A second mode, `embed=music`, plays game music with no stage at all ("Music embe
   draws its own from `sim:progress`. A failed load or renderer start (no WebGL) posts `sim:error` and `sim:ready`
   never comes, so a host keeps the frame hidden until it does.
 - Every DOM control is hidden (Menu, hero text and its buttons, previous / next, the portrait dock) and the
-  dock portraits are never drawn. Clicks, the wheel and the keys do nothing; a right click opens the stage's
-  right-click menu ("Right-click menu", below).
+  dock portraits are never drawn. The wheel and the keys do nothing; a right click opens the stage's right-click
+  menu ("Right-click menu", below) and a left click walks a scene's one player ("Click to walk", below).
 - The stage is the whole viewport less any `sim:inset` (below). The camera is the usual one: one fit for every
   boss, no zoom change between bosses, pulled back a little (`EMBED_FILL` 0.85 of the usual fill,
   `src/app/main.ts`) so the neighbours beside the front boss stay inside a host's frame. This is the one-camera
@@ -103,8 +103,8 @@ A right click on the stage opens the game's "Choose Option" menu at the pointer 
 its own canvas over the stage). It lists what is under the pointer by the game's pick rule (`src/render/pick.ts`):
 scene players by name (a scene actor's optional `name`, 1-32 printable characters; else "Player"), then
 "Examine <npc>" with its combat level for the ring boss and scene npcs, "Examine <item>" for floating and floor items
-(a pet drawn as its npc is named by its item), "Examine <loc>" for scene locs, then "Cancel". Nothing is
-controllable, so there is no "Walk here" and a player row does nothing. Examine shows "<name>." (npcs
+(a pet drawn as its npc is named by its item), "Examine <loc>" for scene locs, then "Cancel". There is no
+"Walk here" row (a left click walks, below) and a player row does nothing. Examine shows "<name>." (npcs
 "<name> (level-N).") as a chat-style line at the stage's bottom left for 5 s; the cache holds no examine text. Crowd
 players, the ground and a place's map objects are not picked. The menu closes when the pointer moves 10 px past it,
 on a left press (running the row under it), on leaving the frame, the wheel, Escape or blur. Nothing here stops
@@ -121,6 +121,34 @@ A host whose frame takes no pointer events (it sits under the page's own content
 The host listens for its own `contextmenu` over the frame (prevents the browser's menu, posts `sim:menu`) and,
 from `sim:menu { open: true }` to `{ open: false }`, forwards `pointermove` / left `pointerdown` as `sim:pointer`
 and a wheel as `sim:menu { close: true }`.
+
+## Click to walk
+In a scene with exactly one player actor (one actor with `player`) and no `crowd`, a left click on the stage moves
+that player (`src/app/stageClick.ts`, wired in `src/app/main.ts` `stageClick`):
+
+- On the floor: the game's yellow walk cross (sprite 299 frames 0-3, one frame per 100 ms) is drawn at the click
+  point, as the client draws it (the point - 8, the game's 1x size), and he walks to the tile under the pointer by
+  the game's pathfinder (`findPath`, `src/engine/pathfind.ts`), a tile a tick, two when the scene's player runs (a
+  `move` step of his with `run`, or a scene scale over 1), facing the way he steps, then stands. The tile under the
+  pointer is the one whose drawn quad holds the point, so a scene turned onto a slot's own angle (`sceneTurn`) or
+  carried with the camera (`fixed`) and a sloped arena floor still get the tile the pointer is over.
+- On something the scene has him attack (a scene actor or `boss` that his projectile targets or that takes a hit
+  `by` him): the red action cross (frames 4-7), he walks into reach (melee: a side tile of its footprint; ranged,
+  when his attack seq comes with a projectile: within 7 tiles), faces it and swings his scripted attack seq 3 times
+  at his scripted attack speed. No projectile is drawn.
+- Floor = the tiles `SceneAnchor.floor` allows (a boss arena's collision; no test in a real place or on an empty
+  stage) within `SCENE_LIMITS.reach` scene tiles of the slot; the ring boss's footprint and scene npcs bigger than
+  a tile are solid. A click off the floor, a click while the scene grows in or leaves, or any click in a scene with
+  no single player does nothing.
+- While he is under click control his scripted steps (moves, seqs, facing) are replaced (a shot that leaves his
+  model is dropped); everyone else plays on.
+  `CLICK_IDLE` (5) ticks after his last order he walks back to the tile the scene has him on (following it if it
+  moved on) and from the tick he stands there the scene has him again. A new click replaces the order from where
+  he stands.
+
+A host whose frame takes no pointer events forwards a left click as `{ type: 'sim:click', x, y }` (shares 0..1 of the
+frame as `sim:menu`; while the menu is open it acts as a left press on it). It should forward only clicks the page
+itself does not use: where the stage shows through (no panel or control over the point).
 
 ## Preload
 With `preload=1` a host can keep its whole page behind one loading screen and show the stage exactly as it will

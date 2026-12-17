@@ -1,7 +1,8 @@
 // Stage embed right-click menu (docs/embed.md "Right-click menu"): the game's "Choose Option" menu over the stage,
-// listing what is under the pointer with Examine on each; nothing is controllable, so no "Walk here". Examine shows
+// listing what is under the pointer with Examine on each; no "Walk here" (a left click walks). Examine shows
 // a chat-style line over the stage for a few seconds. Opened by a right click in the frame, or by the host's
-// sim:menu (a host that keeps pointer events off its frame forwards the press and the moves while it is open).
+// sim:menu (a host that keeps pointer events off its frame forwards the press and the moves while it is open). A left
+// click with no menu open is handed on (click to walk, stageClick.ts); a host forwards those as sim:click.
 
 import type { ActorKey, Assets, MenuEntry, PickResult, Renderer, WorldSnapshot } from '../shared';
 import { CANCEL } from '../ui/menu/entries';
@@ -108,6 +109,8 @@ export interface EmbedMenuDeps {
   /** The stage rect (CSS px): the examine line sits at its bottom left. */
   stage(): Rect;
   toHost(msg: object): void;
+  /** A left click on the stage with no menu open (frame px): click to walk. */
+  click?(x: number, y: number): void;
 }
 
 /** Wire the menu: its own canvas over the stage, the frame's own pointer events and the host's sim:menu / sim:pointer. */
@@ -189,7 +192,11 @@ export function createEmbedMenu(d: EmbedMenuDeps): void {
     open(e.clientX, e.clientY);
   });
   addEventListener('pointermove', (e) => move(e.clientX, e.clientY), { passive: true });
-  addEventListener('pointerdown', (e) => e.button === 0 && press(e.clientX, e.clientY), { passive: true });
+  addEventListener('pointerdown', (e) => {
+    if (e.button !== 0) return;
+    if (menu.open) press(e.clientX, e.clientY);
+    else d.click?.(e.clientX, e.clientY);
+  }, { passive: true });
   document.documentElement.addEventListener('pointerleave', () => menu.close());
   addEventListener('wheel', () => menu.close(), { passive: true });
   addEventListener('blur', () => menu.close());
@@ -204,6 +211,11 @@ export function createEmbedMenu(d: EmbedMenuDeps): void {
     if (m.type === 'sim:menu') {
       if (m.close === true || !p) menu.close();
       else open(p.x, p.y);
+    } else if (m.type === 'sim:click') {
+      // A host's forwarded left click: closes an open menu (running the row under it), else walks.
+      if (!p) return;
+      if (menu.open) press(p.x, p.y);
+      else d.click?.(p.x, p.y);
     } else if (m.type === 'sim:pointer') {
       if (!p) menu.close();
       else if (m.down === true) press(p.x, p.y);

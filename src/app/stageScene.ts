@@ -1315,6 +1315,8 @@ export function createScenePlayer(scene: StageScene, anchor: SceneAnchor, defs: 
   bind(boss: Pick<SceneAnchor, 'key' | 'attackSeq' | 'attackSeqs' | 'deathSeq'> & { readonly size?: number }, tick?: number): void;
   /** The actor key each scene actor id draws under ('boss' = the bound boss). */
   readonly keys: ReadonlyMap<string, ActorKey>;
+  /** The anchor's walkable test on the laid-out tiles (turned with the scene), absent = every tile. */
+  readonly floor?: (x: number, y: number) => boolean;
 } {
   const L = scene.loop;
   const start = scene.start ?? 0;
@@ -1683,6 +1685,7 @@ export function createScenePlayer(scene: StageScene, anchor: SceneAnchor, defs: 
   };
   return {
     keys: keyOf,
+    ...(anchor.floor ? { floor: anchor.floor } : {}),
     bind(boss, tick) {
       keyOf.set('boss', boss.key);
       attackSeq = boss.attackSeq;

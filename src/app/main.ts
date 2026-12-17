@@ -22,6 +22,8 @@ import type { AchievementOutcome } from '../shared/achievements';
 import { createLoadingScreen } from './loading';
 import { bootMusicEmbed, parseMusicEmbed } from './musicEmbed';
 import { createEmbedMenu, sceneNames } from './embedMenu';
+import { clickActor, clickAttack, createClickPlayer, inQuad, uncarryPoint } from './stageClick';
+import { crossFrame, type ClickCross } from '../ui/hud/world';
 import { NO_INSET, createLoadSum, embedCommand, insetStage, npcSlotId, npcSlotInfo, parseEmbed, sceneLoopTick, type EmbedCommand, type Inset } from './embed';
 import {
   LOBBY_BASE, LOBBY_LOADOUT, LOBBY_SIZE, lobbyBesideOffsets, lobbyLocOffset, lobbyShotShift, showcaseEncounter, showcaseModels, showcaseScene,
@@ -35,7 +37,7 @@ import { CUE_NONE, createShowcaseSequencer, seqMs } from './showcaseSeq';
 import { cameraProgress } from './stageCrowd';
 import { FOLLOW, followAt, followBlend, followStep, type FollowState, type FollowTarget } from './sceneFollow';
 import {
-  carriesOver, createScenePlayer, parseScene, placeOrientation, sceneSnap, sceneTurn, FRONT_SCENE_SHARE, PLAYER_TOP, SCENE_SPLAT_CYCLES, sceneManifest, sceneProps, sceneScale, spriteFrameAt,
+  carriesOver, createScenePlayer, parseScene, placeOrientation, sceneSnap, sceneTurn, FRONT_SCENE_SHARE, PLAYER_TOP, SCENE_LIMITS, SCENE_SPLAT_CYCLES, sceneManifest, sceneProps, sceneScale, spriteFrameAt,
   type SceneAnchor, type SceneDefs, type SceneFrame, type StageScene,
 } from './stageScene';
 import { arenaOf, arenaOffset, type StageArena } from './stageArena';
@@ -58,7 +60,7 @@ import { SIM_BUILD, setGraphicsInfo } from '../ui/screens/build';
 import { createMetronome, withMetronome } from '../ui/hud/metronome';
 import { createSpriteCache } from '../ui/draw/sprites';
 import { createTextRenderer } from '../ui/draw/text';
-import { HITMARK, uiSpriteIds } from '../ui/draw/ids';
+import { CROSS, HITMARK, uiSpriteIds } from '../ui/draw/ids';
 import { SPLAT_SLOTS } from '../ui/hud/world';
 
 type Hit = Extract<CombatEvent, { kind: 'hit' }>;
@@ -251,7 +253,13 @@ async function boot(): Promise<void> {
   // `empty`: placed for an empty stage (its scale differs), so it is placed again when that changes.
   // `placed`: the slot its beside-the-boss actors were last placed for (a solo swap places them as it starts).
   // held: its clock has not started (it is still growing in); stop: the tick its clock froze on (it is leaving).
-  let scenePlay: { front: number; origin: number; empty: boolean; player: ReturnType<typeof createScenePlayer>; placed?: number; t0: number; held?: boolean; stop?: number } | null = null;
+  let scenePlay: {
+    front: number; origin: number; empty: boolean; player: ReturnType<typeof createScenePlayer>; placed?: number; t0: number; held?: boolean; stop?: number;
+    /** The same player when its one player actor can be clicked about (stageClick.ts). */
+    click?: ReturnType<typeof createClickPlayer<ReturnType<typeof createScenePlayer>>>;
+  } | null = null;
+  /** The last click cross drawn over the stage (screen px, the game's walk / action cross). */
+  let stageCross: ClickCross | null = null;
   /** The scene's frame for an engine tick: a leaving scene plays nothing new. */
   const sceneFrame = (tick: number): SceneFrame => scenePlay!.player.frame(scenePlay!.stop !== undefined ? Math.min(tick, scenePlay!.stop) : tick);
   /** Scene plays so far: each gets actor keys of its own (createScenePlayer `gen`). */
@@ -981,10 +989,26 @@ async function boot(): Promise<void> {
         scale: sceneScaleOf(m), clear: sceneClear(m),
       };
     };
+    // A scene with one player: he walks where the stage is clicked (stageClick.ts), on the scene's floor within its reach.
+    const clickable = (player: ReturnType<typeof createScenePlayer>, i: number, empty: boolean): Pick<NonNullable<typeof scenePlay>, 'player' | 'click'> => {
+      const id = stageScene ? clickActor(stageScene) : null;
+      if (!id || !stageScene) return { player };
+      // The click cross is drawn from the sprite cache: load it with the scene.
+      void assets.require({ sprites: [CROSS] }).catch(() => {});
+      const m = lobbyModels[i]!, k = sceneScaleOf(m), floor = player.floor;
+      const cx = m.spawn.tile.x + m.spawn.size / 2, cy = m.spawn.tile.y + m.spawn.size / 2, reach = SCENE_LIMITS.reach * k + m.spawn.size / 2;
+      const runs = k > 1 || (stageScene.steps ?? []).some((s) => s.actor === id && s.move?.run);
+      const click = createClickPlayer(player, {
+        id, stride: runs ? 2 : 1, attack: clickAttack(stageScene, id),
+        walk: (x, y) => Math.abs(x + 0.5 - cx) <= reach && Math.abs(y + 0.5 - cy) <= reach && (!floor || floor(x, y)),
+        boss: empty ? null : { ...m.spawn.tile, size: m.spawn.size },
+      });
+      return { player: click, click };
+    };
     if (stageScene?.fixed) {
       if (!scenePlay) {
         void warm(lobbyModels[front]!);
-        scenePlay = { front, origin: front, empty: fitEmpty, player: createScenePlayer(stageScene, anchorOf(front), sceneDefs, engine.world.tick, false, ++scenePlays), t0: engine.world.tick };
+        scenePlay = { front, origin: front, empty: fitEmpty, ...clickable(createScenePlayer(stageScene, anchorOf(front), sceneDefs, engine.world.tick, false, ++scenePlays), front, fitEmpty), t0: engine.world.tick };
       } else if (soloNext >= 0 && !soloFade && soloNext !== scenePlay.front && scenePlay.placed !== soloNext) {
         // A solo swap: the crowd beside the boss sets off for its tiles round the next boss now, while the old one
         // despawns, so nobody stands where the new one grows in.
@@ -1003,7 +1027,10 @@ async function boot(): Promise<void> {
         void warm(lobbyModels[front]!);
         // It grows in standing still: its clock starts once it is full size (below).
         const held = !!scenePresence;
-        scenePlay = { front, origin: front, empty: fitEmpty, player: createScenePlayer(stageScene, anchorOf(front), sceneDefs, engine.world.tick, held, ++scenePlays, carriedSeqs ?? undefined), t0: held ? Infinity : engine.world.tick, held };
+        scenePlay = {
+          front, origin: front, empty: fitEmpty, ...clickable(createScenePlayer(stageScene, anchorOf(front), sceneDefs, engine.world.tick, held, ++scenePlays, carriedSeqs ?? undefined), front, fitEmpty),
+          t0: held ? Infinity : engine.world.tick, held,
+        };
         carriedSeqs = null;
       }
     } else scenePlay = null;
@@ -1780,6 +1807,14 @@ async function boot(): Promise<void> {
       g.fillStyle = '#00ff00';
       g.fillRect(x, y, Math.round(w * Math.max(0, Math.min(1, bar.ratio))), h);
     }
+    // The click cross where the stage was clicked, as the client draws it: the point - 8, whole pixels, no fade.
+    const cf = stageCross ? crossFrame(stageCross.kind, stageCross.t, performance.now()) : null;
+    const cross = cf === null ? null : overlaySprites.frame(CROSS, cf);
+    if (cf === null) stageCross = null;
+    else if (cross) {
+      g.globalAlpha = 1;
+      g.drawImage(cross, Math.round(stageCross!.x) - 8, Math.round(stageCross!.y) - 8);
+    }
     g.imageSmoothingEnabled = true;
     g.globalAlpha = 1;
   };
@@ -1843,7 +1878,7 @@ async function boot(): Promise<void> {
       spriteCtx.carry = carry;
       if (embed) sendActors(now, sf && scenePlay ? scenePlay.player.keys : null, res.anchors);
       if (embed) sendSceneTick();
-      overlayLayer.draw(snapshot, res.anchors, select ? [] : groundMarks(snapshot), !select, sprites?.length || sf?.marks.length || sf?.splats.length || sf?.bars.length ? drawSceneSprites : null);
+      overlayLayer.draw(snapshot, res.anchors, select ? [] : groundMarks(snapshot), !select, sprites?.length || sf?.marks.length || sf?.splats.length || sf?.bars.length || stageCross ? drawSceneSprites : null);
       ui.update({ snapshot, frame: res, now, cycle, fps: limiter.fps });
     }
     requestAnimationFrame(frame);
@@ -1944,7 +1979,41 @@ async function boot(): Promise<void> {
       else if (c.type === 'sim:preload') preload(c.scenes);
     };
     for (const c of early.splice(0)) onCommand(c);
+    // A left click on the stage (docs/embed.md "Click to walk"): the scene's one player walks to the floor tile under
+    // the pointer, or attacks what he attacks in the scene. The pick's tile is the drawn one: the scene may be turned
+    // (carry), so the laid-out tile is the one whose drawn quad holds the point.
+    const stageClick = (x: number, y: number): void => {
+      const play = scenePlay, ctl = play?.click;
+      if (!ctl || !play || play.held || play.stop !== undefined || !sceneLook.visible) return;
+      const tick = engine.world.tick;
+      const pick = renderer.pick({ x, y });
+      const target = pick.actors.find((k) => ctl.attackable(k));
+      if (target) {
+        if (ctl.click(tick, { target })) stageCross = { x, y, kind: 'act', t: performance.now() };
+        return;
+      }
+      if (!pick.tile) return;
+      const c = spriteCtx.carry, plane = lobbyModels[play.front]!.spawn.tile.plane;
+      const [ux, uy] = c ? uncarryPoint(c, pick.tile.x + 0.5, pick.tile.y + 0.5) : [pick.tile.x + 0.5, pick.tile.y + 0.5];
+      const corner = (cx: number, cy: number) => {
+        const [px, py] = c ? carryPoint(c, cx, cy) : [cx, cy];
+        return renderer.projectAbove({ x: px - 0.5, y: py - 0.5, plane }, 0);
+      };
+      let tile: { x: number; y: number; plane: number } | null = null;
+      for (let r = 0; r <= 2 && !tile; r++) {
+        for (let dx = -r; dx <= r && !tile; dx++) {
+          for (let dy = -r; dy <= r && !tile; dy++) {
+            if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+            const tx = Math.floor(ux) + dx, ty = Math.floor(uy) + dy;
+            const q = [corner(tx, ty), corner(tx + 1, ty), corner(tx + 1, ty + 1), corner(tx, ty + 1)];
+            if (q.every((p) => p) && inQuad(q as { x: number; y: number }[], x, y)) tile = { x: tx, y: ty, plane };
+          }
+        }
+      }
+      if (tile && ctl.click(tick, { tile })) stageCross = { x, y, kind: 'walk', t: performance.now() };
+    };
     createEmbedMenu({
+      click: stageClick,
       renderer, assets, toHost, stage: () => stage,
       snapshot: () => ringSnapshot(engine.snapshot()),
       names: () => sceneNames(stageScene?.actors, scenePlay?.player.keys),
