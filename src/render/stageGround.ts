@@ -19,6 +19,8 @@ import { OVER_FLOOR_BIAS, packAbhsl, VertexWriter, WORDS } from './vertices';
  * the Nightmare's dream room is 1240 units over the swamp plane it is built above, which the game shows far down).
  */
 export const GROUND = { lift: 3, dim: 0.6, decorBias: 24, planeBias: 2, layerBias: 2, maxLayers: 30, planeDrop: 2, flatTop: 32, deep: 384 } as const;
+/** Tile settings bit: the plane above is the floor here (a bridge). */
+const BRIDGE = 2;
 /** Loc shape of ground decoration (the map's floor planes, cracks, flowers). */
 const GROUND_DECOR = 22;
 
@@ -142,12 +144,15 @@ export function buildGroundPatch(
     });
   // A cutaway: walls toward the viewer from the cut tile's row go (0 south, 1 west, 2 north, 3 east of it); with
   // `objects` the objects too, but not a flat one (a floor laid as locs, the Wardens' room).
-  const cutAway = (l: { id: number; x: number; y: number; shape: number; rotation: number }): boolean => {
+  const cutAway = (l: { id: number; x: number; y: number; plane: number; shape: number; rotation: number }): boolean => {
     const c = g.cut;
     if (!c || l.shape > (c.objects ? 11 : 9)) return false;
     const v = c.view & 3;
     const near = v === 0 ? l.y < c.y : v === 1 ? l.x < c.x : v === 2 ? l.y > c.y : l.x > c.x;
     if (!near) return false;
+    // Under a bridge tile of the plane above, the players' floor (the Leviathan's raised floor is objects under one).
+    const bx = l.x - g.from.x, by = l.y - g.from.y;
+    if (l.plane < 3 && bx >= 0 && by >= 0 && bx < g.w && by < g.h && (grid.settings[grid.tile(l.plane + 1, bx, by)]! & BRIDGE) !== 0) return false;
     if (l.shape <= 9) return true;
     if (c.half !== undefined) {
       // An object off to the boss's side (rocks along a bank) does not hide it: only those in front of it go.

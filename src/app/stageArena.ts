@@ -40,7 +40,7 @@ export function arenaOffset(a: StageArena): [number, number] {
  * The boss's place in its fight: the encounter started with its default options and first preset on an open map,
  * no game data, run up to ARENA_TICKS ticks: the boss-flagged npc, else the lobby npc, else its camera target (the
  * Great Olm), else the middle of the npcs up by the last tick. The viewer looks from the side of it the fight puts
- * the player on at the start (`view`). Null when the fight cannot start like that or has no regions.
+ * the player on at the start (`view`), or its `info.arenaView`. Null when the fight cannot start like that or has no regions.
  */
 export function arenaOf(enc: Encounter): StageArena | null {
   const info = enc.info;
@@ -75,7 +75,7 @@ export function arenaOf(enc: Encounter): StageArena | null {
     return null;
   }
   if (!found) return null;
-  return arenaAround(found.tile, found.size, enc.planes?.(options) ?? [0], sideOf(found.tile, found.size, start), regions);
+  return arenaAround(found.tile, found.size, enc.planes?.(options) ?? [0], info.arenaView ?? sideOf(found.tile, found.size, start), regions);
 }
 
 /**

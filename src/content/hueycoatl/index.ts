@@ -49,6 +49,8 @@ export const hueycoatlEncounter: Encounter = {
     wikiUrl: 'https://oldschool.runescape.wiki/w/The_Hueycoatl',
     tags: ['Boss', 'Varlamore', 'Available'],
     lobbyNpcId: NPC.head,
+    // The head faces south (S t1 add) and never turns (turn speed 0, C); players fight it from the summit south of it.
+    arenaView: 0,
     showcase: { seqs: [SEQ.attackRanged, SEQ.attackMagic, SEQ.attackMelee, SEQ.screech] },
     options: [...SETUP_OPTIONS],
     presets: PRESETS,

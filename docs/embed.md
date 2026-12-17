@@ -317,6 +317,8 @@ The front boss is never scaled. Orientations are JAU11 (0 south, 512 west, 1024 
       arrive?: 6,           // the scene tick it first shows on (below)
       seqPhase?: 0,         // client cycles its stand / walk loop runs ahead of the shared clock (below)
       fit?: false,          // left out of the camera fit, its walks too (below)
+      follows?: 'me',       // walks after that actor as the game's follower (a pet) does (below)
+      followTiles?: [[x, y]], // a follower's allowed tiles (below)
       name?: 'Zezima' },    // a player's name in the right-click menu (above)
     { id: 'pet', npc: 12159, at: [2, 0] },
   ],
@@ -443,6 +445,17 @@ The front boss is never scaled. Orientations are JAU11 (0 south, 512 west, 1024 
   not in step. One-shot step seqs still start on their tick.
 - `fit: false` (actors): the camera fit leaves out the actor and its `move` targets, so adding a small extra (a pet
   following a player) frames the scene exactly as without it. It is still drawn, collides and is listed in `sim:actors`.
+- `follows` (actors): the actor is its owner's follower (a pet): the sim works its walk out on the laid-out tiles
+  (`followerWalk` in `stageScene.ts`, the game's follower rule measured from recordings of a player's own pet: a
+  tick behind him, one tile a tick, never running, resting only on a side tile, diagonal first unless that leaves it
+  diagonal to him, round walls when nothing straight toward him is free, stepping off his tile west, east, south,
+  north). It keeps clear of the floor's walls, the boss's
+  footprint, scene locs, marked tiles, ground spotanims and every other actor's tiles a tick either side, the tiles
+  they step through included, so nobody walks over or onto it; where its step is not clear it steps out of the way.
+  `at` is only the side of its owner it is tried on first. With no walk clear of marked tiles and ground spotanims
+  it may stand on them (the game's pets do); one with no clear tile at all, or that never ends where it starts,
+  leaves the follower out. It shows while its owner does and takes no `move` steps, `path` or `beside`;
+  `followTiles` (up to 256 scene tiles) limits it to those tiles (a real place has no floor test).
 - `overhead` puts a prayer icon over the actor's head as the game draws one (the headicon sprite 440, frame by name
   as the engine's npc headicons, `OVERHEAD_FRAME`; `'missiles'` is `'ranged'`). The actor's own holds from each
   loop start; a step's `overhead` changes it to the end of the loop, `null` clears it. The boss takes none.
@@ -603,11 +616,14 @@ plane the fight draws and every plane under them) 7 tiles past its footprint eac
 fight's own regions, centred under the boss (off centre where a region edge cut it), its rim faded into the
 stage. The room is turned so the viewer looks from the players' side: the side of the boss's footprint the fight
 puts the player on at its start (`view`, by the larger of the two offsets from the footprint's centre: 0 south, 1
-west, 2 north, 3 east), so the Olm is at its wall and Zebak in his pool with the room in front. The boss keeps
+west, 2 north, 3 east), so the Olm is at its wall and Zebak in his pool with the room in front; an encounter whose
+start is not where its boss is fought names the side itself (`info.arenaView`: the Hueycoatl's player starts at the
+mountain's foot, east of the head, which faces south and never turns). The boss keeps
 facing out of its slot; the room turns under it (the cardinal turn plus the slot's own). Every wall nearer the
 viewer than the boss's middle row or column is left out, and every standing loc there (pillars, rocks) within one
 tile past the boss's half width across the view (`ARENA_CUT_MARGIN`), so nothing of the room hides the boss; flat
-locs (a floor laid as locs, `GROUND.flatTop`) and objects off to its sides stay. The arena keeps the map's heights
+locs (a floor laid as locs, `GROUND.flatTop`), locs under a bridge tile of the plane above (the players' floor
+there: the Leviathan's raised floor round its pit is objects under bridge tiles) and objects off to its sides stay. The arena keeps the map's heights
 (`relief`): the ground under the boss's footprint centre lies on the stage floor, higher ground (a bank, a raised
 platform) stands up from it, and nothing goes below it (lower ground and lower planes lie flat there, or the stage
 glass would hide them); the light is the real slopes' either way. Everything the scene stands on that floor (actors

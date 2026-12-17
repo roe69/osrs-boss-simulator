@@ -152,6 +152,12 @@ export interface EncounterInfo {
    */
   readonly lobbyStand?: { readonly size: number; readonly standSeq: number };
   /**
+   * The side of the boss its stage arena is seen from (0 south, 1 west, 2 north, 3 east), where that is not the side
+   * the fight puts the player on at the start: the Hueycoatl's player starts at the mountain's foot to its east, and
+   * its head, which never turns, is fought from the summit south of it.
+   */
+  readonly arenaView?: 0 | 1 | 2 | 3;
+  /**
    * Boss select ring (docs/ux.md 2): what it plays while it is the front boss - seqs of the lobby npc's own
    * skeleton (as its stand seq), or the lobby loc's when there is one - and an optional pitch. Absent = idles only.
    */

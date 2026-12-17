@@ -71,6 +71,12 @@ describe('stage scene ground', () => {
     // With `half` the object off to the side (its centre a tile across from the cut tile's) stays; walls still go.
     expect(faces({ ...view, cut: { x: 3212, y: 3214, view: 0, objects: true, half: 0.5 } })).toBe(floor + 1);
     expect(faces({ ...view, cut: { x: 3212, y: 3214, view: 0, objects: true, half: 1 } })).toBe(floor);
+    // Under a bridge tile of the plane above (the players' floor there) the object stays in the cutaway.
+    const settings = new Uint8Array(N);
+    settings[1 * 4096 + 13 * 64 + 13] = 2;
+    const bridged = { ...sq, settings };
+    const under = buildGroundPatch({ ...view, cut: { x: 3212, y: 3214, view: 0, objects: true } }, () => bridged, DEFS, (id) => (id === 2 ? tall : tri), () => ({ sizeX: 1, sizeY: 1, anim: -1, mergeNormals: false }))!;
+    expect(under.count / 3).toBe(buildGroundPatch(VIEW, () => bridged, DEFS)!.count / 3 + 1);
   });
 
   it('keeps the map\'s heights with relief, about the reference ground, nothing under it', () => {

@@ -39,6 +39,8 @@ describe('stage boss arenas', () => {
     expect(view('wardens')).toBe(2);
     expect(view('vorkath')).toBe(0);
     expect(view('graardor')).toBe(1);
+    // The Hueycoatl's player starts east of the head at the mountain's foot; the head is fought from the south.
+    expect(view('hueycoatl')).toBe(0);
   });
 
   it('draws every plane the fight draws, not only the boss\'s', () => {

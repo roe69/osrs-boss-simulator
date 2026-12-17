@@ -69,6 +69,15 @@ export interface SceneActor {
   readonly seqPhase?: number;
   /** false: left out of the camera fit, its walks too (a pet beside a player): the scene frames as without it. */
   readonly fit?: boolean;
+  /**
+   * Another actor's id: this one walks after it as the game's follower (a pet) does (`followerWalk`), worked out on
+   * the laid-out tiles, so the floor, the boss's footprint and every other actor's real tiles count. It never stands
+   * on a tile another actor holds, leaves, steps through or is about to step on; `at` is only where it is tried
+   * first, and a follower that finds no such walk is not shown. No `path`, `beside` or `move` steps of its own.
+   */
+  readonly follows?: string;
+  /** Scene tiles a follower may stand on (a real place has no floor test): absent = any the floor allows. */
+  readonly followTiles?: readonly SceneAt[];
 }
 
 /**
@@ -355,7 +364,7 @@ export interface SceneScreen {
 
 export const SCENE_LIMITS = {
   loop: 300, once: 1500, reach: 16, actors: 32, items: 128, locs: 320, sprites: 48, steps: 3000, path: 64, marks: 16, scale: 6, id: 1 << 20,
-  decor: 96, ground: 96, crowd: 1500, crowdLooks: 32, crowdEmotes: 6, exact: 60, screens: 4, phase: 6000,
+  decor: 96, ground: 96, crowd: 1500, crowdLooks: 32, crowdEmotes: 6, exact: 60, screens: 4, phase: 6000, followTiles: 256,
 } as const;
 /** A screen's image: a root-relative path or an http(s) URL, no quotes, spaces or backslashes. */
 const SCREEN_IMAGE = /^(\/(?!\/)|https?:\/\/)[^\s"'<>\\]{0,500}$/;
@@ -672,6 +681,18 @@ export function parseScene(data: unknown): { scene: StageScene } | { error: stri
     if (a.beside !== 'boss' && ((kind !== 'loc' && kind !== 'actor') || a.beside === a.id || besideOf.get(a.beside) !== undefined)) return err(`actors[${i}]: beside names boss, a loc or another actor that stands on its own`);
     if (a.path !== undefined) return err(`actors[${i}]: beside and path do not mix`);
   }
+  const followers = new Set<string>();
+  for (const [i, a] of (actors as Record<string, unknown>[]).entries()) {
+    if (a.followTiles !== undefined && !(Array.isArray(a.followTiles) && a.followTiles.length <= SCENE_LIMITS.followTiles && a.followTiles.every(isAt) && a.follows !== undefined)) {
+      return err(`actors[${i}]: followTiles is up to ${SCENE_LIMITS.followTiles} [x, y] of a follower`);
+    }
+    if (a.follows === undefined) continue;
+    if (!isActor(a.follows, false) || a.follows === a.id || (actors as Record<string, unknown>[]).some((b) => b.id === a.follows && b.follows !== undefined)) {
+      return err(`actors[${i}]: follows names another actor that is no follower`);
+    }
+    if (a.path !== undefined || a.beside !== undefined || data.fixed === true) return err(`actors[${i}]: a follower has no path or beside, in no fixed scene`);
+    followers.add(a.id as string);
+  }
   for (const [i, s] of (sprites as Record<string, unknown>[]).entries()) if (s.on !== undefined && !isActor(s.on, true)) return err(`sprites[${i}]: on names no actor`);
   if (data.follow !== undefined) {
     const e = followError(data.follow, data.fixed === true, (id) => isActor(id, false));
@@ -688,6 +709,7 @@ export function parseScene(data: unknown): { scene: StageScene } | { error: stri
     const needsActor = s.seq !== undefined || s.spot !== undefined || s.face !== undefined || s.fade !== undefined || s.move !== undefined || s.overhead !== undefined
       || s.wear !== undefined || s.hit !== undefined;
     if (needsActor && s.actor === undefined) return err(`${w}: seq, spot, face, fade, move, overhead, wear and hit need an actor`);
+    if (s.move !== undefined && followers.has(s.actor as string)) return err(`${w}: a follower takes no move`);
     if (s.wear !== undefined) {
       if (!(Array.isArray(s.wear) && s.wear.length <= 12 && s.wear.every(isId))) return err(`${w}: wear is up to 12 item ids`);
       if (!players.has(s.actor as string)) return err(`${w}: wear is for a player actor`);
@@ -1276,6 +1298,84 @@ export function moveAt(start: Tile, moves: readonly SceneMove[], k: number): { t
   return { tile: cur, prev: cur, steps: [], run: false };
 }
 
+/** How far round a follower looks for a way to its owner when nothing straight toward him is free (tiles; own value). */
+const FOLLOW_SEARCH = 12;
+const STEPS8: readonly (readonly [number, number])[] = [[-1, 0], [1, 0], [0, -1], [0, 1], [-1, -1], [1, -1], [-1, 1], [1, 1]];
+/**
+ * A follower's (a pet's) tile each loop tick, as measured from recordings of a player's own pet (replays/community:
+ * quests/OSRS-TheBloodMoonRises-4288, levi/OSRS-Yama-3285, misc/OSRS-Session-3153; 571 ticks): each tick it looks at
+ * the tile its owner stood on at the end of the tick before, walks one tile and never runs. Orthogonally next to that
+ * tile it stands still (380 of 380 ticks); anywhere else it steps toward it, diagonally first (100 of 143 steps, the
+ * rest round walls) unless that would leave it diagonal to him (straight then, 4 of 4); on his tile it steps off (west, east, south,
+ * north). Where that tile is not `free(k, tile)` it steps out of the way instead (the game lets him walk over it):
+ * onto a free tile next to him, else the free one in reach nearest him. A scaled scene's actors are `unit` world tiles
+ * a side: it takes up to `unit` one-tile steps a tick, so it keeps up and lines up with an owner off its grid.
+ * `owner[k]` = his tile at loop tick k; index 0 of the result is `home`, which must be next to him unless `anyHome`
+ * (a walk carried on from the end of the loop before). Null when it would have to stand where it may not.
+ */
+export function followerWalk(owner: readonly Tile[], home: Tile, unit: number, free: (k: number, t: Tile) => boolean, anyHome = false): Tile[] | null {
+  const at = (t: Tile, dx: number, dy: number): Tile => ({ x: t.x + dx, y: t.y + dy, plane: t.plane });
+  const same = (a: Tile, b: Tile): boolean => a.x === b.x && a.y === b.y;
+  const span = (a: Tile, b: Tile): number => Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y));
+  // Its block on his, sharing an edge with his, touching only at a corner.
+  const over = (a: Tile, o: Tile): boolean => Math.abs(a.x - o.x) < unit && Math.abs(a.y - o.y) < unit;
+  const side = (a: Tile, o: Tile): boolean => span(a, o) === unit && Math.min(Math.abs(a.x - o.x), Math.abs(a.y - o.y)) < unit;
+  const sides = (o: Tile): Tile[] => [at(o, -unit, 0), at(o, unit, 0), at(o, 0, -unit), at(o, 0, unit)];
+  if (!free(0, home) || (!anyHome && !side(home, owner[0]!))) return null;
+  const out = [home];
+  let cur = home;
+  for (let k = 1; k < owner.length; k++) {
+    const o = owner[k - 1]!;
+    let next: Tile | undefined = cur;
+    if (over(cur, o)) next = sides(o).find((t) => span(t, cur) <= unit && lineTiles(cur, t).every((s) => free(k, s))) ?? cur;
+    else {
+      // Steps left to a free tile next to him over free tiles (FOLLOW_SEARCH out): a step always takes one off it, so
+      // it walks round walls (the game's pets do) and never back and forth along one.
+      const dist = new Map<string, number>();
+      let ring = sides(o).filter((t) => free(k, t));
+      for (const t of ring) dist.set(`${t.x},${t.y}`, 0);
+      for (let d = 1; d <= FOLLOW_SEARCH && ring.length; d++) {
+        const nextRing: Tile[] = [];
+        for (const c of ring) {
+          for (const [dx, dy] of STEPS8) {
+            const t = at(c, dx, dy), id = `${t.x},${t.y}`;
+            if (dist.has(id) || over(t, o) || !free(k, t)) continue;
+            dist.set(id, d);
+            nextRing.push(t);
+          }
+        }
+        ring = nextRing;
+      }
+      const left = (t: Tile): number => dist.get(`${t.x},${t.y}`) ?? Infinity;
+      const subs: Tile[] = [];
+      for (let n = 0; n < unit && !side(next, o); n++) {
+        const c: Tile = next;
+        const here = Math.min(left(c), ...STEPS8.map(([dx, dy]) => left(at(c, dx, dy)) + 1));
+        const sx = Math.sign(o.x - c.x), sy = Math.sign(o.y - c.y), diag = at(c, sx, sy);
+        const diagOk = sx !== 0 && sy !== 0 && !(span(diag, o) === unit && !side(diag, o));
+        // Toward him, diagonally first, where that is on a shortest way; else any step on one.
+        const step = [...(diagOk ? [diag] : []), at(c, sx, 0), at(c, 0, sy), ...STEPS8.map(([dx, dy]) => at(c, dx, dy))]
+          .find((t) => !same(t, c) && left(t) === here - 1);
+        if (!step || here === Infinity) break;
+        subs.push((next = step));
+      }
+      // The tick's move is drawn straight to its end (lineTiles): if that line is not clear, only the first step.
+      if (subs.length > 1 && !lineTiles(cur, next).every((t) => free(k, t))) next = subs[0]!;
+    }
+    if (!free(k, next)) {
+      // Out of the way: a free tile next to him first, else the free tile in reach nearest him.
+      const near: Tile[] = [];
+      for (let dx = -unit; dx <= unit; dx++) for (let dy = -unit; dy <= unit; dy++) near.push(at(cur, dx, dy));
+      near.sort((a, b) => span(a, owner[k]!) - span(b, owner[k]!));
+      next = [...sides(owner[k]!), ...sides(o), ...near].find((t) => !same(t, cur) && span(t, cur) <= unit && !over(t, owner[k]!) && lineTiles(cur, t).every((s) => free(k, s)));
+    }
+    if (!next) return null;
+    out.push(next);
+    cur = next;
+  }
+  return out;
+}
+
 /** A tile marker to draw this frame (scene `marks`): a size x size world footprint from its SW tile, with its count. */
 export interface SceneMarkView {
   readonly tile: Tile;
@@ -1460,7 +1560,7 @@ export function createScenePlayer(scene: StageScene, anchor: SceneAnchor, defs: 
   if (floorOf) {
     const taken: Tile[] = [];
     for (const a of actors) {
-      if (a.beside === 'boss' || a.beside !== undefined || a.npc !== undefined && (defs.npc(a.npc)?.size ?? 1) > 1) continue;
+      if (a.beside === 'boss' || a.beside !== undefined || a.follows !== undefined || a.npc !== undefined && (defs.npc(a.npc)?.size ?? 1) > 1) continue;
       const t = standable(tiles.get(a.id)!, floorOf, taken, anchor.orientation, K);
       tiles.set(a.id, t);
       taken.push(t);
@@ -1572,6 +1672,90 @@ export function createScenePlayer(scene: StageScene, anchor: SceneAnchor, defs: 
       stride: s.move.exact ? EXACT_STRIDE : s.move.run || (K > 1 && !boss) ? 2 : 1, ...(s.move.exact ? { exact: s.move.exact } : {}),
     });
     moves.set(s.actor, list);
+  }
+  // Followers: each walk worked out here on the laid-out tiles (floor, boss, every other actor's real tiles), in actor
+  // order, each clear of the ones before it. One with no clear walk, or none that ends where it starts, is not shown.
+  const unfollowed = new Set<string>();
+  for (const f of actors) {
+    if (f.follows === undefined) continue;
+    const U = K, once = !!scene.once;
+    const wrap = (k: number): number => (once ? Math.max(0, Math.min(L - 1, k)) : ((k % L) + L) % L);
+    // Where an actor is at loop tick k: its tile and every tile it stepped through that tick.
+    const heldAt = (id: string, k: number): Tile[] => {
+      const path = paths.get(id), mv = moves.get(id);
+      if (path) return Array.from({ length: stride + 1 }, (_, j) => path[(((k * stride - j) % path.length) + path.length) % path.length]!);
+      if (!mv) return [tiles.get(id)!];
+      const m = moveAt(tiles.get(id)!, mv, k);
+      return [...m.steps, m.tile];
+    };
+    const lead = f.follows;
+    const owner = Array.from({ length: L }, (_, k) => heldAt(lead, k).at(-1)!);
+    const others = actors.filter((a) => a.id !== f.id && !unfollowed.has(a.id) && (a.follows === undefined || actors.indexOf(a) < actors.indexOf(f)));
+    const key = (x: number, y: number): number => x * 65536 + y;
+    const occ: Set<number>[] = Array.from({ length: L }, () => new Set<number>());
+    const block = (set: Set<number>, t: Tile, n: number): void => {
+      for (let x = 0; x < n; x++) for (let y = 0; y < n; y++) set.add(key(t.x + x, t.y + y));
+    };
+    for (let k = 0; k < L; k++) {
+      for (const a of others) for (const t of heldAt(a.id, k)) block(occ[k]!, t, (feet.get(a.id)?.w ?? 1) * U);
+      // The boss's footprint, unless the scene stands on its own ground (no boss on it).
+      if (!gs) block(occ[k]!, moves.get('boss') ? moveAt(anchor.tile, moves.get('boss')!, k).tile : anchor.tile, anchor.size);
+    }
+    const solid = new Set<number>();
+    for (const l of scene.locs ?? []) if ((l.shape ?? 10) !== 22) {
+      const ft = feet.get(l.id)!;
+      for (let x = 0; x < ft.w; x++) for (let y = 0; y < ft.h; y++) solid.add(key(ft.tile.x + x, ft.tile.y + y));
+    }
+    // Marked tiles while marked, a ground spotanim's tile the tick before to the tick after.
+    const danger: Set<number>[] = Array.from({ length: L }, () => new Set<number>());
+    for (const s of steps) {
+      if (s.marks) for (let k = s.at; k <= Math.min(L - 1, s.at + s.marks.ticks); k++) for (const m of s.marks.tiles) block(danger[k]!, sceneTile(anchor, m, K, K), K);
+      if (s.mapAnim) for (let k = s.at - 1; k <= s.at + 1; k++) block(danger[wrap(k)]!, rawTileOf(s.mapAnim.at), 1);
+    }
+    const allowed = f.followTiles ? new Set(f.followTiles.map((t) => { const w = rawTileOf(t); return key(w.x, w.y); })) : null;
+    // Clear of marked tiles first; a follower that has no such walk may stand on them (the game's pets do).
+    let wary = true;
+    const free = (k: number, t: Tile): boolean => {
+      if (allowed && !allowed.has(key(t.x, t.y))) return false;
+      for (let x = 0; x < U; x++) {
+        for (let y = 0; y < U; y++) {
+          const c = key(t.x + x, t.y + y);
+          if (solid.has(c) || (wary && danger[k]!.has(c)) || (floorOf && !floorOf(t.x + x, t.y + y))) return false;
+          for (const j of [k - 1, k, k + 1]) if ((once && (j < 0 || j >= L)) ? false : occ[wrap(j)]!.has(c)) return false;
+        }
+      }
+      return true;
+    };
+    // Homes: the side tile nearest its own `at` first, then beside him (across the view), behind, in front.
+    const ang = (anchor.orientation * Math.PI) / 1024, fx = Math.round(-Math.sin(ang)), fy = Math.round(-Math.cos(ang));
+    const want = rawTileOf(f.at), o0 = owner[0]!;
+    const homes = [[-fy, fx], [fy, -fx], [-fx, -fy], [fx, fy]]
+      .map(([dx, dy], i) => ({ t: { x: o0.x + dx! * U, y: o0.y + dy! * U, plane: o0.plane }, i }))
+      .sort((a, b) => (a.t.x === want.x && a.t.y === want.y ? -1 : 0) - (b.t.x === want.x && b.t.y === want.y ? -1 : 0) || a.i - b.i)
+      .map((h) => h.t);
+    let walk: Tile[] | null = null;
+    for (const pass of [true, false]) {
+      wary = pass;
+      for (const h of homes) {
+        let w = followerWalk(owner, h, U, free);
+        // A loop ends where it starts: one that ends elsewhere carries on from there (up to three loops more).
+        for (let n = 0; n < 3 && w && !once && (w.at(-1)!.x !== w[0]!.x || w.at(-1)!.y !== w[0]!.y); n++) w = followerWalk(owner, w.at(-1)!, U, free, true);
+        if (w && (once || (w.at(-1)!.x === w[0]!.x && w.at(-1)!.y === w[0]!.y))) {
+          walk = w;
+          break;
+        }
+      }
+      if (walk) break;
+    }
+    if (!walk) {
+      unfollowed.add(f.id);
+      continue;
+    }
+    tiles.set(f.id, walk[0]!);
+    feet.set(f.id, { tile: walk[0]!, w: 1, h: 1 });
+    const list: SceneMove[] = [];
+    for (let k = 1; k < walk.length; k++) if (walk[k]!.x !== walk[k - 1]!.x || walk[k]!.y !== walk[k - 1]!.y) list.push({ at: k, to: walk[k]!, stride: U });
+    if (list.length) moves.set(f.id, list);
   }
   // Actors a new loop puts back on their own tile from somewhere else: nothing they were playing comes with them.
   const jumps = new Set<string>();
@@ -1753,6 +1937,8 @@ export function createScenePlayer(scene: StageScene, anchor: SceneAnchor, defs: 
       }
       // An actor's `arrive` is on the scene's own clock, not the loop's: once in, it stays in.
       for (const a of actors) if (a.arrive !== undefined && rel < a.arrive) visible.set(a.id, false);
+      // A follower shows while its owner does.
+      for (const a of actors) if (a.follows !== undefined) visible.set(a.id, visible.get(a.follows) === true);
       // An item's `appear` / `drop` tick is a gate on top of its show / hide state, and a pop-in from then on.
       const gate = (it: SceneItem): number | undefined => it.drop?.tick ?? it.appear;
       for (const it of scene.items ?? []) {
@@ -1890,7 +2076,7 @@ export function createScenePlayer(scene: StageScene, anchor: SceneAnchor, defs: 
       // Each actor's centre (world tiles) and a launch height, for orbits and drops.
       const centres = new Map<string, readonly [number, number, number]>([['boss', [bcx, bcy, anchor.size * 100 * 0.6]]]);
       for (const a of actors) {
-        if (!visible.get(a.id)) continue;
+        if (!visible.get(a.id) || unfollowed.has(a.id)) continue;
         const st = act.get(a.id)!;
         const key = keyOf.get(a.id)!;
         const path = paths.get(a.id);
