@@ -297,9 +297,9 @@ The front boss is never scaled. Orientations are JAU11 (0 south, 512 west, 1024 
     orbit?: { around: '<actor>' | 'boss' | [x, y], radius, periodTicks, phase?: 0 },
     tumble?: { axis: [x, y, z], speed },                                                                     // rolls in place, below
     drop?: { from: '<actor>' | 'boss', tick } }],
-  locs?: [{ id, loc, at, rotation?: 0..3, hidden?, anims?: [{ seq, ticks }], animStart? }],    // up to 64
+  locs?: [{ id, loc, at, rotation?: 0..3, shape?: 10 | 22, fit?: false, hidden?, anims?: [{ seq, ticks }], animStart? }],  // up to 320
   sprites?: [{ id, sprite, frames?: [0], frameMs?: 100, once?: false, at | on: '<actor>', hidden? }], // up to 48
-  steps?: [                 // up to 1200
+  steps?: [                 // up to 3000
     { at: 0, actor: 'me' | 'boss', seq?: 10092 | 'attack', spot?: { id, height }, face?,
       projectile?: { id, to: '<actor>' | 'boss' | [x, y], ticks: 1..20, startHeight?: 172, endHeight?: 124, slope?: 16, delay?: 0, cycles?, progress?: 64 },
       fade?: { from?: 0, to: 0..255, ticks },
@@ -314,7 +314,7 @@ The front boss is never scaled. Orientations are JAU11 (0 south, 512 west, 1024 
     { at: 4, show: ['<prop id>'], hide: ['<prop id>'] },
   ],
   ground?: { from: [x, y, plane], size: [w, h], at?: [0, 0], fade?: 3 },  // floor from the map (Scenery, below)
-  decor?: [{ loc, at, rotation?: 0, scale?: 128 }],                        // up to 24 (Scenery, below)
+  decor?: [{ loc, at, rotation?: 0, scale?: 128 }],                        // up to 96 (Scenery, below)
   screens?: [{ id, at, width, height, lift?: 0, border?: 0, image, hidden? }],  // up to 4 (Screens, below)
 }
 ```
@@ -322,6 +322,10 @@ The front boss is never scaled. Orientations are JAU11 (0 south, 512 west, 1024 
 - An npc or loc bigger than one tile stands with its footprint's centre on its `at` (a loc's size from its def,
   turned by `rotation`), to within half a tile: footprints stay on whole world tiles while the scene's axes follow
   the slot's facing.
+- A loc's `rotation` is a map one in a place; elsewhere it turns with the slot (0 = as beside a south-facing slot, the
+  turn its arena is drawn at), so a loc faces the same way against the boss on every slot.
+- A loc's `shape: 22` draws its ground decoration models (a floor tile loc: the Gauntlet's warning and hit tiles have
+  no shape-10 model, so without it nothing draws); `fit: false` leaves it out of the camera fit.
 - The front boss (not in a `fixed` scene) faces its target: the `face` its own step set, else the actor of its latest
   projectile (`to`) or of the step whose hit it caused (`by: 'boss'`), else the actor `me`; it turns with the game's
   smooth turn and keeps facing while that actor moves. A hidden target leaves the boss as it stands.

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CYCLES_PER_TICK } from '../shared';
-import { createScenePlayer, parseScene, sceneManifest, type SceneAnchor, type SceneDefs, type StageScene } from './stageScene';
+import { createScenePlayer, parseScene, sceneManifest, sceneProps, type SceneAnchor, type SceneDefs, type StageScene } from './stageScene';
 
 const DEFS: SceneDefs = {
   obj: () => undefined,
@@ -49,5 +49,18 @@ describe('scene loc anims', () => {
     expect(sceneManifest(cannon, DEFS.kits).seqs).not.toContain(-1);
     const p = createScenePlayer(cannon, SOUTH, DEFS, 0);
     expect([0, 1, 2, 3].map((t) => p.frame(t).locs[0]!.seq?.seqId ?? null)).toEqual([8871, null, 8871, null]);
+  });
+
+  it('a shape 22 loc is drawn as ground decoration; fit false leaves it out of the camera fit', () => {
+    const floor: StageScene = { loop: 4, locs: [{ id: 'w', loc: 36047, at: [6, 0], shape: 22, fit: false }, { id: 'o', loc: 26185, at: [0, 2] }] };
+    expect('scene' in parseScene(floor)).toBe(true);
+    expect('error' in parseScene({ loop: 4, locs: [{ id: 'a', loc: 1, at: [0, 0], shape: 11 }] })).toBe(true);
+    expect('error' in parseScene({ loop: 4, locs: [{ id: 'a', loc: 1, at: [0, 0], fit: 0 }] })).toBe(true);
+    const p = createScenePlayer(floor, SOUTH, DEFS, 0);
+    expect(p.frame(0).locs.map((l) => l.shape)).toEqual([22, 10]);
+    // Its rotation turns with the slot: a west-facing slot (512) turns rotation 0 a quarter.
+    expect(createScenePlayer(floor, { ...SOUTH, orientation: 512 }, DEFS, 0).frame(0).locs.map((l) => l.rotation)).toEqual([1, 1]);
+    expect(p.frame(0).locs.map((l) => l.rotation)).toEqual([0, 0]);
+    expect(sceneProps(floor, 3, 1)).toEqual(sceneProps({ ...floor, locs: floor.locs!.slice(1) }, 3, 1));
   });
 });

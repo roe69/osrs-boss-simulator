@@ -137,6 +137,10 @@ export interface SceneLoc {
   readonly at: SceneAt;
   /** 0..3 quarter turns; default 0. */
   readonly rotation?: number;
+  /** 22: a ground decoration (a floor tile loc such as the Gauntlet's warning tiles, drawn by its shape-22 models); default 10. */
+  readonly shape?: 10 | 22;
+  /** false: left out of the camera fit (floor tiles that come and go): the scene frames as without it. */
+  readonly fit?: boolean;
   readonly hidden?: boolean;
   /**
    * The loc's own cycle of seqs, each for `ticks` ticks, over and over on the scene's clock (first entry on tick
@@ -349,8 +353,8 @@ export interface SceneScreen {
 }
 
 export const SCENE_LIMITS = {
-  loop: 300, once: 1500, reach: 16, actors: 32, items: 128, locs: 64, sprites: 48, steps: 1200, path: 64, marks: 16, scale: 6, id: 1 << 20,
-  decor: 24, ground: 96, crowd: 1500, crowdLooks: 32, crowdEmotes: 6, exact: 60, screens: 4, phase: 6000,
+  loop: 300, once: 1500, reach: 16, actors: 32, items: 128, locs: 320, sprites: 48, steps: 3000, path: 64, marks: 16, scale: 6, id: 1 << 20,
+  decor: 96, ground: 96, crowd: 1500, crowdLooks: 32, crowdEmotes: 6, exact: 60, screens: 4, phase: 6000,
 } as const;
 /** A screen's image: a root-relative path or an http(s) URL, no quotes, spaces or backslashes. */
 const SCREEN_IMAGE = /^(\/(?!\/)|https?:\/\/)[^\s"'<>\\]{0,500}$/;
@@ -586,6 +590,8 @@ export function parseScene(data: unknown): { scene: StageScene } | { error: stri
     if (e) return err(e);
     if (!isId(l.loc) || !isAt(l.at)) return err(`${w}: loc id and at are required`);
     if (l.rotation !== undefined && !(Number.isInteger(l.rotation) && (l.rotation as number) >= 0 && (l.rotation as number) <= 3)) return err(`${w}: rotation is 0..3`);
+    if (l.shape !== undefined && l.shape !== 10 && l.shape !== 22) return err(`${w}: shape is 10 or 22`);
+    if (l.fit !== undefined && typeof l.fit !== 'boolean') return err(`${w}: fit is a boolean`);
     if (l.anims !== undefined && !(Array.isArray(l.anims) && l.anims.length >= 1 && l.anims.length <= 16
       && l.anims.every((a) => isObj(a) && (isId(a.seq) || a.seq === -1) && Number.isInteger(a.ticks) && (a.ticks as number) >= 1 && (a.ticks as number) <= SCENE_LIMITS.loop))) {
       return err(`${w}: anims is 1..16 of { seq (-1 = at rest), ticks 1..${SCENE_LIMITS.loop} }`);
@@ -894,6 +900,7 @@ export function sceneProps(
     else out.push({ x: 0, z: 0, radius: o.radius * k * T + r, top });
   }
   for (const l of s.locs ?? []) {
+    if (l.fit === false) continue;
     const e = locExtent(l.loc);
     at(l.at, Math.max(64, e?.radius ?? 0) * k, Math.max(PLAYER_TOP, e?.top ?? 0) * k);
   }
@@ -1332,7 +1339,10 @@ export function createScenePlayer(scene: StageScene, anchor: SceneAnchor, defs: 
   }
   // The map turned so the viewer looks from its `view` side: quarter turns from the map to the world.
   const quarter = placeTile ? ((anchor.orientation >> 9) - (scene.ground?.view ?? 0)) & 3 : 0;
-  const rot = (r = 0): number => (r + quarter) & 3;
+  // A loc's rotation turns with the map (a place) or with the slot's facing (rotation 0 = as on a south-facing slot),
+  // so a scene loc faces the same way against the boss and its arena on every slot.
+  const locTurn = placeTile ? quarter : Math.round(anchor.orientation / 512) & 3;
+  const rot = (r = 0): number => (r + locTurn) & 3;
   // A scene's own numeric face is a map one in a place (a beside face is worked out in the world already).
   const mapFace = <T,>(f: T): T => (typeof f === 'number' ? (((f + quarter * 512) & 2047) as T) : f);
   const keyOf = new Map<string, ActorKey>([['boss', anchor.key]]);
@@ -1380,6 +1390,7 @@ export function createScenePlayer(scene: StageScene, anchor: SceneAnchor, defs: 
   const locFoot = (id: number, at: SceneAt, r: number | undefined): { tile: Tile; w: number; h: number } => {
     const d = defs.loc?.(id), odd = ((r ?? 0) & 1) === 1;
     const w = Math.max(1, (odd ? d?.sizeY : d?.sizeX) ?? 1), h = Math.max(1, (odd ? d?.sizeX : d?.sizeY) ?? 1);
+    if (!placeTile && (locTurn & 1) === 1) return { tile: sceneTile(anchor, at, K, h, w), w: h, h: w };
     const tile = footTile(at, w, h);
     return (quarter & 1) === 1 ? { tile, w: h, h: w } : { tile, w, h };
   };
@@ -1947,7 +1958,7 @@ export function createScenePlayer(scene: StageScene, anchor: SceneAnchor, defs: 
       }
       const locs: LocView[] = [
         ...decorViews,
-        ...(scene.locs ?? []).filter((l) => visible.get(l.id)).map((l) => ({ id: l.loc, tile: locTiles.get(l.id)!, shape: 10, rotation: rot(l.rotation), seq: locSeq(l, rel, tick), scale: S })),
+        ...(scene.locs ?? []).filter((l) => visible.get(l.id)).map((l) => ({ id: l.loc, tile: locTiles.get(l.id)!, shape: l.shape ?? 10, rotation: rot(l.rotation), seq: locSeq(l, rel, tick), scale: S })),
       ];
       const objs: ObjView[] = [];
       for (const [i, it] of (scene.items ?? []).entries()) {
