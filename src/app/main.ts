@@ -890,7 +890,7 @@ async function boot(): Promise<void> {
       const fitFor = (sc: StageScene | null, aim = true): RingView[] => ringViews(fit, lobbyModels.map((m, i) => {
         const k = sceneScaleOf(m);
         return {
-          extent: sceneOnly ? EMPTY_STAND : m.extent, pitch: sceneOnly ? (sc?.pitch ?? EMPTY_PITCH) : m.pitch, model: sceneOnly ? undefined : modelIn[i],
+          extent: sceneOnly ? EMPTY_STAND : m.extent, pitch: sceneOnly ? (sc?.pitch ?? EMPTY_PITCH) : (fit === 'front' && sc?.pitch) || m.pitch, model: sceneOnly ? undefined : modelIn[i],
           z: sceneOnly ? ((sceneClear(m) + k) / 2) * 128 : 0,
           props: fit === 'front' && sc ? sceneProps(sc, sceneClear(m), k, (id) => assets.npc(id)?.size ?? 1, locSize,
             // Laid out on the slot's cardinal way (createScenePlayer), a place at real size.

@@ -241,8 +241,9 @@ export interface StageScene {
   /** World tiles per scene tile, 1..6: positions, models, spotanims and heights grow with it; default the stage's own (sceneScale). */
   readonly scale?: number;
   /**
-   * Camera pitch (JAU14) while the scene has the stage to itself (`fit=front`, empty), within the client's expanded
-   * limits; default the stand-in's (EMPTY_PITCH in main.ts). Low (about 600) looks over the front rows' shoulders.
+   * Camera pitch (JAU14) with `fit=front`, within the client's expanded limits: on an empty stage in place of the
+   * stand-in's (EMPTY_PITCH in main.ts; low, about 600, looks over the front rows' shoulders), with a boss up in place
+   * of its slot's own (higher looks down onto the players in front of a tall boss).
    */
   readonly pitch?: number;
   /**

@@ -43,7 +43,7 @@ A second mode, `embed=music`, plays game music with no stage at all ("Music embe
   `src/app/main.ts`) so the neighbours beside the front boss stay inside a host's frame. This is the one-camera
   rule of the boss select and stays the default.
 - With `fit=front` the camera is fitted to the front slot alone, at its own pitch (`ringPitch`, as its dock
-  portrait), by `FRONT_FIT` (`frontView` in `src/app/ring.ts`): the drawn model is 0.55 of the stage's height,
+  portrait; a scene's `pitch` instead while that scene is set, to look down on players in front of a tall boss), by `FRONT_FIT` (`frontView` in `src/app/ring.ts`): the drawn model is 0.55 of the stage's height,
   unless that would make it wider than 0.7 of the stage's width, at any frame aspect; with a scene set the model and
   the scene's props stay inside 0.9 of each side, and a scene with players keeps each player under 0.3 of the height (a
   boss not much taller than a player is then drawn smaller than 0.55). The props are taken where their tiles are drawn
@@ -272,7 +272,7 @@ The front boss is never scaled. Orientations are JAU11 (0 south, 512 west, 1024 
   frame?: [[-3, 0], [3, 0]],// scene tiles the camera frames instead of the props' extents (up to 8)
   frameTall?: [[-2, 0], [2, 0]],// the same on a tall stage (fit=front), in place of frame or the props
   scale?: 2,                // world tiles per scene tile, 1..6
-  pitch?: 600,              // camera pitch (JAU14, 1..4160) while the scene has the stage to itself (below)
+  pitch?: 600,              // camera pitch (JAU14, 1..4160) with fit=front: empty stage or boss up (below)
   fixed?: false,            // true = stays in front of the stage while the ring turns (above)
   carry?: false,            // true = takes over from a shown scene on the same ground in place ("Carry over")
   actors?: [                // up to 32
