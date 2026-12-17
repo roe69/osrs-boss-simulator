@@ -418,7 +418,7 @@ The front boss is never scaled. Orientations are JAU11 (0 south, 512 west, 1024 
   non-melee actor's tile, every `move` target and every `path` tile is moved to the nearest tile the arena's map
   collision lets a player stand on (walls, rocks and pools are not; `standable`, `SceneAnchor.floor`, searched up to
   6 tiles out and clear of the others), and `beside: 'boss'` melee spots skip such tiles. Items, projectiles and
-  sprites keep their own tiles.
+  sprites keep their own tiles, and so does an actor with `anyTile: true` (an npc standing in lava or water).
 - `seq: 'death'` on the boss is its despawn seq (`showcase.despawn`, mostly the boss's death animation; nothing when
   the boss has none). Like `'attack'` it is its own skeleton's, played once; the boss stands again after it.
 - `seq: 'attack'` on the boss is one of the front boss's showcase seqs: a boss with several (the Nightmare's melee, magic, ranged, claws) swings a seeded pick per attack (step and loop number), one with a single seq always that; a boss drawn as a loc (the Olm) plays it on The Olm stands its two claws beside the head (`lobbyLocsBeside`, each on its own def anim, turned about the head); showcase seqs and scene seqs play on the head only.

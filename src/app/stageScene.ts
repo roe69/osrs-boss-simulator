@@ -69,6 +69,8 @@ export interface SceneActor {
   readonly seqPhase?: number;
   /** false: left out of the camera fit, its walks too (a pet beside a player): the scene frames as without it. */
   readonly fit?: boolean;
+  /** true: stands on its own tile even where the arena floor has none (an npc in lava or water), not moved to the floor. */
+  readonly anyTile?: boolean;
   /**
    * Another actor's id: this one walks after it as the game's follower (a pet) does (`followerWalk`), worked out on
    * the laid-out tiles, so the floor, the boss's footprint and every other actor's real tiles count. It never stands
@@ -519,6 +521,7 @@ export function parseScene(data: unknown): { scene: StageScene } | { error: stri
     if (a.arrive !== undefined && !(Number.isInteger(a.arrive) && (a.arrive as number) >= 0 && (a.arrive as number) <= SCENE_LIMITS.once)) return err(`${w}: arrive is a scene tick, 0..${SCENE_LIMITS.once}`);
     if (a.seqPhase !== undefined && !(Number.isInteger(a.seqPhase) && (a.seqPhase as number) >= 0 && (a.seqPhase as number) <= SCENE_LIMITS.phase)) return err(`${w}: seqPhase is client cycles, 0..${SCENE_LIMITS.phase}`);
     if (a.fit !== undefined && typeof a.fit !== 'boolean') return err(`${w}: fit is a boolean`);
+    if (a.anyTile !== undefined && typeof a.anyTile !== 'boolean') return err(`${w}: anyTile is a boolean`);
     if (a.look !== undefined) {
       const l = a.look;
       const bad = isObj(l) ? Object.keys(l).find((k) => !['female', 'skin', 'hair', 'style', 'beard', ...PART_FIELDS, 'torsoColor', 'legsColor', 'feetColor'].includes(k)) : 'look';
@@ -1571,7 +1574,7 @@ export function createScenePlayer(scene: StageScene, anchor: SceneAnchor, defs: 
   if (floorOf) {
     const taken: Tile[] = [];
     for (const a of actors) {
-      if (a.beside === 'boss' || a.beside !== undefined || a.follows !== undefined || a.npc !== undefined && (defs.npc(a.npc)?.size ?? 1) > 1) continue;
+      if (a.beside === 'boss' || a.beside !== undefined || a.follows !== undefined || a.anyTile || a.npc !== undefined && (defs.npc(a.npc)?.size ?? 1) > 1) continue;
       const t = standable(tiles.get(a.id)!, floorOf, taken, anchor.orientation, K);
       tiles.set(a.id, t);
       taken.push(t);
