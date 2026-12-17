@@ -103,11 +103,11 @@ A right click on the stage opens the game's "Choose Option" menu at the pointer 
 its own canvas over the stage). Its rows are in the game's order for what is under the pointer by the game's pick
 rule (`src/render/pick.ts`), the top row being what a left click does:
 
-- In a scene with one player ("Click to walk", below): "Attack <npc> (level-N)" for each npc under the pointer that
+- In a combat scene ("Click to walk", below): "Attack <npc> (level-N)" for each npc under the pointer that
   the scene has him attack (the ring boss or a scene npc), then "Walk here". Attack makes him attack it as a left
-  click on it does, Walk here walks him to the floor tile that was under the pointer when the menu opened; the
-  red / yellow cross is drawn where the choosing press was. In any other scene (a crowd, no player, several) neither
-  row is there.
+  click on it does, Walk here walks him toward the tile that was under the pointer when the menu opened; the
+  red / yellow cross is drawn where the choosing press was. In any other scene (skilling, a crowd, no player,
+  several, an empty stage with nothing he fights) neither row is there.
 - Then "Examine <npc>" with its combat level for the ring boss and scene npcs, "Examine <player>" for scene players
   (a scene actor's optional `name`, 1-32 printable characters; else "Player"), "Examine <item>" for floating and
   floor items (a pet drawn as its npc is named by its item), "Examine <loc>" for scene locs, then "Cancel".
@@ -132,28 +132,32 @@ from `sim:menu { open: true }` to `{ open: false }`, forwards `pointermove` / le
 and a wheel as `sim:menu { close: true }`.
 
 ## Click to walk
-In a scene with exactly one player actor (one actor with `player`) and no `crowd`, a left click on the stage moves
-that player (`src/app/stageClick.ts`, wired in `src/app/main.ts` `stageClick`):
+Only in a combat scene: exactly one player actor, no `crowd`, and something on the stage he attacks (the ring boss,
+unless the stage is empty, or a scene actor that his projectile targets or that takes a hit `by` him; `clickCombat`
+in `src/app/stageClick.ts`, wired in `src/app/main.ts` `stageClick`). In any other scene a left click does nothing.
+In a combat scene a left click moves that player:
 
 - On the floor: the game's yellow walk cross (sprite 299 frames 0-3, one frame per 100 ms) is drawn at the click
-  point, as the client draws it (the point - 8, the game's 1x size), and he walks to the tile under the pointer by
-  the game's pathfinder (`findPath`, `src/engine/pathfind.ts`), a tile a tick, two when the scene's player runs (a
-  `move` step of his with `run`, or a scene scale over 1), facing the way he steps, then stands. The tile under the
-  pointer is the one whose drawn quad holds the point, so a scene turned onto a slot's own angle (`sceneTurn`) or
-  carried with the camera (`fixed`) and a sloped arena floor still get the tile the pointer is over.
-- On something the scene has him attack (a scene actor or `boss` that his projectile targets or that takes a hit
-  `by` him): the red action cross (frames 4-7), he walks into reach (melee: a side tile of its footprint; ranged,
-  when his attack seq comes with a projectile: within 7 tiles), faces it and swings his scripted attack seq 3 times
-  at his scripted attack speed. No projectile is drawn.
+  point, as the client draws it (the point - 8, the game's 1x size), and he walks toward the tile under the pointer
+  by the game's pathfinder (`findPath`, `src/engine/pathfind.ts`), a tile a tick, two when the scene's player runs
+  (a `move` step of his with `run`, or a scene scale over 1), facing the way he steps; the route never crosses a
+  blocked tile. A tile he cannot stand on (a wall, lava, the boss's footprint) walks him to the nearest reachable
+  tile toward it (the pathfinder's fallback); with nothing reachable he stays. The cross is drawn either way. The
+  tile under the pointer is the one whose drawn quad holds the point, so a scene turned onto a slot's own angle
+  (`sceneTurn`) or carried with the camera (`fixed`) and a sloped arena floor still get the tile the pointer is over.
+- On something the scene has him attack: the red action cross (frames 4-7), he walks into reach (melee: a side
+  tile of its footprint; ranged, when his attack seq comes with a projectile on its tick: within 7 tiles), faces
+  it and attacks.
+- Attacking = his scripted attack seq (and its spotanim and projectile, scaled as the scene's) every his scripted
+  attack speed ticks, on one rhythm across his moves. After a walk ends he goes back to fighting at once: the boss
+  first, else what he hits most, walking back into reach if the walk took him out of it; a target that moves off
+  he follows. He never goes back to his scripted tile: he stays under click control for the rest of the scene's
+  play. Everyone else plays on (the boss keeps attacking him: its shots and hits follow his actor).
 - Floor = the tiles `SceneAnchor.floor` allows (a boss arena's collision; no test in a real place or on an empty
   stage) within `SCENE_LIMITS.reach` scene tiles of the slot; the ring boss's footprint and scene npcs bigger than
-  a tile are solid. A click off the floor, a click while the scene grows in or leaves, or any click in a scene with
-  no single player does nothing.
-- While he is under click control his scripted steps (moves, seqs, facing) are replaced (a shot that leaves his
-  model is dropped); everyone else plays on.
-  `CLICK_IDLE` (5) ticks after his last order he walks back to the tile the scene has him on (following it if it
-  moved on) and from the tick he stands there the scene has him again. A new click replaces the order from where
-  he stands.
+  a tile are solid. A click while the scene grows in or leaves does nothing.
+- While he is under click control his scripted steps (moves, seqs, facing, shots) are replaced. A new click
+  replaces the order from where he stands.
 
 A host whose frame takes no pointer events forwards a left click as `{ type: 'sim:click', x, y }` (shares 0..1 of the
 frame as `sim:menu`; while the menu is open it acts as a left press on it). It should forward only clicks the page

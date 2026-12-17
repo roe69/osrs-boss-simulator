@@ -1,6 +1,6 @@
 // Stage embed right-click menu (docs/embed.md "Right-click menu"): the game's "Choose Option" menu over the stage,
-// in the game's order: "Attack" on what the scene's one player fights and "Walk here" (both only in a scene with one
-// player, stageClick.ts), then Examine on each thing under the pointer, then Cancel. Examine shows a chat-style line
+// in the game's order: "Attack" on what the scene's one player fights and "Walk here" (both only in a combat scene,
+// stageClick.ts clickCombat), then Examine on each thing under the pointer, then Cancel. Examine shows a chat-style line
 // over the stage for a few seconds. Opened by a right click in the frame, or by the host's
 // sim:menu (a host that keeps pointer events off its frame forwards the press and the moves while it is open). A left
 // click with no menu open is handed on (click to walk, stageClick.ts); a host forwards those as sim:click.
@@ -95,8 +95,8 @@ export interface StageActions {
 
 /**
  * Menu rows for the hits in the game's order (the top row is the left-click action): "Attack" on each npc he fights,
- * "Walk here", then Examine on each npc, player, item and loc in that order, then Cancel. With no actions (no single
- * player in the scene) only the Examine rows and Cancel.
+ * "Walk here", then Examine on each npc, player, item and loc in that order, then Cancel. With no actions (not a combat
+ * scene) only the Examine rows and Cancel.
  */
 export function stageEntries(hits: readonly StageHit[], examine: (text: string) => void, act?: StageActions | null): MenuEntry[] {
   const attacks: MenuEntry[] = !act ? [] : hits.filter((h) => h.kind === 'npc' && h.key !== undefined && act.attackable(h.key)).map((h): MenuEntry => ({
@@ -130,7 +130,7 @@ export interface EmbedMenuDeps {
   click?(x: number, y: number): void;
   /**
    * The scene player's actions for a menu opened at `at` (frame px); `cross()` is where the choosing press was (the
-   * walk / action cross is drawn there, as in the game). Null = no single player.
+   * walk / action cross is drawn there, as in the game). Null = not a combat scene.
    */
   actions?(at: { x: number; y: number }, cross: () => { x: number; y: number }): StageActions | null;
 }

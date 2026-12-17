@@ -22,7 +22,7 @@ import type { AchievementOutcome } from '../shared/achievements';
 import { createLoadingScreen } from './loading';
 import { bootMusicEmbed, parseMusicEmbed } from './musicEmbed';
 import { createEmbedMenu, sceneNames } from './embedMenu';
-import { clickActor, clickAttack, createClickPlayer, inQuad, uncarryPoint } from './stageClick';
+import { clickCombat, createClickPlayer, inQuad, uncarryPoint } from './stageClick';
 import { crossFrame, type ClickCross } from '../ui/hud/world';
 import { NO_INSET, createLoadSum, embedCommand, insetStage, npcSlotId, npcSlotInfo, parseEmbed, sceneLoopTick, type EmbedCommand, type Inset } from './embed';
 import {
@@ -1005,15 +1005,17 @@ async function boot(): Promise<void> {
     };
     // A scene with one player: he walks where the stage is clicked (stageClick.ts), on the scene's floor within its reach.
     const clickable = (player: ReturnType<typeof createScenePlayer>, i: number, empty: boolean): Pick<NonNullable<typeof scenePlay>, 'player' | 'click'> => {
-      const id = stageScene ? clickActor(stageScene) : null;
-      if (!id || !stageScene) return { player };
+      // Only a combat scene (its one player fights something on the stage); elsewhere clicks do nothing.
+      const fight = stageScene ? clickCombat(stageScene, empty) : null;
+      if (!fight || !stageScene) return { player };
+      const { id, attack } = fight;
       // The click cross is drawn from the sprite cache: load it with the scene.
       void assets.require({ sprites: [CROSS] }).catch(() => {});
       const m = lobbyModels[i]!, k = sceneScaleOf(m), floor = player.floor;
       const cx = m.spawn.tile.x + m.spawn.size / 2, cy = m.spawn.tile.y + m.spawn.size / 2, reach = SCENE_LIMITS.reach * k + m.spawn.size / 2;
       const runs = k > 1 || (stageScene.steps ?? []).some((s) => s.actor === id && s.move?.run);
       const click = createClickPlayer(player, {
-        id, stride: runs ? 2 : 1, attack: clickAttack(stageScene, id),
+        id, stride: runs ? 2 : 1, attack, scale: stageScene.ground?.place ? 1 : stageScene.scale ?? k,
         walk: (x, y) => Math.abs(x + 0.5 - cx) <= reach && Math.abs(y + 0.5 - cy) <= reach && (!floor || floor(x, y)),
         boss: empty ? null : { ...m.spawn.tile, size: m.spawn.size },
       });
@@ -2016,7 +2018,10 @@ async function boot(): Promise<void> {
     const clickWalk = (x: number, y: number, cross: { x: number; y: number }): void => {
       const cl = clickable();
       const tile = cl && clickTile(x, y);
-      if (cl && tile && cl.ctl.click(engine.world.tick, { tile })) stageCross = { ...cross, kind: 'walk', t: performance.now() };
+      // The cross shows wherever he was sent, as in the game, even where nothing is reachable.
+      if (!cl) return;
+      if (tile) cl.ctl.click(engine.world.tick, { tile });
+      stageCross = { ...cross, kind: 'walk', t: performance.now() };
     };
     /** The laid-out scene tile drawn under (x, y), null off the floor's drawn quads. */
     const clickTile = (x: number, y: number): Tile | null => {
@@ -2053,7 +2058,9 @@ async function boot(): Promise<void> {
           attackable: (k) => c.ctl.attackable(k),
           walk: () => {
             const now = clickable();
-            if (tile && now?.play === c.play && now.ctl.click(engine.world.tick, { tile })) stageCross = { ...cross(), kind: 'walk', t: performance.now() };
+            if (now?.play !== c.play) return;
+            if (tile) now.ctl.click(engine.world.tick, { tile });
+            stageCross = { ...cross(), kind: 'walk', t: performance.now() };
           },
           attack: (k) => (clickable()?.play === c.play ? clickAttackKey(k, cross()) : undefined),
         };
