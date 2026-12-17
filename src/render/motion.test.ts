@@ -193,6 +193,20 @@ describe('walking', () => {
     expect(motion.get('p1')!.current).not.toBe(1024);
   });
 
+  it('an npc with turn speed 0 keeps its own orientation when it comes in facing an actor, and never turns to it', () => {
+    const motion = new Motion();
+    const p = actor('p0', tile(12, 9), tile(12, 9), 1, null, 1024);
+    // A 7x7 npc facing south (0) with the player south-east of it, as Duke Sucellus over a scene player.
+    const n = actor('n0', tile(5, 10), tile(5, 10), 7, 'p0', 0);
+    const fixed = (a: ActorView): MoverInfo => info(a.key === 'n0' ? { turnSpeed: 0 } : {});
+    motion.update(snapshot(1, [p, n]), 30, 0, 0, fixed);
+    expect(motion.get('n0')!.current).toBe(0);
+    motion.update(snapshot(2, [p, { ...n, instantTurn: true }]), 60, 0, 0, fixed);
+    for (let c = 61; c <= 120; c++) motion.update(snapshot(3, [p, n]), c, 0, 0, fixed);
+    expect(motion.get('n0')!.current).toBe(0);
+    expect(motion.get('n0')!.target).not.toBe(0);
+  });
+
   it('infers run steps diagonal first', () => {
     expect(inferSteps(tile(0, 0), tile(2, 1))).toEqual([tile(1, 1), tile(2, 1)]);
     expect(inferSteps(tile(0, 0), tile(0, 2))).toEqual([tile(0, 1), tile(0, 2)]);

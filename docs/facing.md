@@ -123,8 +123,10 @@ Player (`neat honkers`) and Sol Heredit, Colosseum, ticks 2472-2560:
   offset, so the step direction is the same 8-way direction of its SW-tile step.
 - Facing an entity: from its centre to the target's centre (both fine positions).
 - Facing a coord: from its centre to the centre of the coord rectangle.
-- Turn speed is per def (op 103). Values for the sim's bosses were not read here (UNVERIFIED); the sim
-  decoder already reads op 103.
+- Turn speed is per def (op 103). Boss defs off the default 32 (current cache): Duke Sucellus 12191 and the
+  Hueycoatl 14009 0, Leviathan 8, Dreadnoth 10, Scurrius 50. A 0 npc never turns, so the renderer's instant
+  aim (an actor first seen, or the spawn's instant flag) keeps its own orientation instead of aiming at what
+  it faces (`Motion.ingest`): the recordings show Duke spawned facing south, and he faces the players there.
 
 ## 7. Timing
 

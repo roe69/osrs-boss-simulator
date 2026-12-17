@@ -376,11 +376,11 @@ export class Motion {
         m.push(sx, sy, run, s);
       }
     }
-    // Facing a newly seen actor: aim at once (the spawn's instant flag).
-    // New actors and the spawn's instant flag: aim at once, no turn.
+    // New actors and the spawn's instant flag: aim at once, no turn. An npc whose def turn speed is 0 (Duke Sucellus,
+    // the Hueycoatl) never turns in the game: it keeps its own orientation (the spawn's), whatever it faces.
     for (const a of snap.actors) {
       if (!added.includes(a) && !a.instantTurn) continue;
-      const m = this.movers.get(a.key)!, f = a.facing ? this.movers.get(a.facing) : undefined;
+      const m = this.movers.get(a.key)!, f = a.facing && infos.get(a.key)!.turnSpeed !== 0 ? this.movers.get(a.facing) : undefined;
       const o = f && f !== m ? angleTo(Math.trunc(m.x), Math.trunc(m.y), Math.trunc(f.x), Math.trunc(f.y), -1) : -1;
       m.current = m.target = o !== -1 ? o : a.orientation & 2047;
     }
