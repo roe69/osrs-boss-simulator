@@ -339,7 +339,7 @@ The front boss is never scaled. Orientations are JAU11 (0 south, 512 west, 1024 
   locs?: [{ id, loc, at, rotation?: 0..3, shape?: 10 | 22, fit?: false, hidden?, anims?: [{ seq, ticks }], animStart? }],  // up to 320
   sprites?: [{ id, sprite, frames?: [0], frameMs?: 100, once?: false, at | on: '<actor>', hidden? }], // up to 48
   steps?: [                 // up to 3000
-    { at: 0, actor: 'me' | 'boss', seq?: 10092 | 'attack', spot?: { id, height }, face?,
+    { at: 0, actor: 'me' | 'boss', seq?: 10092 | 'attack', spot?: { id, height, delay?: 0 }, face?,
       projectile?: { id, to: '<actor>' | 'boss' | [x, y], ticks: 1..20, startHeight?: 172, endHeight?: 124, slope?: 16, delay?: 0, cycles?, progress?: 64 },
       fade?: { from?: 0, to: 0..255, ticks },
       move?: { to: [x, y], run?: false, click?: true, exact?: cycles },  // a scene actor with no path, or 'boss' (to = offset from home)
@@ -369,7 +369,11 @@ The front boss is never scaled. Orientations are JAU11 (0 south, 512 west, 1024 
   no shape-10 model, so without it nothing draws); `fit: false` leaves it out of the camera fit.
 - The front boss (not in a `fixed` scene) faces its target: the `face` its own step set, else the actor of its latest
   projectile (`to`) or of the step whose hit it caused (`by: 'boss'`), else the actor `me`; it turns with the game's
-  smooth turn and keeps facing while that actor moves. A hidden target leaves the boss as it stands.
+  smooth turn and keeps facing while that actor moves. A hidden target leaves the boss as it stands. A boss drawn as
+  a loc (the Great Olm) never turns: a loc does not rotate in the game, its seqs turn it. Its shots leave
+  `lobbyShotFrom` (the Olm's head front, where the game's projectiles start) when the encounter sets it.
+- A step's `spot` with `delay` starts that many client cycles after its tick: send an impact with its shot, `delay` =
+  the shot's end cycle, as the game does, and it pops as the shot arrives.
 - `beside` stands the actor as the game does to work on a loc or hit an npc: on the world tile next to that prop's
   footprint (scaled with the scene, about its centre), on the side its own `at` is on, never diagonal, facing the
   footprint's centre unless `face` is set (`besideTile`). A numeric `face` is a world orientation, so it points

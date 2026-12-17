@@ -744,16 +744,23 @@ async function boot(): Promise<void> {
       const t = fadeOf(i);
       let v = t > 0 ? { ...a, transparency: { from: t, to: t, startCycle: 0, endCycle: 0 } } : a;
       if (i === boss && sf) {
+        const info = lobbyModels[i]!.info;
+        const locId = info.lobbyLocId;
         // A non-fixed scene is laid out on the slot's nearest cardinal way and the boss turned with it (fixedCarry), so
-        // it stands facing that way here: drawn, the turn brings it back to the slot's own facing.
+        // it stands facing that way here: drawn, the turn brings it back to the slot's own facing. A boss drawn as a
+        // loc never faces its target: a loc does not rotate in the game (the Olm's head turns by its seqs).
         v = {
           ...v, actionSeq: sf.boss.actionSeq ?? v.actionSeq, spotAnims: sf.boss.spotAnims.length ? [...v.spotAnims, ...sf.boss.spotAnims] : v.spotAnims,
-          facing: sf.boss.facing ?? v.facing, ...(stageScene?.fixed ? {} : { orientation: placeOrientation(v.orientation) }),
+          facing: locId === undefined ? sf.boss.facing ?? v.facing : v.facing, ...(stageScene?.fixed ? {} : { orientation: placeOrientation(v.orientation) }),
         };
-        // A boss drawn as a loc off its npc's centre (the Olm's head) fires from where it is drawn.
-        const locId = lobbyModels[i]!.info.lobbyLocId;
+        // A boss drawn as a loc off its npc's centre fires from where the game's shots start (lobbyShotFrom), else
+        // from where the loc is drawn.
         const def = locId === undefined ? undefined : assets.loc(locId);
-        const off = lobbyShotShift(lobbyModels[i]!.spawn, def);
+        const from = info.lobbyShotFrom;
+        const south = from ? { x: from.x * TILE_UNITS, z: from.y * TILE_UNITS } : lobbyShotShift(lobbyModels[i]!.spawn, def);
+        // Both are taken facing south: turned to the way the boss is drawn (JAU11, 0 south, 512 west).
+        const a = (v.orientation * Math.PI) / 1024;
+        const off = south && { x: south.x * Math.cos(a) + south.z * Math.sin(a), z: -south.x * Math.sin(a) + south.z * Math.cos(a) };
         if (off) v = { ...v, shotShift: off };
         // A scene that walks or charges the boss (`move` on 'boss'): drawn where its steps have it.
         const mv = sf.boss.move;

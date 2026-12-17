@@ -50,6 +50,8 @@ export const LOBBY = {
   // The claws stand beside the head as in the room (PARTS: the head's width, 5 tiles, apart at the same depth); facing
   // south the Olm's left is east.
   claws: [{ id: LOC.left.alive, dx: 5, dy: 0 }, { id: LOC.right.alive, dx: -5, dy: 0 }],
+  // Head projectiles start on SOURCE's front tile (E: 3238,5740), 3 tiles in front of the head npc's centre (3241.5).
+  shotFrom: { x: 0, y: -3 },
 } as const;
 
 /** Head loc seqs, normal and enraged (last rise + final stand, 7/7 vs 20/20). */

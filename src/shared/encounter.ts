@@ -147,6 +147,11 @@ export interface EncounterInfo {
    */
   readonly lobbyLocsBeside?: readonly { readonly id: number; readonly dx: number; readonly dy: number }[];
   /**
+   * Where a stage scene's shots from the boss leave, in tiles from its lobby npc's centre with the boss facing south
+   * (x east, y north), when that is not the npc's centre (the Olm's head: its front, the game's source tile).
+   */
+  readonly lobbyShotFrom?: { readonly x: number; readonly y: number };
+  /**
    * Size and stand seq to stand the lobby npc on in place of its def's: for a drawn form whose def has neither (a
    * multinpc target, Moons of Peril 13011), taken from its wire npc's def.
    */

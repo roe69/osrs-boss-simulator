@@ -41,6 +41,7 @@ export const olmEncounter: Encounter = {
     lobbyNpcId: LOBBY.npc,
     lobbyLocId: LOBBY.loc,
     lobbyLocsBeside: LOBBY.claws,
+    lobbyShotFrom: LOBBY.shotFrom,
     showcase: { seqs: [HEAD_SEQ.normal.attack.F, HEAD_SEQ.enraged.attack.F], pitch: 1300, ...STAGE_SEQ },
     options: [
       ...SETUP_OPTIONS,

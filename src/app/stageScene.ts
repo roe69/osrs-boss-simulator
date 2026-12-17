@@ -25,6 +25,11 @@ export interface SceneSpot {
   readonly id: number;
   /** Above the ground, units (128 = one tile). */
   readonly height: number;
+  /**
+   * Client cycles after the step's tick it starts (0..SCENE_LIMITS.spotDelay; default 0): the game sends an attack's
+   * impact spotanim on the attack tick with delay = the projectile's end, so it pops as the shot arrives.
+   */
+  readonly delay?: number;
 }
 
 export interface SceneActor {
@@ -371,7 +376,7 @@ export interface SceneScreen {
 
 export const SCENE_LIMITS = {
   loop: 300, once: 1500, reach: 16, actors: 32, items: 128, locs: 320, sprites: 48, steps: 3000, path: 64, marks: 16, scale: 6, id: 1 << 20,
-  decor: 96, ground: 96, crowd: 1500, crowdLooks: 32, crowdEmotes: 6, exact: 60, screens: 4, phase: 6000, followTiles: 256,
+  decor: 96, ground: 96, crowd: 1500, crowdLooks: 32, crowdEmotes: 6, exact: 60, screens: 4, phase: 6000, followTiles: 256, spotDelay: 600,
 } as const;
 /** A screen's image: a root-relative path or an http(s) URL, no quotes, spaces or backslashes. */
 const SCREEN_IMAGE = /^(\/(?!\/)|https?:\/\/)[^\s"'<>\\]{0,500}$/;
@@ -503,7 +508,8 @@ export function parseScene(data: unknown): { scene: StageScene } | { error: stri
   const actors = list('actors', SCENE_LIMITS.actors), items = list('items', SCENE_LIMITS.items);
   const locs = list('locs', SCENE_LIMITS.locs), sprites = list('sprites', SCENE_LIMITS.sprites), steps = list('steps', SCENE_LIMITS.steps);
   for (const l of [actors, items, locs, sprites, steps]) if (typeof l === 'string') return err(l);
-  const spotOk = (s: unknown): boolean => isObj(s) && isId(s.id) && Number.isInteger(s.height) && Math.abs(s.height as number) <= 2048;
+  const spotOk = (s: unknown): boolean => isObj(s) && isId(s.id) && Number.isInteger(s.height) && Math.abs(s.height as number) <= 2048
+    && (s.delay === undefined || (Number.isInteger(s.delay) && (s.delay as number) >= 0 && (s.delay as number) <= SCENE_LIMITS.spotDelay));
   for (const [i, a] of (actors as unknown[]).entries()) {
     const w = `actors[${i}]`;
     if (!isObj(a)) return err(`${w}: not an object`);
@@ -515,7 +521,7 @@ export function parseScene(data: unknown): { scene: StageScene } | { error: stri
     if (isNpc && !isId(a.npc)) return err(`${w}: npc is an npc id`);
     if (!isAt(a.at)) return err(`${w}: at is [x, y] whole tiles within ${SCENE_LIMITS.reach}`);
     if (a.seq !== undefined && !isId(a.seq)) return err(`${w}: seq is a seq id`);
-    if (a.spot !== undefined && !spotOk(a.spot)) return err(`${w}: spot is { id, height }`);
+    if (a.spot !== undefined && !spotOk(a.spot)) return err(`${w}: spot is { id, height, delay? 0..${SCENE_LIMITS.spotDelay} }`);
     if (a.overhead !== undefined && !isOverhead(a.overhead)) return err(`${w}: overhead is a headicon name`);
     if (a.hp !== undefined && !(typeof a.hp === 'number' && Number.isInteger(a.hp) && a.hp >= 1 && a.hp <= 9999 && isPlayer)) return err(`${w}: hp is a player's hitpoints, 1..9999`);
     if (a.arrive !== undefined && !(Number.isInteger(a.arrive) && (a.arrive as number) >= 0 && (a.arrive as number) <= SCENE_LIMITS.once)) return err(`${w}: arrive is a scene tick, 0..${SCENE_LIMITS.once}`);
@@ -732,7 +738,7 @@ export function parseScene(data: unknown): { scene: StageScene } | { error: stri
     if (s.overhead !== undefined && s.actor === 'boss') return err(`${w}: the boss takes no overhead`);
     if (s.form !== undefined && !(isId(s.form) && s.actor === 'boss')) return err(`${w}: form is an npc id on the boss`);
     if (s.seq !== undefined && !(isId(s.seq) || s.seq === 'attack' || s.seq === 'death')) return err(`${w}: seq is a seq id, 'attack' or 'death'`);
-    if (s.spot !== undefined && !spotOk(s.spot)) return err(`${w}: spot is { id, height }`);
+    if (s.spot !== undefined && !spotOk(s.spot)) return err(`${w}: spot is { id, height, delay? 0..${SCENE_LIMITS.spotDelay} }`);
     if (!faceOk(s.face)) return err(`${w}: face is viewer, boss, an actor or 0..2047`);
     if (s.projectile !== undefined) {
       const p = s.projectile;
@@ -1975,7 +1981,7 @@ export function createScenePlayer(scene: StageScene, anchor: SceneAnchor, defs: 
         st.face = a.face !== undefined ? mapFace(a.face) : besideFace.get(a.id);
         st.overhead = a.overhead ?? null;
         st.look = looks.get(a.id);
-        if (a.spot) st.spots.push({ spotAnimId: a.spot.id, height: up(a.id, a.spot.height), startCycle: abs(0, n) * C });
+        if (a.spot) st.spots.push({ spotAnimId: a.spot.id, height: up(a.id, a.spot.height), startCycle: abs(0, n) * C + (a.spot.delay ?? 0) });
       }
       let bossTarget: string | undefined;
       const projectiles: ProjectileView[] = [], mapAnims: MapAnimView[] = [], marks: SceneMarkView[] = [], splats: SceneSplatView[] = [];
@@ -2003,7 +2009,7 @@ export function createScenePlayer(scene: StageScene, anchor: SceneAnchor, defs: 
             // Showing an actor again starts it afresh: no seq, spotanim or fade from before.
             const fresh = t >= (shownAt.get(s.actor) ?? -Infinity) && (thisLoop || !jumps.has(s.actor));
             if (fresh && !quiet && s.seq !== undefined && seqOf(s, m, i) >= 0) st.seq = { seqId: seqOf(s, m, i), startCycle: t * C };
-            if (fresh && !quiet && s.spot) st.spots.push({ spotAnimId: s.spot.id, height: up(s.actor, s.spot.height), startCycle: t * C });
+            if (fresh && !quiet && s.spot) st.spots.push({ spotAnimId: s.spot.id, height: up(s.actor, s.spot.height), startCycle: t * C + (s.spot.delay ?? 0) });
             if (thisLoop && s.face !== undefined) st.face = mapFace(s.face);
             if (thisLoop && s.overhead !== undefined) st.overhead = s.overhead;
             if (thisLoop && s.wear) st.look = wearLooks.get(s);
