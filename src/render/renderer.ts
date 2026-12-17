@@ -888,7 +888,7 @@ const createSimRenderer = (canvas: HTMLCanvasElement, assets: Assets, initial: R
         const bx = scene ? scene.grid.baseX : snap.baseX, by = scene ? scene.grid.baseY : snap.baseY;
         const [x, z] = carried(ma, (ma.tile.x - bx) * TILE_UNITS + 64, (ma.tile.y - by) * TILE_UNITS + 64);
         if (ma.endCycle !== undefined && frame.cycle >= ma.endCycle) continue;
-        queueSpot(instances, ma.spotAnimId, ma.startCycle, frame.cycle, x, groundAt(x, z, ma.tile.plane) - ma.height, z, 0, 0, ma.endCycle !== undefined, ma.scale);
+        queueSpot(instances, ma.spotAnimId, ma.startCycle, frame.cycle, x, groundAt(x, z, ma.tile.plane) - ma.height, z, carry?.views.has(ma) ? turnBy : 0, 0, ma.endCycle !== undefined, ma.scale, ma.turns);
       }
 
       for (const pr of snap.projectiles) {
@@ -1019,7 +1019,7 @@ const createSimRenderer = (canvas: HTMLCanvasElement, assets: Assets, initial: R
 
   function queueSpot(
     out: Instance[], id: number, start: number, cycle: number, x: number, y: number, z: number, yaw: number, pitch: number,
-    loop = false, scale = 128,
+    loop = false, scale = 128, turns = 0,
   ): void {
     const def = assets.spotAnim(id);
     const m = def && models.spot(id);
@@ -1034,7 +1034,7 @@ const createSimRenderer = (canvas: HTMLCanvasElement, assets: Assets, initial: R
       pose: { x: pose.x.slice(), y: pose.y.slice(), z: pose.z.slice(), alphas: pose.alphas },
       // Resize then the quarter turn, both after posing (docs/skeletal.md 6).
       at: {
-        x, y, z, orientation: yaw, pitch, scaleXZ: (def.scaleXZ * scale) / 128, scaleY: (def.scaleY * scale) / 128, turns: ModelStore.spotTurns(def.rotation),
+        x, y, z, orientation: yaw, pitch, scaleXZ: (def.scaleXZ * scale) / 128, scaleY: (def.scaleY * scale) / 128, turns: ModelStore.spotTurns(def.rotation) + turns,
         tint: null, textureColor, textureLayer,
       },
       owner: -1,

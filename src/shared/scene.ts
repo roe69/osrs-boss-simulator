@@ -197,6 +197,8 @@ export interface MapAnimView {
   readonly scale?: number;
   /** Loops its seq until this cycle; absent = plays once. */
   readonly endCycle?: Cycle;
+  /** Quarter turns on top of the spotanim's own (a stage scene's, turned with its slot as its locs are); absent = 0. */
+  readonly turns?: number;
 }
 
 /** One special attack hit landing on an npc: the weapon's item id and the damage it dealt (0 = a miss). */

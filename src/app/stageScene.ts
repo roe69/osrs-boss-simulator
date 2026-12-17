@@ -1827,7 +1827,7 @@ export function createScenePlayer(scene: StageScene, anchor: SceneAnchor, defs: 
             });
           }
           if (s.mapAnim && !quiet && tick - t < L) {
-            mapAnims.push({ id: SCENE_NPC_KEY + m * SCENE_LIMITS.steps + i, spotAnimId: s.mapAnim.id, tile: rawTileOf(s.mapAnim.at), height: (s.mapAnim.height ?? 0) * K, startCycle: t * C + (s.mapAnim.delay ?? 0), scale: S });
+            mapAnims.push({ id: SCENE_NPC_KEY + m * SCENE_LIMITS.steps + i, spotAnimId: s.mapAnim.id, tile: rawTileOf(s.mapAnim.at), height: (s.mapAnim.height ?? 0) * K, startCycle: t * C + (s.mapAnim.delay ?? 0), scale: S, ...(locTurn ? { turns: locTurn } : {}) });
           }
           const mk = s.marks;
           if (mk && tick < t + mk.ticks) {

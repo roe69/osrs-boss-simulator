@@ -352,6 +352,8 @@ The front boss is never scaled. Orientations are JAU11 (0 south, 512 west, 1024 
   the slot's facing.
 - A loc's `rotation` is a map one in a place; elsewhere it turns with the slot (0 = as beside a south-facing slot, the
   turn its arena is drawn at), so a loc faces the same way against the boss on every slot.
+- A `mapAnim` graphic turns the same way: a pointed one (a floor crack, a splash) is picked as for a south-facing
+  slot, or as on the map in a place, and keeps its way against the boss on every slot.
 - A loc's `shape: 22` draws its ground decoration models (a floor tile loc: the Gauntlet's warning and hit tiles have
   no shape-10 model, so without it nothing draws); `fit: false` leaves it out of the camera fit.
 - The front boss (not in a `fixed` scene) faces its target: the `face` its own step set, else the actor of its latest
