@@ -13,8 +13,6 @@ import { COSINE, SINE } from './trig';
 
 export const ICON_W = 36;
 export const ICON_H = 32;
-/** JagexColor.BRIGHTNESS_MAX: ItemSpriteFactory draws icons at the brightest palette. */
-export const ICON_BRIGHTNESS = 0.6;
 /** Inventory icon shadow colour (RuneLite SpritePixels.DEFAULT_SHADOW_COLOR, border 1). */
 export const ICON_SHADOW = 0x302020;
 const ZOOM = 512;

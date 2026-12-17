@@ -66,8 +66,10 @@ then each channel: int(pow(ch/256, brightness) * 256)      (adjustForBrightness)
 if rgb == 0 -> 1
 ```
 Build all 65536 entries once (`createPalette`) into a `Uint32Array`, or a 256x256 RGBA8 texture.
-Brightness constants: `BRIGHTNESS_MAX .6, HIGH .7, LOW .8, MIN .9` (lower = brighter). Default in-game
-brightness value: UNVERIFIED (read `TextureProvider.getBrightness()` with the dev plugin, section 11).
+Brightness constants: `BRIGHTNESS_MAX .6, HIGH .7, LOW .8, MIN .9` (lower = brighter). The game client builds its
+3D palette with this same function (bit-identical over all 65536 entries) at its brightness setting: default 0.8,
+the slider 0..100 giving `(100 - v) / 200 + 0.5` = 1.0 (darkest) .. 0.5 (brightest). Inventory icons are drawn on
+that palette too. The sim's Brightness setting is that value (default 0.8, 0.5-1.0).
 
 ### 3.3 GPU version
 `hsl_to_rgb.glsl` is a float port of the same function with the same offsets (`hue/64 + 0.0078125`,
@@ -121,7 +123,8 @@ Only texture triangles with `textureRenderTypes == 0` survive lighting; a face m
 (cylindrical/spherical) texture triangle gets `textureCoords = -1` and falls back to its own vertices.
 
 Lighting constants:
-- Items (inventory icons): `ambient + 64`, `contrast + 768`, `L = (-50, -10, -50)` [RL ItemSpriteFactory].
+- Items (inventory icons): `ambient + 64`, `contrast + 768`, `L = (-50, -10, -50)` [RL ItemSpriteFactory]; palette
+  at the current brightness (the game's), not ItemSpriteFactory's BRIGHTNESS_MAX.
 - NPCs and spotanims: `ambient + 64, contrast + 850, L = (-30, -50, -30)`, npc op 101 contrast taken as
   `byte * 5`, spotanim op 8 raw; locs `+64, +768, (-50, -10, -50)` (read from the rev-241 client,
   docs/skeletal.md 10). A live `Model.getFaceColors1()` dump (section 11) would still confirm the integers.
@@ -274,7 +277,7 @@ alpha pass per level per zone with temp (dynamic) alpha models interleaved by po
     tile out of 16 (corners, edge middles, inner points), each taking the height, colour and light of one corner
     or the `(a + b) >> 1` mean of two, and triangles marked overlay or underlay; a rotation steps the points round.
     Coasts and path edges are those triangles' diagonals.
-  - Default palette brightness in the client is 0.8 (`ClientPreferences`); the sim defaults to 0.6.
+  - Palette brightness: the game's default 0.8 (section 3.2), the sim's too.
 - Tile height lookup inside a tile (for actor y): bilinear between the 4 corner heights with the bridge-flag
   plane shift [RL Perspective.getTileHeight].
 

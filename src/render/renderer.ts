@@ -18,7 +18,7 @@ import {
 } from './fx';
 import { LOOT, MOTE, MOTE_FLOATS, RIM, bobAt, beamTint, dropAt, moteField, orbitAt, rimHsl, smooth, tumbleAt, type LootTint } from './loot';
 import { cos11, cos14, sin11, sin14 } from './trig';
-import { ICON_BRIGHTNESS, ICON_H, ICON_W, iconRgba, rasterIcon, stackDef } from './icon';
+import { ICON_H, ICON_W, iconRgba, rasterIcon, stackDef } from './icon';
 import type { LitModel } from './lighting';
 import { ModelStore, seqHands } from './models';
 import { createPalette } from './palette';
@@ -401,7 +401,8 @@ const createSimRenderer = (canvas: HTMLCanvasElement, assets: Assets, initial: R
   const poses = new Map<LitModel, Pose>();
   /** Item icons by `${objId}:${stack def id}`; a miss (def or model not loaded) is retried on the next call. */
   const icons = new Map<string, HTMLCanvasElement>();
-  let iconPalette: Uint32Array | null = null;
+  let iconPalette: Uint32Array = new Uint32Array(0);
+  let iconBrightness = NaN;
   const iconLoads = new Set<number>();
 
   let scene: StaticScene | null = null;
@@ -973,9 +974,14 @@ const createSimRenderer = (canvas: HTMLCanvasElement, assets: Assets, initial: R
       if (!base) return null;
       const def = stackDef(assets, base, qty);
       const key = `${objId}:${def.id}`;
+      // The game draws icons on its current 3D palette: a brightness change redraws them.
+      if (iconBrightness !== opts.brightness) {
+        iconBrightness = opts.brightness;
+        iconPalette = createPalette(iconBrightness);
+        icons.clear();
+      }
       const hit = icons.get(key);
       if (hit) return hit;
-      iconPalette ??= createPalette(ICON_BRIGHTNESS);
       const px = rasterIcon(assets, def, iconPalette);
       if (!px && def !== base) {
         // Stack models (countObj) are not in any manifest: load once, show the base icon meanwhile.

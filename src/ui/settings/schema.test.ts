@@ -23,7 +23,7 @@ describe('settings rows', () => {
 
   it('carry the defaults of docs/ux.md 5-6', () => {
     expect(getPath(DEFAULT_SETTINGS, 'graphics.fpsCap')).toBe(144);
-    expect(getPath(DEFAULT_SETTINGS, 'graphics.brightness')).toBe(0.6);
+    expect(getPath(DEFAULT_SETTINGS, 'graphics.brightness')).toBe(0.8);
     expect(getPath(DEFAULT_SETTINGS, 'plugins.antiDrag.delayMs')).toBe(300);
     expect(getPath(DEFAULT_SETTINGS, 'plugins.tileIndicators.hoverTile.color')).toBe('#ed2420');
     expect(getPath(DEFAULT_SETTINGS, 'plugins.xpDrops.speed')).toBe(44);

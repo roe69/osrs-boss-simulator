@@ -61,7 +61,7 @@ export const SETTINGS_GROUPS: readonly RowGroup[] = [
   {
     title: 'Graphics & Performance',
     rows: [
-      range('graphics.brightness', 'Brightness', 0.4, 1.2, 0.05),
+      range('graphics.brightness', 'Brightness', 0.5, 1, 0.05),
       range('graphics.contrast', 'Contrast', 0.5, 2, 0.05),
       range('graphics.saturation', 'Saturation', 0, 2, 0.05),
       range('graphics.renderScale', '3D render scale', 0.25, 1, 0.05),

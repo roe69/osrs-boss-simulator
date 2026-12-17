@@ -165,7 +165,7 @@ prayer is "None" when no prayer was up and "-" for typeless hits). Buttons: `Res
 | Start of fight countdown | Countdown | checkbox | on |
 | | Length (ticks) | 1-5 | 3 |
 | | Pause simulator when unfocused | checkbox | off |
-| Graphics & Performance | Brightness | 0.40-1.20 step 0.05 | 0.60 |
+| Graphics & Performance | Brightness | 0.50-1.00 step 0.05 | 0.80 |
 | | Contrast | 0.50-2.00 step 0.05 | 1.00 |
 | | Saturation | 0.00-2.00 step 0.05 | 1.00 |
 | | 3D render scale | 0.25-1.00 step 0.05 | 1.00 |

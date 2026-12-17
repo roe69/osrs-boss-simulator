@@ -86,6 +86,16 @@ export function migrateStored(stored: Json): Json {
     const cd = isObject(out.countdown) ? out.countdown : null;
     if (cd && cd.pauseWhenUnfocused === true) out = { ...out, countdown: { ...cd, pauseWhenUnfocused: false } };
   }
+  if (version < 8) {
+    // Brightness default 0.6 -> 0.8 (the game's) and range 0.4-1.2 -> 0.5-1.0 (the game's slider): a saved 0.6
+    // takes the new default, a chosen value is clamped into the range.
+    const gfx = isObject(out.graphics) ? out.graphics : null;
+    const b = gfx?.brightness;
+    if (gfx && typeof b === 'number') {
+      const next = b === 0.6 ? DEFAULT_SETTINGS.graphics.brightness : Math.min(1, Math.max(0.5, b));
+      if (next !== b) out = { ...out, graphics: { ...gfx, brightness: next } };
+    }
+  }
   return out;
 }
 

@@ -150,7 +150,8 @@ export const DEFAULT_SETTINGS: Settings = {
   simulation: { playbackSpeed: 1, tickLengthMs: 600, inputLagMs: 30 },
   countdown: { enabled: true, lengthTicks: 3, pauseWhenUnfocused: false },
   graphics: {
-    brightness: 0.6,
+    // The game client's default palette brightness (lower = brighter).
+    brightness: 0.8,
     contrast: 1,
     saturation: 1,
     renderScale: 1,
@@ -235,10 +236,10 @@ export const DEFAULT_SETTINGS: Settings = {
  * Schema version stored beside the settings. Bump it with a step in migrateStored (src/ui/settings/store.ts)
  * when a new default must replace what an older build saved. 2: volumes raised from 0.1. 3: attack timer on.
  * 4: a moved overlay's saved offset dropped. 5: input lag 0 -> 30 ms. 6: Camera plugin pitch limit expanded.
- * 7: pause when unfocused off.
+ * 7: pause when unfocused off. 8: brightness 0.6 -> 0.8, range 0.5-1.0.
  * A setting removed from DEFAULT_SETTINGS needs no step: mergeOverDefaults keeps only the keys it has.
  */
-export const SETTINGS_VERSION = 7;
+export const SETTINGS_VERSION = 8;
 
 /** Settings section names. */
 export type SettingsSection = keyof Settings;

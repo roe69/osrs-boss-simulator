@@ -22,7 +22,7 @@ describe('settings store', () => {
     makeSettingsStore('k', mem).set('graphics', { fpsCap: 60 });
     const again = makeSettingsStore('k', mem).get();
     expect(again.graphics.fpsCap).toBe(60);
-    expect(again.graphics.brightness).toBe(0.6);
+    expect(again.graphics.brightness).toBe(0.8);
   });
 
   it('ignores corrupt json and wrongly typed leaves', () => {
@@ -179,6 +179,15 @@ describe('settings store', () => {
     expect([cd.pauseWhenUnfocused, cd.lengthTicks]).toEqual([false, 4]);
     makeSettingsStore('k', mem).set('countdown', { ...cd, pauseWhenUnfocused: true });
     expect(makeSettingsStore('k', mem).get().countdown.pauseWhenUnfocused).toBe(true);
+  });
+
+  it('moves a pre-8 saved brightness 0.6 to the game default 0.8 and clamps others to 0.5-1.0', () => {
+    expect(DEFAULT_SETTINGS.graphics.brightness).toBe(0.8);
+    const load = (b: number): number => makeSettingsStore('k', memory({ k: JSON.stringify({ version: 7, graphics: { brightness: b } }) })).get().graphics.brightness;
+    expect([load(0.6), load(0.4), load(1.2), load(0.7)]).toEqual([0.8, 0.5, 1, 0.7]);
+    const mem = memory({ k: JSON.stringify({ version: 7, graphics: { brightness: 0.6 } }) });
+    makeSettingsStore('k', mem).set('graphics', { brightness: 0.6 });
+    expect(makeSettingsStore('k', mem).get().graphics.brightness).toBe(0.6);
   });
 
   it('leaves current-version data alone', () => {
