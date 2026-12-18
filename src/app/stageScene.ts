@@ -160,10 +160,25 @@ export interface SceneLoc {
   readonly hidden?: boolean;
   /**
    * The loc's own cycle of seqs, each for `ticks` ticks, over and over on the scene's clock (first entry on tick
-   * `animStart`, default 0). A loc seq plays once, so the game sends it again every tick: so does the scene.
-   * Without it the loc loops its def's own anim.
+   * `animStart`, default 0). A loc seq plays once, so the game sends it again every tick: so does the scene, except
+   * for an entry with `once` (sent on its first tick only and played through: a seq longer than a tick that the server
+   * sends once, such as the Hydra's vents). Without it the loc loops its def's own anim.
    */
-  readonly anims?: readonly { readonly seq: number; readonly ticks: number }[];
+  readonly anims?: readonly SceneLocAnim[];
+  readonly animStart?: number;
+}
+
+export interface SceneLocAnim {
+  /** -1 = at rest. */
+  readonly seq: number;
+  readonly ticks: number;
+  readonly once?: boolean;
+}
+
+/** An animated object of the boss's arena (arena=1) played on the scene's clock: every one of loc id `loc` in it. */
+export interface SceneArenaLoc {
+  readonly loc: number;
+  readonly anims: readonly SceneLocAnim[];
   readonly animStart?: number;
 }
 
@@ -295,6 +310,11 @@ export interface StageScene {
   readonly camera?: SceneCamera;
   /** On an empty stage the camera tracks these actors (docs/embed.md "Follow camera"); `frame` / `camera` until they play. */
   readonly follow?: SceneFollow;
+  /**
+   * The boss arena's (arena=1) animated objects (those with a def anim, posed per frame) play these seqs instead of
+   * their def anim, on the scene's clock like a loc's `anims` (docs/embed.md "Scenery"); ignored with a `ground`.
+   */
+  readonly arenaLocs?: readonly SceneArenaLoc[];
 }
 
 export interface SceneGround {
@@ -471,6 +491,17 @@ export const SCENE_SPLAT_CYCLES = 50;
 /** The splat's number font (the fights' splats use the same). */
 export const SPLAT_FONT = FONT.p11;
 
+/** A loc's `anims` / `animStart` (SceneLoc, SceneArenaLoc): the problem, or null. */
+const animsError = (l: Record<string, unknown>, w: string): string | null => {
+  if (l.anims !== undefined && !(Array.isArray(l.anims) && l.anims.length >= 1 && l.anims.length <= 16
+    && l.anims.every((a) => isObj(a) && (isId(a.seq) || a.seq === -1) && Number.isInteger(a.ticks) && (a.ticks as number) >= 1
+      && (a.ticks as number) <= SCENE_LIMITS.loop && (a.once === undefined || typeof a.once === 'boolean')))) {
+    return `${w}: anims is 1..16 of { seq (-1 = at rest), ticks 1..${SCENE_LIMITS.loop}, once? }`;
+  }
+  if (l.animStart !== undefined && !(Number.isInteger(l.animStart) && (l.animStart as number) >= 0 && (l.animStart as number) <= SCENE_LIMITS.loop && l.anims !== undefined)) return `${w}: animStart is a tick, with anims`;
+  return null;
+};
+
 /**
  * Validate a scene from a message (any JSON). Returns the scene (the same object) or the first problem found. Ids are
  * checked for shape only; a cache id with no def draws nothing.
@@ -616,11 +647,16 @@ export function parseScene(data: unknown): { scene: StageScene } | { error: stri
     if (l.rotation !== undefined && !(Number.isInteger(l.rotation) && (l.rotation as number) >= 0 && (l.rotation as number) <= 3)) return err(`${w}: rotation is 0..3`);
     if (l.shape !== undefined && l.shape !== 10 && l.shape !== 22) return err(`${w}: shape is 10 or 22`);
     if (l.fit !== undefined && typeof l.fit !== 'boolean') return err(`${w}: fit is a boolean`);
-    if (l.anims !== undefined && !(Array.isArray(l.anims) && l.anims.length >= 1 && l.anims.length <= 16
-      && l.anims.every((a) => isObj(a) && (isId(a.seq) || a.seq === -1) && Number.isInteger(a.ticks) && (a.ticks as number) >= 1 && (a.ticks as number) <= SCENE_LIMITS.loop))) {
-      return err(`${w}: anims is 1..16 of { seq (-1 = at rest), ticks 1..${SCENE_LIMITS.loop} }`);
-    }
-    if (l.animStart !== undefined && !(Number.isInteger(l.animStart) && (l.animStart as number) >= 0 && (l.animStart as number) <= SCENE_LIMITS.loop && l.anims !== undefined)) return err(`${w}: animStart is a tick, with anims`);
+    const ea = animsError(l, w);
+    if (ea) return err(ea);
+  }
+  const arenaLocs = list('arenaLocs', 16);
+  if (typeof arenaLocs === 'string') return err(arenaLocs);
+  for (const [i, l] of arenaLocs.entries()) {
+    const w = `arenaLocs[${i}]`;
+    if (!isObj(l) || !isId(l.loc) || l.anims === undefined) return err(`${w}: loc id and anims are required`);
+    const ea = animsError(l, w);
+    if (ea) return err(ea);
   }
   const decor = list('decor', SCENE_LIMITS.decor);
   if (typeof decor === 'string') return err(decor);
@@ -801,7 +837,7 @@ export function sceneManifest(s: StageScene, kits: readonly number[], bas?: (wea
     objs.add(i.item);
     if (i.npc !== undefined) npcs.add(i.npc);
   }
-  for (const l of s.locs ?? []) for (const a of l.anims ?? []) if (a.seq >= 0) seqs.add(a.seq);
+  for (const l of [...(s.locs ?? []), ...(s.arenaLocs ?? [])]) for (const a of l.anims ?? []) if (a.seq >= 0) seqs.add(a.seq);
   const sprites = new Set((s.sprites ?? []).map((p) => p.sprite));
   if ((s.actors ?? []).some((a) => a.overhead)) sprites.add(HEADICONS_PRAYER);
   for (const st of s.steps ?? []) {
@@ -1158,6 +1194,8 @@ export interface SceneFrame {
   readonly crowd: CrowdView | null;
   /** Its screens shown this tick (the same objects every tick); absent = none. */
   readonly screens?: readonly ScreenView[];
+  /** The arena's animated objects' seqs this tick (`arenaLocs`, at rest ones left out); absent = none. */
+  readonly arenaLocs?: GroundView['liveSeqs'];
   readonly boss: {
     readonly actionSeq: SeqPlay | null; readonly spotAnims: readonly ActorSpotAnim[]; readonly facing: ActorKey | null;
     /** Where its `move` steps have it this tick (null = it stands at home): drawn over the ring's own placement. */
@@ -1929,13 +1967,14 @@ export function createScenePlayer(scene: StageScene, anchor: SceneAnchor, defs: 
       if (last && last.tick === tick) return last;
       // Before its clock starts the scene stands still as it opens.
       const pre = held || tick < t0;
-      // A loc's cycle runs on the real clock (a held once scene keeps cycling), its seq started afresh each tick.
-      const locSeq = (l: SceneLoc, r: number, now: number): SeqPlay | null => {
+      // A loc's cycle runs on the real clock (a held once scene keeps cycling), its seq started afresh each tick
+      // (a `once` entry: on its first tick).
+      const locSeq = (l: Pick<SceneLoc, 'anims' | 'animStart'>, r: number, now: number): SeqPlay | null => {
         if (!l.anims) return null;
         const total = l.anims.reduce((sum, a) => sum + a.ticks, 0);
         let k = (((r - (l.animStart ?? 0)) % total) + total) % total;
         for (const a of l.anims) {
-          if (k < a.ticks) return a.seq < 0 ? null : { seqId: a.seq, startCycle: now * C };
+          if (k < a.ticks) return a.seq < 0 ? null : { seqId: a.seq, startCycle: (a.once ? now - k : now) * C };
           k -= a.ticks;
         }
         return null;
@@ -2252,6 +2291,10 @@ export function createScenePlayer(scene: StageScene, anchor: SceneAnchor, defs: 
       last = {
         tick, actors: views, projectiles, mapAnims, locs, objs, sprites, marks, splats, bars, ground: groundView, crowd: crowdView,
         ...(screenViews.length ? { screens: screenViews.filter((s) => visible.get(s.id)).map((s) => s.view) } : {}),
+        ...(scene.arenaLocs?.length && !scene.ground ? { arenaLocs: scene.arenaLocs.flatMap((l) => {
+          const seq = locSeq(l, rel, tick);
+          return seq ? [{ id: l.loc, seq }] : [];
+        }) } : {}),
         boss: {
           actionSeq: b?.seq && b.seq.seqId !== deathSeq ? { ...b.seq, once: true } : b?.seq ?? null, spotAnims: b?.spots ?? [],
           facing: fixed || bossMove?.steps ? null : faceKey(b?.face ?? bossTarget ?? 'me'), move: bossMove,

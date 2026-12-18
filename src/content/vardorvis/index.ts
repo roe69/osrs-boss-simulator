@@ -39,6 +39,8 @@ export const vardorvisEncounter: Encounter = {
     wikiUrl: 'https://oldschool.runescape.wiki/w/Vardorvis',
     tags: ['Boss', 'Available'],
     lobbyNpcId: NPC.boss,
+    // The room's rim, its ring of trees and monuments stand 9-14 tiles out from him.
+    arenaReach: 14,
     showcase: { seqs: [SEQ.melee, SEQ.dash], ...STAGE_SEQ },
     options: [
       ...SETUP_OPTIONS,

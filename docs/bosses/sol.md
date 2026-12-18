@@ -257,10 +257,12 @@ special, forced after 11 between specials (never for the first one).
   (1831, 3101..3103).
 - It crawls 1 tile every 2 ticks along its edge row/column, reversing at the end, and stops while it charges.
 - All crystals charge on the same tick: seq 10801 + one charge-beam mapanim per tile of **its whole row or
-  column across the arena** (13 tiles; the beam is not aimed at the player), ids 2689 / 2690 / 2691 / 2692 for
-  crystal 1-4, delay 3 x distance from the crystal (3..39 cycles).
+  column across the arena** (13 tiles; the beam is not aimed at the player), ids 2689 / 2690 / 2691 / 2692 by
+  the crystal's edge, north / east / south / west (one model, its seq points it; 1195-1197), height 128, delay
+  3 x distance from the crystal (3..39 cycles).
 - **Fire `+4` after the charge** (129 of 150; 21 at +3): seq 10802, attack-beam mapanims 2693-2696 on the same
-  tiles + 2697 `crystal_attack_01_impact_01` on the far wall tile, area sound 8230.
+  tiles (same edge order, height 128, same delays) + 2697 `crystal_attack_01_impact_01` on the wall tile past the
+  last beam tile with that tile's delay, area sound 8230.
 - Damage: **65..75** (n 50), typeless, when the player is on the line around the fire tick: on the beam at
   fire-1 and fire 31 hit / 11 not; off the beam at both 93 not / 2 hit. The splat lands at fire+0 (37) or +1
   (13); the exact deciding tick is UNVERIFIED (treat as: on a beam tile at the end of fire-1 -> hit at fire+0).

@@ -44,6 +44,7 @@ export const SPOT = {
   aoe: [2669, 2670, 2671] as const,
   death: 2680,
   sandBeam: 2698,
+  /** Beams by the edge their crystal stands on, north / east / south / west: the seq of each points the shared model along its row or column. */
   crystalCharge: [2689, 2690, 2691, 2692] as const,
   crystalAttack: [2693, 2694, 2695, 2696] as const,
   crystalImpact: 2697,
@@ -229,6 +230,10 @@ export const GRAPPLE_VARBIT = 9800;
 // ---- crystals (sol.md 7) ----
 
 export type Edge = 'north' | 'south' | 'west' | 'east';
+/** An edge's index into SPOT.crystalCharge / crystalAttack [REC 1195-1197: 2689 / 2693 from north crystals, 2690 east, 2691 south, 2692 west]. */
+export const EDGE_BEAM: Readonly<Record<Edge, number>> = { north: 0, east: 1, south: 2, west: 3 };
+/** Beam and impact height [REC: every crystal mapanim]. */
+export const LASER_HEIGHT = 128;
 /** Spawn tiles per edge. */
 export const CRYSTAL_SPAWNS: Readonly<Record<Edge, readonly Tile[]>> = {
   north: [t(1819, 3113), t(1820, 3113), t(1821, 3113)],

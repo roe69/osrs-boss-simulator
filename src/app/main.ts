@@ -833,6 +833,8 @@ async function boot(): Promise<void> {
           cut: { x: arena.tile.x + (arena.size >> 1), y: arena.tile.y + (arena.size >> 1), view: arena.view, objects: true, half: arena.size / 2 + ARENA_CUT_MARGIN },
           // The room's own heights (a pool below a raised bank), the boss's footprint centre on the stage floor.
           relief: { x: arena.tile.x + arena.size / 2, y: arena.tile.y + arena.size / 2, plane: arena.tile.plane },
+          // The scene's seqs on the room's animated objects (the Hydra's vents).
+          ...(sf?.arenaLocs?.length ? { liveSeqs: sf.arenaLocs } : {}),
         });
       }
     }

@@ -352,7 +352,8 @@ The front boss is never scaled. Orientations are JAU11 (0 south, 512 west, 1024 
     orbit?: { around: '<actor>' | 'boss' | [x, y], radius, periodTicks, phase?: 0 },
     tumble?: { axis: [x, y, z], speed },                                                                     // rolls in place, below
     drop?: { from: '<actor>' | 'boss', tick } }],
-  locs?: [{ id, loc, at, rotation?: 0..3, shape?: 10 | 22, fit?: false, hidden?, anims?: [{ seq, ticks }], animStart? }],  // up to 320
+  locs?: [{ id, loc, at, rotation?: 0..3, shape?: 10 | 22, fit?: false, hidden?, anims?: [{ seq, ticks, once? }], animStart? }],  // up to 320
+  arenaLocs?: [{ loc, anims: [{ seq, ticks, once? }], animStart? }],  // up to 16; the arena's animated objects, Scenery below
   sprites?: [{ id, sprite, frames?: [0], frameMs?: 100, once?: false, at | on: '<actor>', hidden? }], // up to 48
   steps?: [                 // up to 3000
     { at: 0, actor: 'me' | 'boss', seq?: 10092 | 'attack', spot?: { id, height, delay?: 0 }, face?,
@@ -623,8 +624,12 @@ A scene can stand on real ground instead of the bare stage, with a few locs roun
 - A scene loc's `anims` is its own cycle of seqs, each for `ticks` ticks (up to 16 entries), over and over on the
   scene's clock from tick `animStart` (default 0). A loc seq plays once, so the game sends it again every tick,
   and so does the scene (each tick starts the seq of that tick afresh); a held `once` scene keeps cycling. An entry
-  with `seq: -1` is the loc at rest for its ticks (a cannon between shots).
+  with `seq: -1` is the loc at rest for its ticks (a cannon between shots). An entry with `once: true` is sent on
+  its first tick only and plays through (a seq longer than a tick that the server sends once: the Hydra's vents).
   Without `anims` a scene loc loops its def's own anim. Take the cycle from a recording's `loc_anim` lines.
+- `arenaLocs`: with `arena=1` and no scene `ground`, the boss arena's animated objects (those whose def has an
+  anim, posed per frame) of loc id `loc` run this cycle in place of their def anim, the same way as a scene loc's
+  `anims` (the Hydra's three vents erupting together every 8 ticks). An object the arena's cutaway leaves out stays out.
 - `ground.view` 0..3: the place's side the viewer looks from (0 south, the default: the map's north away; 1 west,
   2 north, 3 east). `ground.open: true`: an indoor place as a cutaway, walls and wall decoration (shapes 0..9) on
   map tiles nearer the viewer than the `place` tile's row left out.

@@ -11,7 +11,7 @@ import {
   RUN_DISTANCE, SAND_AFTER_BEAM, SAND_BEAM_DELAY, SAND_BEAMS, SAND_MAX, SAND_MIN, SAND_RADIUS, SAY_ATTACK, SEATED_ID, SEQ,
   SOL_COMBAT, SOL_LAND, SOUND, SPECIAL_CHANCE, SPECIAL_MIN_REGULAR, SPECIAL_MIN_TICKS, SPOT, THRONE_TILE, TOTEM, TOTEM_ID,
   TOTEM_SEQ, TRANSITION_COOLDOWN, TRANSITION_FACE_TICKS, TRIPLE, VOLATILITY_MAX, VOLATILITY_MIN, addSpawn, arenaTiles, inArena, shieldRing, solSpawn,
-  tierOf, type Edge,
+  tierOf, EDGE_BEAM, LASER_HEIGHT, type Edge,
 } from './data';
 import { centreOf, cheb, directionOf, keyOf, patternTiles, type Style, type Variant } from './patterns';
 
@@ -416,7 +416,7 @@ export function createFight(ctx: EncounterContext): EncounterInstance & { readon
         const t = crystalTile(c, cr);
         cr.beams = beamTiles(cr, t);
         c.playSeq(refOf(cr.npc), CRYSTAL_SEQ.charge);
-        for (const b of cr.beams) c.mapAnim(b, SPOT.crystalCharge[cr.k]!, 0, LASER_CHARGE_DELAY * cheb(b, t));
+        for (const b of cr.beams) c.mapAnim(b, SPOT.crystalCharge[EDGE_BEAM[cr.edge]]!, LASER_HEIGHT, LASER_CHARGE_DELAY * cheb(b, t));
       }
       s.fireTick = c.now + LASER_FIRE;
       s.nextCharge = c.now + laserCycle(c);
@@ -425,9 +425,14 @@ export function createFight(ctx: EncounterContext): EncounterInstance & { readon
       for (const cr of live) {
         const t = crystalTile(c, cr);
         c.playSeq(refOf(cr.npc), CRYSTAL_SEQ.attack);
-        for (const b of cr.beams) c.mapAnim(b, SPOT.crystalAttack[cr.k]!, 0, LASER_CHARGE_DELAY * cheb(b, t)); // delay UNVERIFIED
+        for (const b of cr.beams) c.mapAnim(b, SPOT.crystalAttack[EDGE_BEAM[cr.edge]]!, LASER_HEIGHT, LASER_CHARGE_DELAY * cheb(b, t));
+        // The impact on the wall tile past the last beam tile, with that tile's delay [REC].
         const far = cr.beams[cr.beams.length - 1];
-        if (far) c.mapAnim(far, SPOT.crystalImpact, 0);
+        if (far) {
+          const vertical = cr.edge === 'north' || cr.edge === 'south', sign = cr.edge === 'north' || cr.edge === 'east' ? -1 : 1;
+          const wall = { ...far, x: far.x + (vertical ? 0 : sign), y: far.y + (vertical ? sign : 0) };
+          c.mapAnim(wall, SPOT.crystalImpact, LASER_HEIGHT, LASER_CHARGE_DELAY * cheb(far, t));
+        }
       }
       c.sound(SOUND.laser);
       // On a beam tile at the end of fire-1 -> hit on fire (sol.md 7, deciding tick UNVERIFIED).

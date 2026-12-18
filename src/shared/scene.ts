@@ -368,6 +368,8 @@ export interface GroundView {
    * (x, y) on `plane` (tile units, fractional) lies at the stage floor, the rest stands up or sinks from it.
    */
   readonly relief?: { readonly x: number; readonly y: number; readonly plane: number };
+  /** A real place's animated objects of loc `id` play `seq` instead of their def anim (a scene's `arenaLocs`). */
+  readonly liveSeqs?: readonly { readonly id: number; readonly seq: SeqPlay }[];
 }
 
 /**

@@ -63,4 +63,27 @@ describe('scene loc anims', () => {
     expect(p.frame(0).locs.map((l) => l.rotation)).toEqual([0, 0]);
     expect(sceneProps(floor, 3, 1)).toEqual(sceneProps({ ...floor, locs: floor.locs!.slice(1) }, 3, 1));
   });
+
+  it('a once entry is sent on its first tick only; arena locs cycle the same way, by loc id', () => {
+    const vents: StageScene = {
+      loop: 16,
+      arenaLocs: [{ loc: 34568, anims: [{ seq: 8279, ticks: 5, once: true }, { seq: 8280, ticks: 3, once: true }], animStart: 2 }],
+      locs: [{ id: 'v', loc: 34569, at: [2, 0], anims: [{ seq: 8279, ticks: 5, once: true }, { seq: -1, ticks: 3 }] }],
+    };
+    expect(parseScene(vents)).toEqual({ scene: vents });
+    expect('error' in parseScene({ loop: 8, arenaLocs: [{ loc: 1 }] })).toBe(true);
+    expect('error' in parseScene({ loop: 8, arenaLocs: [{ loc: 1, anims: [{ seq: 5, ticks: 1, once: 1 }] }] })).toBe(true);
+    expect(sceneManifest(vents, DEFS.kits).seqs).toEqual(expect.arrayContaining([8279, 8280]));
+    const p = createScenePlayer(vents, SOUTH, DEFS, 0);
+    const C = CYCLES_PER_TICK;
+    // The scene's own loc: the erupt seq keeps its tick-0 start through its five ticks, then rests.
+    expect([0, 1, 4].map((t) => p.frame(t).locs[0]!.seq?.startCycle)).toEqual([0, 0, 0]);
+    expect(p.frame(5).locs[0]!.seq).toBeNull();
+    expect(p.frame(8).locs[0]!.seq).toEqual({ seqId: 8279, startCycle: 8 * C });
+    // The arena's: started on tick 2, the off seq on tick 7; none in a frame of a scene with its own ground.
+    expect([2, 6].map((t) => p.frame(t).arenaLocs)).toEqual([[{ id: 34568, seq: { seqId: 8279, startCycle: 2 * C } }], [{ id: 34568, seq: { seqId: 8279, startCycle: 2 * C } }]]);
+    expect(p.frame(9).arenaLocs).toEqual([{ id: 34568, seq: { seqId: 8280, startCycle: 7 * C } }]);
+    const placed = createScenePlayer({ ...vents, ground: { from: [100, 100, 0], size: [4, 4] } }, SOUTH, DEFS, 0);
+    expect(placed.frame(2).arenaLocs).toBeUndefined();
+  });
 });
