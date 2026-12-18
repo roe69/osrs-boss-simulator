@@ -511,6 +511,8 @@ const createSimRenderer = (canvas: HTMLCanvasElement, assets: Assets, initial: R
   // The stage's ground patches with a height this frame (an arena that keeps its map heights, a ship's raised deck),
   // where they are drawn: everything placed by groundAt stands on them instead of the flat stage (0 off them).
   const reliefs: { heightAt: (x: number, z: number) => number; x: number; z: number; sin: number; cos: number; scale: number }[] = [];
+  // A ground patch this frame shows what lies under its floor (GroundView `sunk`): no stage clip but in the mirror pass.
+  let underFloor = false;
   const stageGroundAt = (lx: number, lz: number): number => {
     for (const r of reliefs) {
       const dx = lx - r.x, dz = lz - r.z;
@@ -522,7 +524,7 @@ const createSimRenderer = (canvas: HTMLCanvasElement, assets: Assets, initial: R
   const groundAt = (lx: number, lz: number, plane: number): number =>
     (scene ? scene.grid.heightAt(lx, lz, plane) : 0) + (reliefs.length ? stageGroundAt(lx, lz) : 0);
   const groundKey = (g: GroundView): string => `${g.from.x},${g.from.y},${g.from.plane},${g.w},${g.h},${g.fade}`
-    + (g.locs ? `:${(g.planes ?? []).join('.')}:${(g.omit ?? []).map((o) => `${o.id}@${o.x}.${o.y}`).join(',')}:${g.cut ? `${g.cut.x}.${g.cut.y}.${g.cut.view}.${g.cut.objects ? 1 : 0}.${g.cut.half ?? ''}` : ''}:${g.relief ? `${g.relief.x}.${g.relief.y}.${g.relief.plane}` : ''}${g.sunk ? ':sunk' : ''}` : '');
+    + (g.locs ? `:${(g.planes ?? []).join('.')}:${(g.omit ?? []).map((o) => `${o.id}@${o.x}.${o.y}`).join(',')}:${g.cut ? `${g.cut.x}.${g.cut.y}.${g.cut.view}.${g.cut.objects ? 1 : 0}.${g.cut.half ?? ''}` : ''}:${g.relief ? `${g.relief.x}.${g.relief.y}.${g.relief.plane}` : ''}` : '');
   /** A ground view's built patch (cached, the newest few kept: a real place holds tens of thousands of vertices); null until its map squares are loaded. */
   const patchOf = (g: GroundView): GroundPatch | null => {
     const key = groundKey(g);
@@ -658,6 +660,7 @@ const createSimRenderer = (canvas: HTMLCanvasElement, assets: Assets, initial: R
         const [cx, cy] = carryPoint(carry, x / TILE_UNITS + bx0, z / TILE_UNITS + by0);
         return [(cx - bx0) * TILE_UNITS, (cy - by0) * TILE_UNITS];
       };
+      underFloor = (snap.grounds ?? []).some((g) => g.sunk);
       // Where this frame's relief patches lie (the same placement the ground loop below draws them at).
       reliefs.length = 0;
       for (const g of snap.grounds ?? []) {
@@ -738,7 +741,7 @@ const createSimRenderer = (canvas: HTMLCanvasElement, assets: Assets, initial: R
         if (m) {
           const pose = posed(m, a.actionSeq, base, frame.cycle, base !== seqs.stand, a.dead, 0, a.basePhase);
           const at: Placement = {
-            x: p[0], y: p[1] - (a.lift ?? 0), z: p[2], orientation, pitch: 0,
+            x: p[0], y: p[1], z: p[2], orientation, pitch: 0,
             scaleXZ: ((def?.widthScale ?? 128) * (a.scale ?? 128)) / 128, scaleY: ((def?.heightScale ?? 128) * (a.scale ?? 128)) / 128, tint: a.tint, textureColor, textureLayer,
             transparency: a.transparency ? transparencyAt(a.transparency, frame.cycle) : 0,
             // As the client: players and size-1 npcs are picked by their box alone (pick.ts).
@@ -1113,7 +1116,7 @@ const createSimRenderer = (canvas: HTMLCanvasElement, assets: Assets, initial: R
     gl.uniform1f(uSaturation, opts.saturation);
     gl.uniform4f(uReflect, 0, 0, 0, 0);
     gl.uniform1f(uReflectFalloff, REFLECTION.falloff);
-    gl.uniform1f(uClipY, lobby ? STAGE_CLIP_Y : 1e9);
+    gl.uniform1f(uClipY, lobby && !underFloor ? STAGE_CLIP_Y : 1e9);
 
     // Dynamic stream: opaque then alpha in emitted order.
     const dynOpaque = opaque.count;
@@ -1129,6 +1132,8 @@ const createSimRenderer = (canvas: HTMLCanvasElement, assets: Assets, initial: R
     if (lobby && dynOpaque + alpha.count > 0) {
       const [tr, tg, tb] = REFLECTION.tint;
       gl.uniform4f(uReflect, tr, tg, tb, REFLECTION.gain);
+      // What lies under the floor is never mirrored (its image would stand over the floor).
+      if (underFloor) gl.uniform1f(uClipY, STAGE_CLIP_Y);
       // Mirroring reverses the winding.
       gl.frontFace(gl.CW);
       dynVao.bind();
@@ -1144,6 +1149,7 @@ const createSimRenderer = (canvas: HTMLCanvasElement, assets: Assets, initial: R
       }
       gl.frontFace(gl.CCW);
       gl.uniform4f(uReflect, 0, 0, 0, 0);
+      if (underFloor) gl.uniform1f(uClipY, 1e9);
     }
     if (lobby) drawStageFx(vp, 2);
     if (scene && scene.opaqueCount > 0) {

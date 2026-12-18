@@ -17,7 +17,7 @@ describe('scene follow', () => {
   it('takes scene actor ids with an optional margin and size', () => {
     expect(error({ ...two, follow: { actors: ['a', 'b'] } })).toBe('');
     expect(error({ ...two, follow: { actors: ['a'], margin: 0.2, size: [0.1, 0.6] } })).toBe('');
-    expect(error({ ...two, follow: { actors: ['boss'] } })).toMatch(/^follow: actors/);
+    expect(error({ ...two, follow: { actors: ['a', 'boss'] } })).toBe('');
     expect(error({ ...two, follow: { actors: ['c'] } })).toMatch(/^follow: actors/);
     expect(error({ ...two, follow: { actors: [] } })).toMatch(/^follow: actors/);
     expect(error({ ...two, follow: { actors: ['a'], margin: 0.5 } })).toBe('follow: margin is 0..0.4');

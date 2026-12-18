@@ -1218,6 +1218,11 @@ async function boot(): Promise<void> {
           const sf = play.player.frame(at);
           feet.length = 0;
           for (const id of fol.actors) {
+            // The front boss on its slot (with a boss up): its footprint and posed height.
+            if (id === 'boss') {
+              if (!fitEmpty) parts.push({ x: 0, z: 0, radius: m.spawn.size * 64, top: m.extent.top, actor: true });
+              continue;
+            }
             const key = play.player.keys.get(id), v = sf.actors.find((x) => x.key === key);
             if (!v) continue;
             add(v, v.tile);

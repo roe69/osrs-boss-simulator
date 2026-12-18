@@ -139,8 +139,6 @@ export interface ActorView {
   readonly transparency?: TransparencyFade;
   /** Forced movement still running (forceMoveNpc), absent = none. */
   readonly forceMove?: ForceMove;
-  /** Units the model alone is drawn raised (a stage scene actor's `lift`), absent = 0. */
-  readonly lift?: number;
   /**
    * Where its projectiles leave from, as local units off its centre (x east, z north), for a boss drawn as a loc whose
    * model is not centred on the npc (the Great Olm's head); absent = from its centre.
@@ -373,9 +371,9 @@ export interface GroundView {
   /** A real place's animated objects of loc `id` play `seq` instead of their def anim (a scene's `arenaLocs`). */
   readonly liveSeqs?: readonly { readonly id: number; readonly seq: SeqPlay }[];
   /**
-   * Floor decoration modelled wholly under a tile the game draws no floor on (a magenta overlay) is drawn at that
-   * tile's height: the game shows it through the gap (the Inferno's lava, 148 units under its tiles), the stage draws
-   * nothing under its floor.
+   * The stage draws what lies under its floor while this patch is up (it clips that away for a boss rising out of the
+   * glass floor, never in the mirror pass): the game shows it through tiles it draws no floor on (a magenta overlay),
+   * as the Inferno's lava pit 148 units under Zuk's room and the Jal-MejJak standing in it.
    */
   readonly sunk?: boolean;
 }

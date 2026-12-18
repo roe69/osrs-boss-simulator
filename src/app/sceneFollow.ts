@@ -6,7 +6,7 @@
  * `margin` of the stage clear round them, at the scene's pitch and the stage's view angle.
  */
 export interface SceneFollow {
-  /** Scene actor ids (not 'boss'), 1..8. */
+  /** Scene actor ids, 1..8; 'boss' = the front boss as it stands on its slot (none on an empty stage). */
   readonly actors: readonly string[];
   /** Share of the stage's width and height kept clear on each side of them (0..0.4); default FOLLOW.margin. */
   readonly margin?: number;
@@ -35,7 +35,7 @@ export function followError(f: unknown, fixed: boolean, isActor: (id: string) =>
   if (fixed) return 'follow: not for a fixed scene';
   if (!isObj(f) || Object.keys(f).some((k) => !['actors', 'margin', 'size', 'marks'].includes(k))) return 'follow: { actors, margin?, size?, marks? }';
   const a = f.actors;
-  if (!(Array.isArray(a) && a.length >= 1 && a.length <= FOLLOW.actors && a.every((id) => typeof id === 'string' && id !== 'boss' && isActor(id)))) {
+  if (!(Array.isArray(a) && a.length >= 1 && a.length <= FOLLOW.actors && a.every((id) => typeof id === 'string' && (id === 'boss' || isActor(id))))) {
     return `follow: actors is 1..${FOLLOW.actors} scene actor ids`;
   }
   if (f.margin !== undefined && !share(f.margin, 0, 0.4)) return 'follow: margin is 0..0.4';
