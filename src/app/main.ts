@@ -1033,7 +1033,7 @@ async function boot(): Promise<void> {
       const cx = m.spawn.tile.x + m.spawn.size / 2, cy = m.spawn.tile.y + m.spawn.size / 2, reach = SCENE_LIMITS.reach * k + m.spawn.size / 2;
       const runs = k > 1 || (stageScene.steps ?? []).some((s) => s.actor === id && s.move?.run);
       const click = createClickPlayer(player, {
-        id, stride: runs ? 2 : 1, attack, scale: stageScene.ground?.place ? 1 : stageScene.scale ?? k,
+        id, stride: runs ? 2 : 1, attack, scene: stageScene,
         walk: (x, y) => Math.abs(x + 0.5 - cx) <= reach && Math.abs(y + 0.5 - cy) <= reach && (!floor || floor(x, y)),
         boss: empty ? null : { ...m.spawn.tile, size: m.spawn.size },
       });

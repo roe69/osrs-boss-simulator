@@ -1,23 +1,23 @@
 // Stage embed click to walk (docs/embed.md "Click to walk"): only in a combat scene (one player actor, no crowd, and
 // the scene has him attack something on the stage). A left click on the stage walks him there by the game's
 // pathfinder, a tile a tick (two running); a click on a tile he cannot stand on walks him to the nearest reachable
-// tile toward it, as the game does. Once he stops he goes back to fighting: back into reach of what he fights,
-// facing it, swinging at his scripted attack speed. A click on what he attacks walks him into reach and attacks it.
-// He stays under click control for the rest of the scene's play. Pure: a wrapper round a scene player that rewrites
-// his view per tick.
+// tile toward it, as the game does. He stands there a moment, then runs back to where the scene has him and the scene
+// takes him over again from there, so the scene plays on as scripted. While he is away his pet follows him, his
+// scripted swings and shots are not drawn, and shots at him fly to where he is. Pure: a wrapper round a scene player
+// that rewrites his and his pet's views per tick.
 
 import {
-  Collision, CYCLES_PER_TICK, stepDirection,
-  type ActorKey, type ActorSpotAnim, type ActorView, type Area, type CollisionMap, type ProjectileView, type StageCarry, type Tile,
+  CYCLES_PER_TICK, Collision, stepDirection,
+  type ActorKey, type ActorView, type Area, type CollisionMap, type StageCarry, type Tile,
 } from '../shared';
 import { canTravel, lineOfSight } from '../engine/collision';
 import { findPath, type PathTarget } from '../engine/pathfind';
-import type { SceneFrame, StageScene } from './stageScene';
+import { SCENE_LIMITS, SCENE_NPC_KEY, type SceneFrame, type StageScene } from './stageScene';
 
-/** Ranged reach (tiles) of a player whose scripted attack throws a projectile (own value: most bows, 7). */
-export const CLICK_RANGE = 7;
-/** Ticks back a frame looks for swings still showing (seq, shot in flight). */
-const LOOKBACK = 20;
+/** Ticks he stands on the clicked tile before he goes back to the scene. */
+export const CLICK_PAUSE = 2;
+/** Tiles a tick on the way back (he runs). */
+const RETURN_STRIDE = 2;
 
 /** How the scene has him attack: his swing seq, its projectile and spotanim, his attack speed, what he hits. */
 export interface ClickAttack {
@@ -66,7 +66,7 @@ export function clickAttack(scene: Pick<StageScene, 'steps'>, id: string): Click
   const hitsOn = (t: string): number => steps.filter((s) => (s.by === id && s.actor === t) || (s.actor === id && s.projectile?.to === t)).length;
   return {
     seq: swings[0]!.seq as number, ranged: !!p, speed,
-    // The boss first, then what he hits most (what he goes back to after a walk).
+    // The boss first, then what he hits most.
     targets: [...targets].sort((a, b) => (b === 'boss' ? 1 : 0) - (a === 'boss' ? 1 : 0) || hitsOn(b) - hitsOn(a)),
     ...(p ? {
       shot: {
@@ -124,21 +124,6 @@ export function clickRoute(col: CollisionMap, from: Tile, target: PathTarget): T
   return out;
 }
 
-/** Whether a player on `p` is in reach of `area`: melee = a side tile, ranged = within `reach` and not under it. */
-export function inReach(p: Tile, area: Area, reach: number): boolean {
-  const dx = Math.max(area.x - p.x, 0, p.x - (area.x + area.size - 1)), dy = Math.max(area.y - p.y, 0, p.y - (area.y + area.size - 1));
-  return reach > 1 ? Math.max(dx, dy) <= reach && dx + dy > 0 : dx + dy === 1;
-}
-
-/** The walk into reach of `area` from `from` (empty = in reach already, or no way closer). */
-export function reachRoute(col: CollisionMap, from: Tile, area: Area, reach: number): Tile[] {
-  if (inReach(from, area, reach)) return [];
-  const route = clickRoute(col, from, { kind: 'area', area });
-  // A ranged attacker stops on the first tile in reach.
-  const stop = reach > 1 ? route.findIndex((t) => inReach(t, area, reach)) : -1;
-  return stop >= 0 ? route.slice(0, stop + 1) : route;
-}
-
 /** Inverse of carryPoint: a drawn world point back to where the scene laid it out. */
 export function uncarryPoint(c: Pick<StageCarry, 'from' | 'to' | 'turn'>, x: number, y: number): [number, number] {
   const s = Math.sin(c.turn), k = Math.cos(c.turn), dx = x - c.to.x, dy = y - c.to.y;
@@ -158,28 +143,18 @@ export function inQuad(q: readonly { x: number; y: number }[], x: number, y: num
   return true;
 }
 
-/** One leg of his controlled play: from `from`, set off the tick after `start`, along `route`. */
-interface Leg {
-  readonly start: number;
-  readonly from: Tile;
-  readonly route: readonly Tile[];
-  /** A fight leg: the actor id he faces and swings at once he stands, from tick `swing0` at his speed. */
-  readonly target?: string;
-  readonly swing0?: number;
-}
-
 export interface ClickPlayerOpts {
   /** The controlled scene actor's id (clickCombat). */
   readonly id: string;
-  /** Tiles a tick: 2 when the scene's player runs. */
+  /** Tiles a tick of the walk to a clicked tile: 2 when the scene's player runs. */
   readonly stride: number;
   /** World tiles he may stand on. */
   readonly walk: (x: number, y: number) => boolean;
   /** The ring boss's footprint at home (its scene moves are followed), null = none on the stage. */
   readonly boss: Area | null;
   readonly attack: ClickAttack;
-  /** The scene's scale (world tiles per scene tile): his projectile's heights grow with it. Default 1. */
-  readonly scale?: number;
+  /** The scene: its steps name his shots, its actors his pet (`follows` him). */
+  readonly scene: Pick<StageScene, 'steps' | 'actors'>;
 }
 
 type ScenePlayer = {
@@ -189,33 +164,39 @@ type ScenePlayer = {
   readonly keys: ReadonlyMap<string, ActorKey>;
 };
 
-/** A plan of where he resumes the fight after a stop: the target he goes back to and the walk into its reach. */
-export function resumePlan(
-  col: CollisionMap, from: Tile, targets: readonly { readonly id: string; readonly area: Area | null }[], reach: number,
-): { target: string; route: Tile[] } | null {
-  const t = targets.find((x) => x.area);
-  return t ? { target: t.id, route: reachRoute(col, from, t.area!, reach) } : null;
+/** Where one taken-over actor is on a tick. `free` = the scene draws it again. */
+interface Track {
+  readonly tile: Tile;
+  readonly steps: readonly Tile[];
+  readonly route: readonly Tile[];
+  /** He stands until this tick, then goes back. */
+  readonly wait: number;
+  readonly free: boolean;
 }
 
-/** A scene player whose one player actor also walks where he is clicked (`click`), per tick and pure in the tick. */
+const same = (a: Tile, b: Tile): boolean => a.x === b.x && a.y === b.y;
+const far = (a: Tile, b: Tile): number => Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y));
+
+/**
+ * A scene player whose one player actor also walks where he is clicked (`click`), then goes back to the scene. Each
+ * tick's state follows from the one before, worked out in order from the first order, so frames asked out of order
+ * agree; a drawn tile's `prevTile` is always the tile drawn the tick before (the renderer snaps otherwise).
+ */
 export function createClickPlayer<P extends ScenePlayer>(base: P, o: ClickPlayerOpts): P & {
   /** An order on engine tick `tick`: walk toward `tile`, or attack `target` (a key `attackable` accepts). False = ignored. */
   click(tick: number, order: { readonly tile: Tile } | { readonly target: ActorKey }): boolean;
   /** Whether a click on this actor key is an attack (the scene has him attack it). */
   attackable(key: ActorKey): boolean;
 } {
-  const C = CYCLES_PER_TICK, atk = o.attack, K = o.scale ?? 1;
-  const reach = atk.ranged ? CLICK_RANGE : 1;
-  const key = (): ActorKey | undefined => base.keys.get(o.id);
-  const legs: Leg[] = [];
-  // Ticks up to which the fight legs are planned (each tick looked at once, in order).
-  let planned = -Infinity;
-  // His last scripted view: drawn while the scene hides him (he stays where he was sent).
-  let template: ActorView | null = null;
-  const cache = new Map<number, SceneFrame>();
-  // The scene's own frames and his swings, per tick (both asked many times a frame); dropped on a new order or bind.
+  const C = CYCLES_PER_TICK, atk = o.attack;
+  const pets = (o.scene.actors ?? []).filter((a) => a.follows === o.id).map((a) => a.id);
+  // His shot steps (index in the scene's steps -> launch delay): a scene projectile's id carries its step index.
+  const shotSteps = new Map<number, number>();
+  (o.scene.steps ?? []).forEach((s, i) => { if (s.actor === o.id && s.projectile) shotSteps.set(i, s.projectile.delay ?? 0); });
+  const key = (id: string): ActorKey | undefined => base.keys.get(id);
+
+  // The scene's own frames, per tick (asked many times a frame); dropped on bind.
   const baseFrames = new Map<number, SceneFrame>();
-  const swings = new Map<number, { leg: Leg; area: Area } | null>();
   const bf = (t: number): SceneFrame => {
     let f = baseFrames.get(t);
     if (!f) {
@@ -225,12 +206,9 @@ export function createClickPlayer<P extends ScenePlayer>(base: P, o: ClickPlayer
     }
     return f;
   };
-
-  const baseView = (t: number): ActorView | undefined => {
-    const k = key();
-    const v = bf(t).actors.find((a) => a.key === k);
-    if (v) template = v;
-    return v;
+  const baseView = (t: number, id: string): ActorView | undefined => {
+    const k = key(id);
+    return bf(t).actors.find((a) => a.key === k);
   };
   const bossAt = (t: number): Area | null => {
     if (!o.boss) return null;
@@ -238,129 +216,93 @@ export function createClickPlayer<P extends ScenePlayer>(base: P, o: ClickPlayer
     if (b.hidden) return null;
     return b.move ? { ...b.move.tile, size: o.boss.size } : o.boss;
   };
-  /** Where a target (scene actor id or 'boss') stands on tick t; null = not on the stage. */
-  const areaOf = (t: number, id: string): Area | null => {
-    if (id === 'boss') return bossAt(t);
-    const k = base.keys.get(id);
-    const v = bf(t).actors.find((a) => a.key === k);
-    return v && !v.dead ? { x: v.tile.x, y: v.tile.y, plane: v.tile.plane, size: v.size } : null;
-  };
-  const blocked = (t: number): Area[] => {
+  const col = (t: number): CollisionMap => {
     const out: Area[] = [];
     const b = bossAt(t);
     if (b) out.push(b);
-    // Scene npcs of 2 tiles and more stand solid for him (pets and small adds do not).
+    // Scene npcs of 2 tiles and more stand solid (pets and small adds do not).
     for (const v of bf(t).actors) if (v.kind === 'npc' && v.size > 1) out.push({ x: v.tile.x, y: v.tile.y, plane: v.tile.plane, size: v.size });
-    return out;
-  };
-  const col = (t: number): CollisionMap => floorCollision(o.walk, blocked(t));
-  const arrival = (l: Leg): number => l.start + Math.ceil(l.route.length / o.stride);
-  const legIndex = (t: number): number => {
-    for (let i = legs.length - 1; i >= 0; i--) if (legs[i]!.start <= t) return i;
-    return -1;
-  };
-  const tileAt = (l: Leg, t: number): Tile => {
-    const i = Math.max(0, Math.min(l.route.length, (t - l.start) * o.stride));
-    return i ? l.route[i - 1]! : l.from;
-  };
-  /** Whether he swings on tick w: a fight leg, standing, on his rhythm, the target there and in reach. */
-  const swingAt = (w: number): { leg: Leg; area: Area } | null => {
-    if (w <= planned && swings.has(w)) return swings.get(w)!;
-    const r = swingOn(w);
-    if (w <= planned) {
-      if (swings.size > 64) swings.delete(swings.keys().next().value!);
-      swings.set(w, r);
-    }
-    return r;
-  };
-  const swingOn = (w: number): { leg: Leg; area: Area } | null => {
-    const i = legIndex(w);
-    const l = legs[i];
-    if (!l?.target || l.swing0 === undefined || w < l.swing0 || (w - l.swing0) % atk.speed !== 0) return null;
-    const area = areaOf(w, l.target);
-    return area && inReach(tileAt(l, w), area, reach) ? { leg: l, area } : null;
-  };
-  /** His last swing before tick s (any leg), -Infinity = none. */
-  const lastSwingBefore = (s: number): number => {
-    for (let w = s - 1; w >= s - atk.speed; w--) if (swingAt(w)) return w;
-    return -Infinity;
-  };
-  /** A fight leg from tick s: into reach of `target`, swinging from the tick after he stands, on his rhythm. */
-  const fightLeg = (s: number, from: Tile, target: string, route: Tile[], now: boolean): Leg => {
-    const stand = s + Math.ceil(route.length / o.stride);
-    const first = route.length ? stand + 1 : now ? s : s + 1;
-    return { start: s, from, route, target, swing0: Math.max(first, lastSwingBefore(s) + atk.speed) };
-  };
-  /** Push the legs the fight needs up to tick t: after a walk he goes back to fighting; a target that moved off, he follows. */
-  const plan = (t: number): void => {
-    if (!legs.length) return;
-    for (let s = Math.max(planned + 1, legs[0]!.start + 1); s <= t; s++) {
-      planned = s;
-      const l = legs[legs.length - 1]!;
-      if (s < arrival(l)) continue;
-      const here = tileAt(l, s);
-      if (!l.target) {
-        const p = resumePlan(col(s), here, atk.targets.map((id) => ({ id, area: areaOf(s, id) })), reach);
-        if (p) legs.push(fightLeg(s, here, p.target, p.route, false));
-        continue;
-      }
-      // Stood this tick already: is the target still in reach? Else walk after it (once a way closer exists).
-      const area = areaOf(s, l.target);
-      if (s === arrival(l) && l.route.length) continue;
-      if (area && !inReach(here, area, reach)) {
-        const route = reachRoute(col(s), here, area, reach);
-        if (route.length) legs.push(fightLeg(s, here, l.target, route, false));
-      }
-    }
+    return floorCollision(o.walk, out);
   };
 
-  const view = (t: number, v: ActorView): { view: ActorView; shots: ProjectileView[] } => {
-    const li = legIndex(t), l = legs[li]!;
-    const tile = tileAt(l, t);
-    const pl = legs[legIndex(t - 1)];
-    const prev = pl ? tileAt(pl, t - 1) : tile;
-    const i0 = Math.max(0, Math.min(l.route.length, (t - 1 - l.start) * o.stride)), i1 = Math.max(0, Math.min(l.route.length, (t - l.start) * o.stride));
-    const steps = t > l.start ? l.route.slice(i0, i1) : [];
-    // Facing: the way he last stepped (in this leg or an earlier one), else what he had.
+  // The taken-over ticks: states[i] = tick start + i; [0] = his own track, then one per pet.
+  let start = -1;
+  let states: Track[][] = [];
+  const frames = new Map<number, SceneFrame>();
+  const free = (t: number, id: string, prev?: Track): Track => {
+    const tile = baseView(t, id)?.tile ?? prev?.tile ?? { x: 0, y: 0, plane: 0 };
+    return { tile, steps: [], route: [], wait: -Infinity, free: true };
+  };
+  const walked = (prev: Track, route: readonly Tile[], n: number, wait: number): Track => {
+    const steps = route.slice(0, n);
+    return { tile: steps.at(-1) ?? prev.tile, steps, route: route.slice(n), wait, free: false };
+  };
+  /** One step home: back to the scene's tile for `id` once he stood on it the tick before, or the scene jumps him. */
+  const homeward = (s: number, id: string, prev: Track): Track => {
+    const v = baseView(s, id), was = baseView(s - 1, id);
+    if (!v || !was || same(prev.tile, was.tile) || v.forceMove || v.moveMode === 'teleport' || far(was.tile, v.tile) > 2) return free(s, id, prev);
+    const route = clickRoute(col(s), prev.tile, { kind: 'tile', x: v.tile.x, y: v.tile.y });
+    // Planned afresh each tick: the scene's tile may move on.
+    return route.length ? { ...walked(prev, route, RETURN_STRIDE, -Infinity), route: [] } : free(s, id, prev);
+  };
+  const next = (s: number, prev: Track[]): Track[] => {
+    const p = prev[0]!;
+    let me: Track;
+    if (p.free) me = free(s, o.id, p);
+    else if (p.route.length) {
+      const n = Math.min(o.stride, p.route.length);
+      me = walked(p, p.route, n, p.route.length === n ? s + CLICK_PAUSE : -Infinity);
+    } else if (s <= p.wait) me = walked(p, [], 0, p.wait);
+    else me = homeward(s, o.id, p);
+    const out = [me];
+    pets.forEach((id, j) => {
+      const q = prev[j + 1]!;
+      if (q.free) out.push(free(s, id, q));
+      else if (!me.free) {
+        // The game's follower: onto the tile he left, as fast as he went; stands while he stands.
+        const route = same(me.tile, p.tile) || same(q.tile, p.tile) ? [] : clickRoute(col(s), q.tile, { kind: 'tile', x: p.tile.x, y: p.tile.y });
+        out.push({ ...walked(q, route, Math.max(1, me.steps.length), -Infinity), route: [] });
+      } else out.push(homeward(s, id, q));
+    });
+    return out;
+  };
+  const upTo = (t: number): void => {
+    while (start >= 0 && start + states.length - 1 < t) {
+      const s = start + states.length;
+      states.push(next(s, states[states.length - 1]!));
+    }
+  };
+  /** Whether his scripted part is off on tick t (he is walking his own way). */
+  const away = (t: number): boolean => {
+    if (start < 0 || t <= start) return false;
+    upTo(t);
+    return !states[t - start]![0]!.free;
+  };
+
+  /** Actor j's view on tick t (0 = him, then his pets): the scene's, or where his own walk has it. */
+  const viewOf = (t: number, j: number, v: ActorView): ActorView => {
+    const tr = states[t - start]![j]!;
+    // Back in the scene: its own view, a seq it started meanwhile included (a death must still show).
+    if (tr.free) return v;
+    // Facing: the way it last stepped.
     let orientation = v.orientation;
-    for (let j = li; j >= 0; j--) {
-      const g = legs[j]!, n = Math.max(0, Math.min(g.route.length, (t - g.start) * o.stride));
-      if (n) {
-        const a = n > 1 ? g.route[n - 2]! : g.from, b = g.route[n - 1]!;
-        orientation = stepDirection(b.x - a.x, b.y - a.y, orientation);
+    for (let i = t; i > start; i--) {
+      const cur = states[i - start]![j]!;
+      if (cur.free) break;
+      if (cur.steps.length) {
+        const s0 = cur.steps.length > 1 ? cur.steps[cur.steps.length - 2]! : states[i - start - 1]![j]!.tile, s1 = cur.steps.at(-1)!;
+        orientation = stepDirection(s1.x - s0.x, s1.y - s0.y, orientation);
         break;
       }
     }
-    let facing: ActorKey | null = null, actionSeq: ActorView['actionSeq'] = null;
-    const spotAnims: ActorSpotAnim[] = [], shots: ProjectileView[] = [];
-    const area = l.target ? areaOf(t, l.target) : null;
-    if (l.target && area && !steps.length) {
-      facing = base.keys.get(l.target) ?? null;
-      orientation = Math.round((Math.atan2(-(area.x + area.size / 2 - tile.x - 0.5), -(area.y + area.size / 2 - tile.y - 0.5)) * 1024) / Math.PI) & 2047;
-    }
-    const k = key()!;
-    for (let w = t; w >= t - LOOKBACK; w--) {
-      const sw = swingAt(w);
-      if (!sw) continue;
-      if (!actionSeq && w > t - LOOKBACK / 2) actionSeq = { seqId: atk.seq, startCycle: w * C };
-      if (atk.spot && w === (actionSeq?.startCycle ?? -1) / C) spotAnims.push({ spotAnimId: atk.spot.id, height: atk.spot.height * K, startCycle: w * C + atk.spot.delay });
-      const sh = atk.shot;
-      if (sh && t * C <= w * C + sh.cycles) {
-        const to = sw.leg.target!;
-        shots.push({
-          id: -1 - w, spotAnimId: sh.id, source: k, sourceTile: tileAt(sw.leg, w), target: base.keys.get(to) ?? null,
-          targetTile: { x: sw.area.x, y: sw.area.y, plane: sw.area.plane }, startCycle: w * C + sh.delay, endCycle: w * C + sh.cycles,
-          startHeight: sh.startHeight * K, endHeight: to === 'boss' ? sh.endHeight : sh.endHeight * K, slope: sh.slope, progress: sh.progress * K, scale: K * 128,
-        });
-      }
-    }
+    const moving = tr.steps.length > 0;
     const { steps: _steps, forceMove: _force, ...rest } = v;
     return {
-      view: {
-        ...rest, tile, prevTile: steps.length ? prev : tile, moveMode: steps.length ? (o.stride > 1 ? 'run' : 'walk') : 'none',
-        ...(steps.length ? { steps } : {}), orientation, facing, actionSeq, spotAnims,
-      },
-      shots,
+      ...rest, tile: tr.tile, prevTile: states[t - start - 1]![j]!.tile, moveMode: moving ? (tr.steps.length > 1 ? 'run' : 'walk') : 'none',
+      ...(moving ? { steps: tr.steps } : {}), orientation,
+      // Standing he faces what the scene has him face and his pet faces him; he swings nothing while away.
+      facing: moving ? null : j ? key(o.id) ?? null : v.facing,
+      ...(j ? {} : { actionSeq: null, spotAnims: [] }),
     };
   };
 
@@ -368,59 +310,70 @@ export function createClickPlayer<P extends ScenePlayer>(base: P, o: ClickPlayer
   Object.assign(out, {
     frame(tick: number): SceneFrame {
       const f = bf(tick);
-      if (legIndex(tick) < 0) return f;
-      // One object per tick (the carry and the renderer key on it); its content is fixed once planned to that tick.
-      const hit = cache.get(tick);
+      // The order's own tick is the scene's: he sets off the tick after.
+      if (start < 0 || tick <= start) return f;
+      const hit = frames.get(tick);
       if (hit) return hit;
-      plan(tick);
-      const k = key();
-      const v = f.actors.find((a) => a.key === k) ?? template;
-      if (!v) return f;
-      const mine = view(tick, v);
-      const actors = f.actors.some((a) => a.key === k) ? f.actors.map((a) => (a.key === k ? mine.view : a)) : [...f.actors, mine.view];
-      // His scripted shots give way to his own.
-      const projectiles = [...f.projectiles.filter((p) => p.source !== k), ...mine.shots];
+      upTo(tick);
+      const ids = [o.id, ...pets].map(key);
+      const actors = f.actors.map((a) => {
+        const j = ids.indexOf(a.key);
+        return j < 0 ? a : viewOf(tick, j, a);
+      });
+      // His scripted shots launched while he was away are not drawn.
+      const projectiles = f.projectiles.filter((p) => {
+        const i = (p.id - SCENE_NPC_KEY) % SCENE_LIMITS.steps;
+        const d = p.id >= SCENE_NPC_KEY ? shotSteps.get(i) : undefined;
+        return d === undefined || !away((p.startCycle - d) / C);
+      });
       const g: SceneFrame = { ...f, actors, projectiles };
-      if (cache.size > 8) cache.delete(cache.keys().next().value!);
-      cache.set(tick, g);
+      if (frames.size > 8) frames.delete(frames.keys().next().value!);
+      frames.set(tick, g);
       return g;
     },
     attackable(k: ActorKey): boolean {
-      return atk.targets.some((id) => base.keys.get(id) === k);
+      return atk.targets.some((id) => key(id) === k);
     },
     click(tick: number, order: { readonly tile: Tile } | { readonly target: ActorKey }): boolean {
-      plan(tick);
-      const li = legIndex(tick);
-      const v = li >= 0 ? undefined : baseView(tick);
-      if (li < 0 && !v) return false;
-      const from = li >= 0 ? tileAt(legs[li]!, tick) : v!.tile;
-      const c = col(tick);
-      let leg: Leg;
+      let cur: Track[];
+      if (start >= 0 && tick >= start) {
+        upTo(tick);
+        cur = states[tick - start]!;
+      } else {
+        cur = [o.id, ...pets].map((id) => free(tick, id));
+        if (!baseView(tick, o.id)) return false;
+      }
+      const me = cur[0]!;
+      let mine: Track;
       if ('tile' in order) {
         // Toward the clicked tile, or the nearest reachable one toward it; nothing reachable = nothing happens.
-        const route = clickRoute(c, from, { kind: 'tile', x: order.tile.x, y: order.tile.y });
+        const route = clickRoute(col(tick), me.tile, { kind: 'tile', x: order.tile.x, y: order.tile.y });
         if (!route.length) return false;
-        leg = { start: tick, from, route };
+        mine = { tile: me.tile, steps: me.steps, route, wait: -Infinity, free: false };
       } else {
-        const id = atk.targets.find((x) => base.keys.get(x) === order.target);
-        const area = id && areaOf(tick, id);
-        if (!id || !area) return false;
-        // A new order replaces the rest first, so its rhythm counts only swings before it.
-        while (legs.length && legs[legs.length - 1]!.start >= tick) legs.pop();
-        leg = fightLeg(tick, from, id, reachRoute(c, from, area, reach), true);
+        if (!atk.targets.some((id) => key(id) === order.target)) return false;
+        // He already fights it in the scene: off-script he heads back to it now.
+        if (me.free) return true;
+        mine = { ...me, route: [], wait: -Infinity };
       }
-      while (legs.length && legs[legs.length - 1]!.start >= tick) legs.pop();
-      legs.push(leg);
-      planned = tick;
-      cache.clear();
-      swings.clear();
+      // His pet comes along from where it is.
+      const rest = cur.slice(1).map((q) => (q.free ? { ...q, free: false } : q));
+      if (start >= 0 && tick >= start) states = states.slice(0, tick - start);
+      else {
+        start = tick;
+        states = [];
+      }
+      states.push([mine, ...rest]);
+      frames.clear();
       return true;
     },
     bind(...a: never[]): void {
       base.bind(...a);
       baseFrames.clear();
-      swings.clear();
-      cache.clear();
+      frames.clear();
+      // A new boss: the scene takes everyone back.
+      start = -1;
+      states = [];
     },
   });
   return out;

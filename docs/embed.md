@@ -152,19 +152,24 @@ In a combat scene a left click moves that player:
   tile toward it (the pathfinder's fallback); with nothing reachable he stays. The cross is drawn either way. The
   tile under the pointer is the one whose drawn quad holds the point, so a scene turned onto a slot's own angle
   (`sceneTurn`) or carried with the camera (`fixed`) and a sloped arena floor still get the tile the pointer is over.
-- On something the scene has him attack: the red action cross (frames 4-7), he walks into reach (melee: a side
-  tile of its footprint; ranged, when his attack seq comes with a projectile on its tick: within 7 tiles), faces
-  it and attacks.
-- Attacking = his scripted attack seq (and its spotanim and projectile, scaled as the scene's) every his scripted
-  attack speed ticks, on one rhythm across his moves. After a walk ends he goes back to fighting at once: the boss
-  first, else what he hits most, walking back into reach if the walk took him out of it; a target that moves off
-  he follows. He never goes back to his scripted tile: he stays under click control for the rest of the scene's
-  play. Everyone else plays on (the boss keeps attacking him: its shots and hits follow his actor).
+- Once there he stands `CLICK_PAUSE` (2) ticks facing what the scene has him face, then runs back (two tiles a
+  tick, the route planned afresh each tick toward the tile the scene has him on that tick). The tick after he
+  stands on the scene's tile the scene draws him again, so it plays on as scripted from there; a tick on which the
+  scene itself jumps him (an exact move, a loop that puts him back) also hands him back. Every tick he is drawn
+  from the tile he was drawn on the tick before, so he never snaps (the renderer snaps an actor whose `prevTile`
+  is not where it last ended).
+- On something the scene has him attack: the red action cross (frames 4-7); away from the scene he runs back at
+  once (as above, no pause), in it nothing changes (the scene already has him attack it).
+- While he is away: he plays no seq or spotanim, his scripted shots launched on those ticks are not drawn (a shot
+  of an actor with `move` steps has no source key, so they are found by their step: a scene projectile's id
+  carries its step index), and his pet (an actor that `follows` him) follows him instead of his scene tile: onto
+  the tile he left, as many tiles a tick as he went, standing while he stands, facing him. Once he is back the pet
+  runs back to its own scene tile the same way. Everyone else plays on (the boss keeps attacking him: its shots and
+  hits follow his actor). A seq the scene started on him meanwhile (a death) shows once he is back.
 - Floor = the tiles `SceneAnchor.floor` allows (a boss arena's collision; no test in a real place or on an empty
   stage) within `SCENE_LIMITS.reach` scene tiles of the slot; the ring boss's footprint and scene npcs bigger than
   a tile are solid. A click while the scene grows in or leaves does nothing.
-- While he is under click control his scripted steps (moves, seqs, facing, shots) are replaced. A new click
-  replaces the order from where he stands.
+- A new click replaces the order from where he stands. A boss swap that rebinds the scene (`bind`) hands him back.
 
 A host whose frame takes no pointer events forwards a left click as `{ type: 'sim:click', x, y }` (shares 0..1 of the
 frame as `sim:menu`; while the menu is open it acts as a left press on it). It should forward only clicks the page
