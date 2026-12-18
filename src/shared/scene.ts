@@ -139,6 +139,8 @@ export interface ActorView {
   readonly transparency?: TransparencyFade;
   /** Forced movement still running (forceMoveNpc), absent = none. */
   readonly forceMove?: ForceMove;
+  /** Units the model alone is drawn raised (a stage scene actor's `lift`), absent = 0. */
+  readonly lift?: number;
   /**
    * Where its projectiles leave from, as local units off its centre (x east, z north), for a boss drawn as a loc whose
    * model is not centred on the npc (the Great Olm's head); absent = from its centre.
@@ -370,6 +372,12 @@ export interface GroundView {
   readonly relief?: { readonly x: number; readonly y: number; readonly plane: number };
   /** A real place's animated objects of loc `id` play `seq` instead of their def anim (a scene's `arenaLocs`). */
   readonly liveSeqs?: readonly { readonly id: number; readonly seq: SeqPlay }[];
+  /**
+   * Floor decoration modelled wholly under a tile the game draws no floor on (a magenta overlay) is drawn at that
+   * tile's height: the game shows it through the gap (the Inferno's lava, 148 units under its tiles), the stage draws
+   * nothing under its floor.
+   */
+  readonly sunk?: boolean;
 }
 
 /**

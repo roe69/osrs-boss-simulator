@@ -43,6 +43,11 @@ export const zukEncounter: Encounter = {
     wikiUrl: 'https://oldschool.runescape.wiki/w/TzKal-Zuk',
     tags: ['Boss', 'Available'],
     lobbyNpcId: ZUK_ID,
+    // The players' floor and the shield's walk reach 14 tiles either side of his middle, the sets and Jad stand up to
+    // 16 rows in front of him.
+    arenaReach: 16,
+    // The lava between him and the players lies 148 units under its magenta tiles.
+    arenaSunk: true,
     showcase: { seqs: [SEQ.attack, SEQ.spawn], ...STAGE_SEQ },
     options: [
       ...SETUP_OPTIONS,

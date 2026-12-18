@@ -164,6 +164,8 @@ export interface EncounterInfo {
   readonly arenaView?: 0 | 1 | 2 | 3;
   /** Tiles its stage arena reaches past the boss each side, where it fights farther out (default ARENA_REACH). */
   readonly arenaReach?: number;
+  /** Its stage arena draws the floor decoration under its magenta tiles at the floor (GroundView `sunk`: the Inferno's lava). */
+  readonly arenaSunk?: true;
   /**
    * Boss select ring (docs/ux.md 2): what it plays while it is the front boss - seqs of the lobby npc's own
    * skeleton (as its stand seq), or the lobby loc's when there is one - and an optional pitch. Absent = idles only.

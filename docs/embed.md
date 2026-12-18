@@ -342,6 +342,7 @@ The front boss is never scaled. Orientations are JAU11 (0 south, 512 west, 1024 
       arrive?: 6,           // the scene tick it first shows on (below)
       seqPhase?: 0,         // client cycles its stand / walk loop runs ahead of the shared clock (below)
       fit?: false,          // left out of the camera fit, its walks too (below)
+      lift?: 148,           // units its model alone is drawn raised (below)
       follows?: 'me',       // walks after that actor as the game's follower (a pet) does (below)
       followTiles?: [[x, y]], // a follower's allowed tiles (below)
       name?: 'Zezima' },    // a player's name in the right-click menu (above)
@@ -475,6 +476,9 @@ The front boss is never scaled. Orientations are JAU11 (0 south, 512 west, 1024 
   not in step. One-shot step seqs still start on their tick.
 - `fit: false` (actors): the camera fit leaves out the actor and its `move` targets, so adding a small extra (a pet
   following a player) frames the scene exactly as without it. It is still drawn, collides and is listed in `sim:actors`.
+- `lift` (actors, 0..512 units, scaled with the scene): its model alone is drawn that much higher; its projectiles,
+  spotanims and splats keep their heights. The game draws a model posed under its tile's ground whole (the Inferno's
+  Jal-MejJak stand on the lava 148 units under their tiles); the stage draws nothing under its floor.
 - `follows` (actors): the actor is its owner's follower (a pet): the sim works its walk out on the laid-out tiles
   (`followerWalk` in `stageScene.ts`, the game's follower rule measured from recordings of a player's own pet: a
   tick behind him, one tile a tick, never running, resting only on a side tile, diagonal first unless that leaves it
@@ -745,8 +749,8 @@ loop. Each end is the fit `frame` would give (the `fit=front` rules), so a `once
 
 ### Follow camera
 `follow: { actors, margin?, size?, marks? }` (`src/app/sceneFollow.ts`, framing `followView` in `src/app/ring.ts`):
-with `fit=front` on an empty stage (`sim:empty`) the camera tracks 1..8 scene actors (not `boss`) instead of a fixed
-framing. Once a tick it frames every tile they stand on from 2 ticks back to 2 ticks ahead (the scene is known ahead,
+with `fit=front` (an empty stage, or a boss up at the slot's pitch unless the scene sets `pitch`) the camera tracks
+1..8 scene actors (not `boss`) instead of a fixed framing. Once a tick it frames every tile they stand on from 2 ticks back to 2 ticks ahead (the scene is known ahead,
 so the camera sets off with a lunge and holds a moment before closing in), each as its body (footprint, at most half
 a tile wider, and its posed height); the camera then eases after that framing, critically damped (no overshoot), the
 pan quicker than the zoom, so a step, a run or an exact move never snaps it. The target it eases after is blended each

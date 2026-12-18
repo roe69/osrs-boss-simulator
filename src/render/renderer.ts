@@ -522,7 +522,7 @@ const createSimRenderer = (canvas: HTMLCanvasElement, assets: Assets, initial: R
   const groundAt = (lx: number, lz: number, plane: number): number =>
     (scene ? scene.grid.heightAt(lx, lz, plane) : 0) + (reliefs.length ? stageGroundAt(lx, lz) : 0);
   const groundKey = (g: GroundView): string => `${g.from.x},${g.from.y},${g.from.plane},${g.w},${g.h},${g.fade}`
-    + (g.locs ? `:${(g.planes ?? []).join('.')}:${(g.omit ?? []).map((o) => `${o.id}@${o.x}.${o.y}`).join(',')}:${g.cut ? `${g.cut.x}.${g.cut.y}.${g.cut.view}.${g.cut.objects ? 1 : 0}.${g.cut.half ?? ''}` : ''}:${g.relief ? `${g.relief.x}.${g.relief.y}.${g.relief.plane}` : ''}` : '');
+    + (g.locs ? `:${(g.planes ?? []).join('.')}:${(g.omit ?? []).map((o) => `${o.id}@${o.x}.${o.y}`).join(',')}:${g.cut ? `${g.cut.x}.${g.cut.y}.${g.cut.view}.${g.cut.objects ? 1 : 0}.${g.cut.half ?? ''}` : ''}:${g.relief ? `${g.relief.x}.${g.relief.y}.${g.relief.plane}` : ''}${g.sunk ? ':sunk' : ''}` : '');
   /** A ground view's built patch (cached, the newest few kept: a real place holds tens of thousands of vertices); null until its map squares are loaded. */
   const patchOf = (g: GroundView): GroundPatch | null => {
     const key = groundKey(g);
@@ -738,7 +738,7 @@ const createSimRenderer = (canvas: HTMLCanvasElement, assets: Assets, initial: R
         if (m) {
           const pose = posed(m, a.actionSeq, base, frame.cycle, base !== seqs.stand, a.dead, 0, a.basePhase);
           const at: Placement = {
-            x: p[0], y: p[1], z: p[2], orientation, pitch: 0,
+            x: p[0], y: p[1] - (a.lift ?? 0), z: p[2], orientation, pitch: 0,
             scaleXZ: ((def?.widthScale ?? 128) * (a.scale ?? 128)) / 128, scaleY: ((def?.heightScale ?? 128) * (a.scale ?? 128)) / 128, tint: a.tint, textureColor, textureLayer,
             transparency: a.transparency ? transparencyAt(a.transparency, frame.cycle) : 0,
             // As the client: players and size-1 npcs are picked by their box alone (pick.ts).

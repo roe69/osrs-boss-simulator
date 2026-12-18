@@ -198,6 +198,29 @@ describe('stage scene ground', () => {
     expect(buildGroundPatch(view, () => ({ ...sq, locs: [] }), DEFS)!.heightAt).toBeUndefined();
   });
 
+  it('with sunk, raises floor decoration modelled under a tile the game draws no floor on (a magenta overlay) to it', () => {
+    // The Inferno's lava: a shape-22 slab 148 under its tile, the tile's overlay magenta (drawn by nothing).
+    const slab = {
+      vertexCount: 3, faceCount: 1, vx: new Int32Array([-64, 64, -64]), vy: new Int32Array([148, 148, 148]), vz: new Int32Array([-64, -64, 64]),
+      fa: new Int32Array([0]), fb: new Int32Array([1]), fc: new Int32Array([2]), color1: new Int32Array([5056]), color2: new Int32Array([5056]),
+      color3: new Int32Array([-1]), alphas: null, priorities: null, bias: null, textures: null, uvs: null,
+    } as unknown as LitModel;
+    const overlays = new Int16Array(N);
+    overlays[(3213 - 3200) << 6 | (3213 - 3200)] = 1;
+    const sq: MapSquare = { ...SQUARE, overlays, locs: [{ id: 1, x: 3213, y: 3213, plane: 0, shape: 22, rotation: 0 }] };
+    const slabY = (rgb: number, sunk = true): number[] => {
+      const view = { ...VIEW, locs: true, sunk };
+      const defs = { ...DEFS, overlay: () => ({ id: 0, rgb, texture: -1, hideUnderlay: true, secondaryRgb: -1 }) } as unknown as typeof DEFS;
+      const p = buildGroundPatch(view, () => sq, defs, () => slab, () => ({ sizeX: 1, sizeY: 1, anim: -1, mergeNormals: false }))!;
+      return Array.from(p.y.slice(p.count - 3));
+    };
+    expect(slabY(0xff00ff)).toEqual([0, 0, 0]);
+    // Under a floor the game draws it stays where it is.
+    expect(slabY(0x804020)).toEqual([148, 148, 148]);
+    // Only for a view that asks (other arenas keep their holes as they were).
+    expect(slabY(0xff00ff, false)).toEqual([148, 148, 148]);
+  });
+
   it('gives overlapping flat locs their own layer and each floor plane its own bias, so no two coplanar faces tie', () => {
     expect(paintLayers([[0, 0, 128, 128], [0, 0, 128, 128], [128, 0, 256, 128], null, [64, 64, 192, 192]])).toEqual([0, 1, 0, 0, 2]);
     // Three decals on one tile (the flat ones sit at the same height once the planes are flattened).

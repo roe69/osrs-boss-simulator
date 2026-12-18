@@ -117,7 +117,7 @@ export type PatchLocDef = Pick<LocDef, 'sizeX' | 'sizeY' | 'castsShadow' | 'anim
  * square it needs is not loaded.
  */
 export function buildGroundPatch(
-  g: Pick<GroundView, 'from' | 'w' | 'h' | 'fade' | 'locs' | 'planes' | 'omit' | 'cut' | 'relief'>, square: (r: number) => MapSquare | undefined, defs: TerrainDefs,
+  g: Pick<GroundView, 'from' | 'w' | 'h' | 'fade' | 'locs' | 'planes' | 'omit' | 'cut' | 'relief' | 'sunk'>, square: (r: number) => MapSquare | undefined, defs: TerrainDefs,
   model: (id: number, shape: number, rotation: number) => LitModel | null = () => null,
   locDef: (id: number) => PatchLocDef | undefined = () => undefined,
 ): GroundPatch | null {
@@ -265,8 +265,16 @@ export function buildGroundPatch(
   });
   // A floor decoration of an upper plane other than `from`'s (that one has `rise`) modelled wholly under its tile's
   // height: flattened, the lower plane's floor would cover it, so it is raised to its tile's height.
+  // With `sunk`, so is one under a tile whose floor the game does not draw (a magenta overlay), on any plane.
+  const unfloored = (l: LocPlacement): boolean => {
+    const x = l.x - g.from.x, y = l.y - g.from.y;
+    if (!g.sunk || x < 0 || y < 0 || x >= g.w || y >= g.h) return false;
+    const ov = grid.overlays[grid.tile(l.plane, x, y)]!;
+    return ov > 0 && defs.overlay(ov - 1)?.rgb === 0xff00ff;
+  };
   const sunkDecor = (l: LocPlacement, m: LitModel): LitModel => {
-    if (l.shape !== GROUND_DECOR || l.plane === 0 || lifts.has(l) || rf || (rise && l.plane === g.from.plane)) return m;
+    const hole = l.shape === GROUND_DECOR && unfloored(l);
+    if (!hole && (l.shape !== GROUND_DECOR || l.plane === 0 || lifts.has(l) || rf || (rise && l.plane === g.from.plane))) return m;
     let top = Infinity;
     for (let v = 0; v < m.vertexCount; v++) top = Math.min(top, m.vy[v]!);
     return top > 0 && top < Infinity ? { ...m, vy: m.vy.map((y) => y - top) } : m;

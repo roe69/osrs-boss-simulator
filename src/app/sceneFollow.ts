@@ -2,7 +2,7 @@
 // critically damped spring the camera eases after its target with. The framing itself is `followView` in ring.ts.
 
 /**
- * The empty stage's camera tracks some of the scene's actors: it keeps their bodies framed where they stand, with
+ * The stage's camera (fit=front) tracks some of the scene's actors: it keeps their bodies framed where they stand, with
  * `margin` of the stage clear round them, at the scene's pitch and the stage's view angle.
  */
 export interface SceneFollow {

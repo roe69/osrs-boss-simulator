@@ -321,7 +321,7 @@ async function boot(): Promise<void> {
   let viewsFrom: RingView[] | null = null, viewsTo: RingView[] | null = null;
   const camFrom = { pitch: 0, distance: 1, shiftX: 0, shiftY: 0 }, camTo = { ...camFrom };
   let viewsKey = '', sizeKey = '';
-  // A follow camera (scene `follow`, fit=front, empty stage): its eased state and the scene play it is for, the
+  // A follow camera (scene `follow`, fit=front): its eased state and the scene play it is for, the
   // framing it eases toward (redone each tick), and the focus's offset from the ring's (world tiles; eased back to 0
   // once nothing follows).
   let follow: FollowState | null = null, followPlay: object | null = null, followKey = '';
@@ -835,6 +835,7 @@ async function boot(): Promise<void> {
           relief: { x: arena.tile.x + arena.size / 2, y: arena.tile.y + arena.size / 2, plane: arena.tile.plane },
           // The scene's seqs on the room's animated objects (the Hydra's vents).
           ...(sf?.arenaLocs?.length ? { liveSeqs: sf.arenaLocs } : {}),
+          ...(m.info.arenaSunk ? { sunk: true } : {}),
         });
       }
     }
@@ -1180,8 +1181,10 @@ async function boot(): Promise<void> {
       want.shiftX = camFrom.shiftX + (camTo.shiftX - camFrom.shiftX) * p;
       want.shiftY = camFrom.shiftY + (camTo.shiftY - camFrom.shiftY) * p;
     }
-    const fol = fit === 'front' && fitEmpty && scenePlay && !stageScene?.fixed ? stageScene?.follow : undefined;
+    const fol = fit === 'front' && scenePlay && !stageScene?.fixed ? stageScene?.follow : undefined;
     if (fol && scenePlay) {
+      // With a boss up the slot's own pitch unless the scene sets one.
+      const folPitch = stageScene!.pitch ?? (fitEmpty ? EMPTY_PITCH : want.pitch);
       // Framed once a tick on every tile they stand on from FOLLOW.trail ticks back to FOLLOW.lead ticks on (the scene
       // is known ahead), then eased after (followStep): the camera sets off before a lunge, not after it, waits a
       // moment before closing in again, and steps and exact moves never snap it.
@@ -1228,7 +1231,7 @@ async function boot(): Promise<void> {
             for (const k of sf.marks) mark(k.tile, k.size);
           }
         }
-        return parts.length ? followView(parts, stageScene!.pitch ?? EMPTY_PITCH, stage, w, h, fol.margin ?? FOLLOW.margin, fol.size ?? FOLLOW.size) : null;
+        return parts.length ? followView(parts, folPitch, stage, w, h, fol.margin ?? FOLLOW.margin, fol.size ?? FOLLOW.size) : null;
       };
       if (followPlay !== scenePlay || followKey !== key || !followTarget) {
         // One fit a tick: the next tick's framing made last tick is this tick's.
@@ -1246,7 +1249,7 @@ async function boot(): Promise<void> {
         if (followPlay !== scenePlay || !follow || k >= 1) follow = followAt(t);
         else followStep(follow, t, dt);
         followPlay = scenePlay;
-        want.pitch = stageScene!.pitch ?? EMPTY_PITCH;
+        want.pitch = folPitch;
         // Eased already: the camera takes it as it is.
         cam.pitch = want.pitch;
         cam.distance = want.distance = Math.exp(follow.logD);

@@ -43,6 +43,20 @@ describe('actor seqPhase and fit', () => {
     expect('error' in parseScene({ ...withPet, actors: [{ id: 'p', npc: 5, at: [0, 0], fit: 'no' }], steps: [] })).toBe(true);
   });
 
+  it('carries an actor lift onto its view, scaled with the scene, and refuses one out of range', () => {
+    const r = parseScene({ loop: 8, scale: 2, actors: [{ id: 'mej', npc: 5, at: [0, 0], lift: 148 }, { id: 'b', npc: 5, at: [1, 0] }] });
+    if ('error' in r) throw new Error(r.error);
+    const p = createScenePlayer(r.scene, BOSS, DEFS, 0);
+    const views = p.frame(1).actors;
+    expect(views.find((v) => v.key === p.keys.get('mej'))!.lift).toBe(296);
+    expect(views.find((v) => v.key === p.keys.get('b'))!.lift).toBeUndefined();
+    const bad = (lift: unknown) => 'error' in parseScene({ loop: 8, actors: [{ id: 'a', npc: 5, at: [0, 0], lift }] });
+    expect(bad(-1)).toBe(true);
+    expect(bad(2.5)).toBe(true);
+    expect(bad(SCENE_LIMITS.lift + 1)).toBe(true);
+    expect(bad(SCENE_LIMITS.lift)).toBe(false);
+  });
+
   it('refuses a phase that is not whole client cycles in range', () => {
     const bad = (seqPhase: unknown) => 'error' in parseScene({ loop: 8, actors: [{ id: 'a', player: [], at: [0, 0], seqPhase }] });
     expect(bad(-1)).toBe(true);

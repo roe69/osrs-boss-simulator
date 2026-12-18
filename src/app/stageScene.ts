@@ -77,6 +77,12 @@ export interface SceneActor {
   /** true: stands on its own tile even where the arena floor has none (an npc in lava or water), not moved to the floor. */
   readonly anyTile?: boolean;
   /**
+   * Units (0..`SCENE_LIMITS.lift`, scaled with the scene) its model is drawn raised: the game draws a model posed under
+   * its tile's ground (an Inferno healer stands on the lava 148 units under its tile), the stage draws nothing under
+   * its floor. Only the model: its projectiles, spotanims and splats keep their own heights. Default 0.
+   */
+  readonly lift?: number;
+  /**
    * Another actor's id: this one walks after it as the game's follower (a pet) does (`followerWalk`), worked out on
    * the laid-out tiles, so the floor, the boss's footprint and every other actor's real tiles count. It never stands
    * on a tile another actor holds, leaves, steps through or is about to step on; `at` is only where it is tried
@@ -397,6 +403,7 @@ export interface SceneScreen {
 export const SCENE_LIMITS = {
   loop: 300, once: 1500, reach: 16, actors: 32, items: 128, locs: 320, sprites: 48, steps: 3000, path: 64, marks: 16, scale: 6, id: 1 << 20,
   decor: 96, ground: 96, crowd: 1500, crowdLooks: 32, crowdEmotes: 6, exact: 60, screens: 4, phase: 6000, followTiles: 256, spotDelay: 600,
+  lift: 512,
 } as const;
 /** A screen's image: a root-relative path or an http(s) URL, no quotes, spaces or backslashes. */
 const SCREEN_IMAGE = /^(\/(?!\/)|https?:\/\/)[^\s"'<>\\]{0,500}$/;
@@ -559,6 +566,7 @@ export function parseScene(data: unknown): { scene: StageScene } | { error: stri
     if (a.seqPhase !== undefined && !(Number.isInteger(a.seqPhase) && (a.seqPhase as number) >= 0 && (a.seqPhase as number) <= SCENE_LIMITS.phase)) return err(`${w}: seqPhase is client cycles, 0..${SCENE_LIMITS.phase}`);
     if (a.fit !== undefined && typeof a.fit !== 'boolean') return err(`${w}: fit is a boolean`);
     if (a.anyTile !== undefined && typeof a.anyTile !== 'boolean') return err(`${w}: anyTile is a boolean`);
+    if (a.lift !== undefined && !(Number.isInteger(a.lift) && (a.lift as number) >= 0 && (a.lift as number) <= SCENE_LIMITS.lift)) return err(`${w}: lift is units, 0..${SCENE_LIMITS.lift}`);
     if (a.look !== undefined) {
       const l = a.look;
       const bad = isObj(l) ? Object.keys(l).find((k) => !['female', 'skin', 'hair', 'style', 'beard', ...PART_FIELDS, 'torsoColor', 'legsColor', 'feetColor'].includes(k)) : 'look';
@@ -2204,6 +2212,7 @@ export function createScenePlayer(scene: StageScene, anchor: SceneAnchor, defs: 
           dead: false, tint: null, scale: S,
           ...(st.fade ? { transparency: st.fade } : {}),
           ...(a.seqPhase ? { basePhase: a.seqPhase } : {}),
+          ...(a.lift ? { lift: a.lift * K } : {}),
         });
       }
       const locs: LocView[] = [
