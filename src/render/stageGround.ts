@@ -15,10 +15,11 @@ import { OVER_FLOOR_BIAS, packAbhsl, VertexWriter, WORDS } from './vertices';
  * of its ground decoration over its own floor (small: a ground spotanim's own bias still wins over it), the extra bias per
  * floor plane and per paint layer of overlapping flat locs (they are coplanar once flattened), and how far each
  * lower plane's floor of a real place sits under the one above, and how tall an object may be and still count as floor
- * for a cutaway (units), and how far under the reference ground a loc's own plane may lie and still be drawn (`deep`:
- * the Nightmare's dream room is 1240 units over the swamp plane it is built above, which the game shows far down).
+ * for a cutaway (units, or 1 / `flatSheet` of its footprint's shorter side: the Silk Chasm's floor is 5 x 5 and 7 x 5
+ * web sheets 40-51 units tall), and how far under the reference ground a loc's own plane may lie and still be drawn
+ * (`deep`: the Nightmare's dream room is 1240 units over the swamp plane it is built above, which the game shows far down).
  */
-export const GROUND = { lift: 3, dim: 0.6, decorBias: 24, planeBias: 2, layerBias: 2, maxLayers: 30, planeDrop: 2, flatTop: 32, deep: 384 } as const;
+export const GROUND = { lift: 3, dim: 0.6, decorBias: 24, planeBias: 2, layerBias: 2, maxLayers: 30, planeDrop: 2, flatTop: 32, flatSheet: 8, deep: 384 } as const;
 /** Tile settings bit: the plane above is the floor here (a bridge). */
 const BRIDGE = 2;
 /** Loc shape of ground decoration (the map's floor planes, cracks, flowers). */
@@ -154,13 +155,14 @@ export function buildGroundPatch(
     const bx = l.x - g.from.x, by = l.y - g.from.y;
     if (l.plane < 3 && bx >= 0 && by >= 0 && bx < g.w && by < g.h && (grid.settings[grid.tile(l.plane + 1, bx, by)]! & BRIDGE) !== 0) return false;
     if (l.shape <= 9) return true;
+    const d = locDef(l.id), odd = (l.rotation & 1) === 1, sx = (odd ? d?.sizeY : d?.sizeX) ?? 1, sy = (odd ? d?.sizeX : d?.sizeY) ?? 1;
     if (c.half !== undefined) {
       // An object off to the boss's side (rocks along a bank) does not hide it: only those in front of it go.
-      const d = locDef(l.id), odd = (l.rotation & 1) === 1, sx = (odd ? d?.sizeY : d?.sizeX) ?? 1, sy = (odd ? d?.sizeX : d?.sizeY) ?? 1;
       const across = v & 1 ? l.y + sy / 2 - (c.y + 0.5) : l.x + sx / 2 - (c.x + 0.5);
       if (Math.abs(across) > c.half) return false;
     }
-    return -(model(shown(l), l.shape, l.rotation)?.minY ?? 0) > GROUND.flatTop;
+    const top = -(model(shown(l), l.shape, l.rotation)?.minY ?? 0);
+    return top > GROUND.flatTop && top * GROUND.flatSheet > Math.min(sx, sy) * TILE_UNITS;
   };
   // With relief a loc whose plane lies far under the reference ground is out of sight in the game (the room is
   // built over it) and the clamp below would stand it flush at the boss's feet: it is left out.

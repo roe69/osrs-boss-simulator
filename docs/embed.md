@@ -653,7 +653,8 @@ mountain's foot, east of the head, which faces south and never turns). The boss 
 facing out of its slot; the room turns under it (the cardinal turn plus the slot's own). Every wall nearer the
 viewer than the boss's middle row or column is left out, and every standing loc there (pillars, rocks) within one
 tile past the boss's half width across the view (`ARENA_CUT_MARGIN`), so nothing of the room hides the boss; flat
-locs (a floor laid as locs, `GROUND.flatTop`), locs under a bridge tile of the plane above (the players' floor
+locs (a floor laid as locs, `GROUND.flatTop`, or low for their footprint, `GROUND.flatSheet`: the Silk Chasm's floor is
+5 x 5 and 7 x 5 web sheets 40-51 units tall), locs under a bridge tile of the plane above (the players' floor
 there: the Leviathan's raised floor round its pit is objects under bridge tiles) and objects off to its sides stay. The arena keeps the map's heights
 (`relief`): the ground under the boss's footprint centre lies on the stage floor, higher ground (a bank, a raised
 platform) stands up from it, and nothing goes below it (lower ground and lower planes lie flat there, or the stage

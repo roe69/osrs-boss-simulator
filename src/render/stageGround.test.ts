@@ -77,6 +77,13 @@ describe('stage scene ground', () => {
     const bridged = { ...sq, settings };
     const under = buildGroundPatch({ ...view, cut: { x: 3212, y: 3214, view: 0, objects: true } }, () => bridged, DEFS, (id) => (id === 2 ? tall : tri), () => ({ sizeX: 1, sizeY: 1, anim: -1, mergeNormals: false }))!;
     expect(under.count / 3).toBe(buildGroundPatch(VIEW, () => bridged, DEFS)!.count / 3 + 1);
+    // A low sheet wide for its height is floor (the Silk Chasm's 5 x 5 web sheets, 40 units up) and stays; the same
+    // height on one tile is an object and goes.
+    const sheet = { ...tri, vy: new Int32Array([-40, -40, -40]), minY: -40 } as LitModel;
+    const cutWith = (size: number): number => buildGroundPatch({ ...view, cut: { x: 3212, y: 3214, view: 0, objects: true } }, () => sq, DEFS,
+      (id) => (id === 2 ? sheet : tri), () => ({ sizeX: size, sizeY: size, anim: -1, mergeNormals: false }))!.count / 3;
+    expect(cutWith(5)).toBe(floor + 1);
+    expect(cutWith(1)).toBe(floor);
   });
 
   it('keeps the map\'s heights with relief, about the reference ground, nothing under it', () => {
