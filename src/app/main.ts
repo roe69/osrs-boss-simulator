@@ -24,7 +24,7 @@ import { bootMusicEmbed, parseMusicEmbed } from './musicEmbed';
 import { createEmbedMenu, sceneNames } from './embedMenu';
 import { clickCombat, createClickPlayer, inQuad, uncarryPoint } from './stageClick';
 import { crossFrame, type ClickCross } from '../ui/hud/world';
-import { NO_INSET, createLoadSum, embedCommand, insetStage, npcSlotId, npcSlotInfo, parseEmbed, sceneLoopTick, type EmbedCommand, type Inset } from './embed';
+import { NO_INSET, createLoadSum, embedCommand, insetStage, npcSlotId, npcSlotInfo, parseEmbed, sceneLoopTick, stageRing, type EmbedCommand, type Inset } from './embed';
 import {
   LOBBY_BASE, LOBBY_LOADOUT, LOBBY_SIZE, lobbyBesideOffsets, lobbyLocOffset, lobbyShotShift, showcaseEncounter, showcaseModels, showcaseScene,
   type LobbyExtent, type Rect, type ShowcaseDriver, type ShowcaseModel,
@@ -113,22 +113,31 @@ async function boot(): Promise<void> {
   const overlay = document.getElementById('overlay') as HTMLCanvasElement;
   const root = document.getElementById('ui') as HTMLElement;
   // Stage embed (docs/embed.md): only the ring, for a framing host page; no DOM, no fight assets at boot.
-  const embed = parseEmbed(location.search, ENCOUNTERS.map((e) => e.info.id));
+  const knownIds = ENCOUNTERS.map((e) => e.info.id);
+  // `query`: the address's; `embed` (below) is the same with the host's sim:ring in it when wait=1.
+  const query = parseEmbed(location.search, knownIds);
   // Embed: no loading screen (no title, bar or note), only the page backdrop until the stage draws.
-  const loading = createLoadingScreen(document.body, !!embed);
-  if (embed) root.style.display = 'none';
+  const loading = createLoadingScreen(document.body, !!query);
+  if (query) root.style.display = 'none';
   /** Embed: messages to the framing page. They carry no private data, so '*' is fine. */
   const toHost = (msg: object): void => {
-    if (embed && window.parent !== window) window.parent.postMessage(msg, '*');
+    if (query && window.parent !== window) window.parent.postMessage(msg, '*');
   };
   // Embed: the host is listened to from the start; its commands wait here until the stage exists, then run in order.
   const early: EmbedCommand[] = [];
   let onCommand: ((c: EmbedCommand) => void) | null = null;
-  if (embed) {
+  // wait=1: the first sim:ring settles this; any other (or one without wait=1) is ignored.
+  let takeRing: ((c: Extract<EmbedCommand, { type: 'sim:ring' }>) => void) | null = null;
+  const ringAsked = query?.wait ? new Promise<Extract<EmbedCommand, { type: 'sim:ring' }>>((r) => (takeRing = r)) : null;
+  if (query) {
     window.addEventListener('message', (e) => {
       if (e.source !== window.parent || window.parent === window) return;
       const c = embedCommand(e.data);
-      if (c) (onCommand ? onCommand(c) : early.push(c));
+      if (c?.type === 'sim:ring') {
+        const take = takeRing;
+        takeRing = null;
+        take?.(c);
+      } else if (c) (onCommand ? onCommand(c) : early.push(c));
     });
     toHost({ type: 'sim:hello' });
   }
@@ -144,7 +153,7 @@ async function boot(): Promise<void> {
   };
   const tracked = (key: string, then?: (p: LoadProgress) => void) => (p: LoadProgress): void => {
     then?.(p);
-    if (!embed) return;
+    if (!query) return;
     loads.update(key, p.done, p.total);
     if (!progressDue) progressDue = window.setTimeout(sendProgress, 100);
   };
@@ -152,24 +161,33 @@ async function boot(): Promise<void> {
     loading.error(message);
     toHost({ type: 'sim:error', message });
   };
-  const onStage = embed?.bosses ? ENCOUNTERS.filter((e) => embed.bosses!.includes(e.info.id)) : ENCOUNTERS;
-  // Embed `npc:<id>` slots: any npc from the cache, on its def's model and stand seq.
-  const embedNpcs = (embed?.bosses ?? []).flatMap((k) => npcSlotId(k) ?? []);
-
   const settings = createSettingsStore('sim.settings', addon);
   const assets = createAssets({ cacheId: DEFAULT_CACHE_ID, baseUrl: DEFAULT_OPENRS2_BASE, concurrency: DEFAULT_FETCH_CONCURRENCY, useIndexedDb: true });
+  // wait=1: while the host fetches its ring, warm what every ring loads (master index and reference tables, the npc
+  // and seq config groups, texture defs); -1 names no def. Untracked: sim:progress starts with the ring's loads.
+  if (ringAsked) void assets.require({ npcs: [-1], seqs: [-1] }).catch((e: unknown) => console.warn('[sim] warm-up', e));
   // Offline preset tables until the cache item index loads (they cover every preset's ids).
   let items = createItemTables();
   const engine = createEngine({ addon });
   const input = createInputQueue();
   const clock = createTickClock({ maxCatchUp: 5 });
   // A stage embed is a backdrop, not a game: 60 frames a second, whatever the display, keeps its core cost a third of 144.
-  const frameCap = (cap: FpsCap): FpsCap => (embed && (cap === 0 || cap > 60) ? 60 : cap);
+  const frameCap = (cap: FpsCap): FpsCap => (query && (cap === 0 || cap > 60) ? 60 : cap);
   const limiter = createFrameLimiter(frameCap(settings.get().graphics.fpsCap));
 
   // The player's kits and movement seqs come from the engine's appearance; a throwaway start reads them.
   engine.start({ encounter: showcaseEncounter([]), options: {}, loadout: LOBBY_LOADOUT, collision: createCollisionMap(0, 0, 0, 0), items, assets, seed: 1 });
   const me = engine.snapshot().actors.find((a) => a.kind === 'player')!.appearance!;
+  // wait=1: the host's sim:ring, checked as the address's bosses / front, stands in for them from here on.
+  const hostRing = ringAsked ? stageRing(await ringAsked, knownIds) : null;
+  if (ringAsked && !hostRing) {
+    fail('sim:ring names no boss or npc slot');
+    return;
+  }
+  const embed = query && hostRing ? { ...query, ...hostRing } : query;
+  const onStage = embed?.bosses ? ENCOUNTERS.filter((e) => embed.bosses!.includes(e.info.id)) : ENCOUNTERS;
+  // Embed `npc:<id>` slots: any npc from the cache, on its def's model and stand seq.
+  const embedNpcs = (embed?.bosses ?? []).flatMap((k) => npcSlotId(k) ?? []);
   const stageManifest = selectManifest(onStage);
   try {
     await assets.require({ ...stageManifest, npcs: [...(stageManifest.npcs ?? []), ...embedNpcs] }, tracked('boot', (p) => loading.progress('Loading game data', p)));

@@ -17,6 +17,8 @@ export interface EmbedQuery {
   readonly preload: boolean;
   /** `arena=1`: a boss with no scene ground of its own stands in its fight's arena (docs/embed.md "Arenas"). */
   readonly arena: boolean;
+  /** `wait=1`: the ring comes later in a sim:ring; boot loads nothing slot-specific until then (docs/embed.md). */
+  readonly wait: boolean;
 }
 
 const NPC_KEY = /^npc:(\d{1,7})$/;
@@ -27,18 +29,30 @@ export function npcSlotId(key: string): number | null {
   return m ? Number(m[1]) : null;
 }
 
+/** Ring slot keys in order: known encounter ids and `npc:<digits>` keys; anything else and repeats are dropped. */
+export function slotKeys(keys: readonly string[], known: readonly string[]): string[] {
+  return [...new Set(keys.filter((k) => known.includes(k) || npcSlotId(k) !== null))];
+}
+
+/** A sim:ring's slots and front, checked as the query's `bosses` / `front` are; null when no slot is left. */
+export function stageRing(c: { readonly bosses: readonly string[]; readonly front: string | null }, known: readonly string[]): { bosses: string[]; front: string | null } | null {
+  const bosses = slotKeys(c.bosses.map((k) => k.trim()), known);
+  return bosses.length ? { bosses, front: c.front } : null;
+}
+
 /**
  * `embed=stage` with `bosses=<key,key,...>` and `npcs=<id,id,...>` (each id read as `npc:<id>`, after the bosses),
- * `front=<key>`, `fit=front`, `solo=1` and `preload=1`; null without embed=stage. A key is a known encounter id or `npc:<digits>`; anything else and
- * repeats are dropped.
+ * `front=<key>`, `fit=front`, `solo=1`, `preload=1`, `arena=1` and `wait=1`; null without embed=stage. Keys as slotKeys.
  */
 export function parseEmbed(search: string, known: readonly string[]): EmbedQuery | null {
   const q = new URLSearchParams(search);
   if (q.get('embed') !== 'stage') return null;
   const list = (name: string): string[] => (q.get(name) ?? '').split(',').map((s) => s.trim()).filter(Boolean);
-  const keys = [...list('bosses'), ...list('npcs').map((id) => `npc:${id}`)];
-  const ids = [...new Set(keys.filter((k) => known.includes(k) || npcSlotId(k) !== null))];
-  return { bosses: ids.length ? ids : null, front: q.get('front'), fit: q.get('fit') === 'front' ? 'front' : 'ring', solo: q.get('solo') === '1', preload: q.get('preload') === '1', arena: q.get('arena') === '1' };
+  const ids = slotKeys([...list('bosses'), ...list('npcs').map((id) => `npc:${id}`)], known);
+  return {
+    bosses: ids.length ? ids : null, front: q.get('front'), fit: q.get('fit') === 'front' ? 'front' : 'ring', solo: q.get('solo') === '1',
+    preload: q.get('preload') === '1', arena: q.get('arena') === '1', wait: q.get('wait') === '1',
+  };
 }
 
 /**
@@ -71,7 +85,9 @@ export type EmbedCommand =
   /** fit=front: the stage is a tall one (true), a wide one (false), or by its aspect (null, the default). */
   | { readonly type: 'sim:tall'; readonly on: boolean | null }
   /** With `preload=1`: every scene the host will send (each checked by parseScene), loaded before sim:ready. */
-  | { readonly type: 'sim:preload'; readonly scenes: readonly unknown[] };
+  | { readonly type: 'sim:preload'; readonly scenes: readonly unknown[] }
+  /** With `wait=1`: the ring's slot keys and front, as the query's `bosses` / `front` (stageRing checks them). */
+  | { readonly type: 'sim:ring'; readonly bosses: readonly string[]; readonly front: string | null };
 
 /** Frame edges a host covers, CSS px. */
 export interface Inset {
@@ -128,6 +144,11 @@ export function embedCommand(data: unknown): EmbedCommand | null {
   if (d?.type === 'sim:preload') {
     const scenes = (d as { scenes?: unknown }).scenes;
     return { type: 'sim:preload', scenes: Array.isArray(scenes) ? scenes.filter((x) => x !== null && x !== undefined) : [] };
+  }
+  if (d?.type === 'sim:ring') {
+    const r = d as { bosses?: unknown; front?: unknown };
+    const bosses = Array.isArray(r.bosses) ? r.bosses.filter((k): k is string => typeof k === 'string') : [];
+    return { type: 'sim:ring', bosses, front: typeof r.front === 'string' ? r.front : null };
   }
   return null;
 }

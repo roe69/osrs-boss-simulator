@@ -30,6 +30,12 @@ A second mode, `embed=music`, plays game music with no stage at all ("Music embe
 - `arena=1`: a boss slot stands in its own fight's arena ("Arenas", below).
 - `front=<id>`: the first front boss (an encounter id or an `npc:<id>` key); default the first on the ring. localStorage `sim.bossSelect` is neither
   read nor written.
+- `wait=1`: the address carries no `bosses`, `npcs` or `front`; the ring comes later in the host's `sim:ring`
+  (below). Until then boot does only what no ring needs: `sim:hello`, the cache store, engine and the cache's
+  master index, reference tables, npc and seq config groups and texture defs (`assets.require({ npcs: [-1], seqs: [-1] })`
+  in `src/app/main.ts`), so the host can fetch its own data meanwhile. The rest (the ring's models and seqs, the
+  renderer, `sim:progress`, `sim:ready`) starts once the ring is in, as if it had been in the address; `sim:progress`
+  counts only those loads. Other commands sent before it are kept as usual.
 
 ## What changes
 - No loading screen: no title, progress bar or note, only the page's black backdrop until the stage draws. The host
@@ -73,6 +79,7 @@ a host may send its first select, scene, inset and so on as soon as it has the h
 
 | From host | Does |
 |---|---|
+| `{ type: 'sim:ring', bosses: [keys], front }` | with `wait=1` only: the ring's slot keys in order and the first front slot (or null), checked as the address's `bosses` / `front` (`stageRing` in `src/app/embed.ts`). No known key left (empty or all unknown) posts `sim:error`. Only the first one counts; any later one, or one without `wait=1`, is ignored |
 | `{ type: 'sim:select', id, swap? }` | turn the ring to that slot (an encounter id or `npc:<id>`) the short way (`__sim.select`; more than 3 slots fades through); while solo, swap the one slot in place instead (below). `swap: 'fade'` while solo and not empty: the slot changes under a short dissolve instead of the despawn / spawn, together with a `swap: 'fade'` scene posted right after it (see "Fade swap of the boss"); any other value, or none, is the despawn / spawn |
 | `{ type: 'sim:solo', on }` | `__sim.solo(on)`: on = only the front slot stays on the stage, the others despawn; off = they spawn again |
 | `{ type: 'sim:empty', on }` | `__sim.empty(on)`: on = every slot despawns and only the scene (if any) stays; off = the front slot spawns again (every slot unless solo). A select while empty moves the ring at once with nothing drawn (as a solo swap) |
@@ -89,7 +96,7 @@ It posts to the parent with target origin `'*'` (the messages carry no private d
 |---|---|
 | `{ type: 'sim:hello' }` | once, at the start of boot, when the sim listens |
 | `{ type: 'sim:progress', loaded, total }` | while it loads (at most every 100 ms): files loaded and known so far, over the boot load and with `preload=1` the preload and any scene asked before ready. Neither count goes down; `total` grows as later loads learn their lists, so a host shows the largest share it has seen |
-| `{ type: 'sim:error', message }` | the boot load failed or the renderer could not start; no `sim:ready` will come |
+| `{ type: 'sim:error', message }` | the boot load failed, the renderer could not start or a `sim:ring` named no slot; no `sim:ready` will come |
 | `{ type: 'sim:ready', bosses: [ids] }` | once: the first time the ring rests, or with `preload=1` as below (the ring's slot keys in order, dropped npc ids left out) |
 | `{ type: 'sim:selected', id }` | a turn settles on a new front boss |
 | `{ type: 'sim:loading', on }` | after `sim:ready`: `on` while a solo / empty boss swap or a `sim:scene` is still loading its assets, `false` once both are in; a host can show a small busy mark meanwhile |
