@@ -150,5 +150,6 @@ See [CONTRIBUTING.md](CONTRIBUTING.md), including the clean-room rule.
 This is an unofficial fan project. It is not affiliated with, endorsed by or connected to Jagex Ltd.
 RuneScape and Old School RuneScape are trademarks of Jagex Ltd.
 
-Licence: [MIT](LICENSE) for this project's own code. The MIT licence does not cover the game data the page
-loads at runtime, which stays the property of Jagex Ltd.
+Licence: [MIT with attribution](LICENSE) for this project's own code: anything built on it, including an
+improved or modified version, must show a visible link back to https://github.com/roe69/osrs-boss-simulator.
+The licence does not cover the game data the page loads at runtime, which stays the property of Jagex Ltd.

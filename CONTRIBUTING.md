@@ -4,7 +4,7 @@
 
 This code is written from scratch. Do not copy, port or paraphrase code from any other simulator, open or
 closed source, whatever its licence. A pull request that carries such code is closed. Contributions are
-accepted under the project's MIT licence.
+accepted under the project's licence (MIT with attribution, see LICENSE).
 
 Allowed sources:
 - The OSRS wiki (cite the page, ideally with its oldid, beside the number).
