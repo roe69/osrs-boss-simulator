@@ -23,6 +23,7 @@ import { createLoadingScreen } from './loading';
 import { bootMusicEmbed, parseMusicEmbed } from './musicEmbed';
 import { createEmbedMenu, sceneNames } from './embedMenu';
 import { clickCombat, createClickPlayer, inQuad, uncarryPoint } from './stageClick';
+import { createFollowPlayer } from './stageFollow';
 import { crossFrame, type ClickCross } from '../ui/hud/world';
 import { NO_INSET, createLoadSum, embedCommand, insetStage, npcSlotId, npcSlotInfo, parseEmbed, sceneLoopTick, stageRing, type EmbedCommand, type Inset } from './embed';
 import {
@@ -1025,10 +1026,11 @@ async function boot(): Promise<void> {
       };
     };
     // A scene with one player: he walks where the stage is clicked (stageClick.ts), on the scene's floor within its reach.
+    // Pets follow the views as drawn, his click walk included (stageFollow.ts).
     const clickable = (player: ReturnType<typeof createScenePlayer>, i: number, empty: boolean): Pick<NonNullable<typeof scenePlay>, 'player' | 'click'> => {
       // Only a combat scene (its one player fights something on the stage); elsewhere clicks do nothing.
       const fight = stageScene ? clickCombat(stageScene, empty) : null;
-      if (!fight || !stageScene) return { player };
+      if (!fight || !stageScene) return { player: createFollowPlayer(player) };
       const { id, attack } = fight;
       // The click cross is drawn from the sprite cache: load it with the scene.
       void assets.require({ sprites: [CROSS] }).catch(() => {});
@@ -1040,7 +1042,8 @@ async function boot(): Promise<void> {
         walk: (x, y) => Math.abs(x + 0.5 - cx) <= reach && Math.abs(y + 0.5 - cy) <= reach && (!floor || floor(x, y)),
         boss: empty ? null : { ...m.spawn.tile, size: m.spawn.size },
       });
-      return { player: click, click };
+      const followed = createFollowPlayer(click);
+      return { player: followed, click: followed };
     };
     if (stageScene?.fixed) {
       if (!scenePlay) {

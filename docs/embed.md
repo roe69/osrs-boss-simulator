@@ -162,9 +162,8 @@ In a combat scene a left click moves that player:
   once (as above, no pause), in it nothing changes (the scene already has him attack it).
 - While he is away: he plays no seq or spotanim, his scripted shots launched on those ticks are not drawn (a shot
   of an actor with `move` steps has no source key, so they are found by their step: a scene projectile's id
-  carries its step index), and his pet (an actor that `follows` him) follows him instead of his scene tile: onto
-  the tile he left, as many tiles a tick as he went, standing while he stands, facing him. Once he is back the pet
-  runs back to its own scene tile the same way. Everyone else plays on (the boss keeps attacking him: its shots and
+  carries its step index); his pet (an actor that `follows` him) follows him as drawn, as it always does (`follows`
+  below). Everyone else plays on (the boss keeps attacking him: its shots and
   hits follow his actor). A seq the scene started on him meanwhile (a death) shows once he is back.
 - Floor = the tiles `SceneAnchor.floor` allows (a boss arena's collision; no test in a real place or on an empty
   stage) within `SCENE_LIMITS.reach` scene tiles of the slot; the ring boss's footprint and scene npcs bigger than
@@ -475,17 +474,18 @@ The front boss is never scaled. Orientations are JAU11 (0 south, 512 west, 1024 
   not in step. One-shot step seqs still start on their tick.
 - `fit: false` (actors): the camera fit leaves out the actor and its `move` targets, so adding a small extra (a pet
   following a player) frames the scene exactly as without it. It is still drawn, collides and is listed in `sim:actors`.
-- `follows` (actors): the actor is its owner's follower (a pet): the sim works its walk out on the laid-out tiles
-  (`followerWalk` in `stageScene.ts`, the game's follower rule measured from recordings of a player's own pet: a
-  tick behind him, one tile a tick, never running, resting only on a side tile, diagonal first unless that leaves it
-  diagonal to him, round walls when nothing straight toward him is free, stepping off his tile west, east, south,
-  north). It keeps clear of the floor's walls, the boss's
-  footprint, scene locs, marked tiles, ground spotanims and every other actor's tiles a tick either side, the tiles
-  they step through included, so nobody walks over or onto it; where its step is not clear it steps out of the way.
-  `at` is only the side of its owner it is tried on first. With no walk clear of marked tiles and ground spotanims
-  it may stand on them (the game's pets do); one with no clear tile at all, or that never ends where it starts,
-  leaves the follower out. It shows while its owner does and takes no `move` steps, `path` or `beside`;
-  `followTiles` (up to 256 scene tiles) limits it to those tiles (a real place has no floor test).
+- `follows` (actors): the actor is its owner's follower (a pet), walked each tick from his views as the stage draws
+  them - his scripted steps, a loop restart, an exact move, a click walk - by one rule (`createFollowPlayer` /
+  `followStep` in `src/app/stageFollow.ts`, wrapped round the scene and click players in `main.ts`): it heads for
+  the tile he is drawn on at the tick's start (his local point: the client's mover runs up to two tiles behind his
+  tile) and stops orthogonally next to it, diagonally first unless that leaves it on that tile's corner (the game's
+  follower rule, measured from recordings of a player's own pet), as many tiles a tick as he goes (one walking, two
+  running or after an exact move). It never stands on his tile, a tile he is drawn on that tick or one he steps onto
+  the next (it steps aside first), nor on the floor's walls, the boss's footprint, scene locs shown or another
+  actor's tiles. When he is put down (a loop restart, a teleport) or is over `FOLLOW_TELEPORT` (12) tiles off, it is
+  put down beside him, on its home side where that is beside him. `at` names the side it starts on. It shows while
+  its owner does and takes no `move` steps, `path` or `beside`; `followTiles` (up to 256 scene tiles) limits it
+  to those tiles (a real place has no floor test).
 - `overhead` puts a prayer icon over the actor's head as the game draws one (the headicon sprite 440, frame by name
   as the engine's npc headicons, `OVERHEAD_FRAME`; `'missiles'` is `'ranged'`). The actor's own holds from each
   loop start; a step's `overhead` changes it to the end of the loop, `null` clears it. The boss takes none.

@@ -287,6 +287,29 @@ export function inferSteps(from: Tile, to: Tile): Tile[] | null {
 
 const sameTile = (a: Tile, b: Tile): boolean => a.x === b.x && a.y === b.y && a.plane === b.plane;
 
+/**
+ * One tick's view into an actor's mover, as the client takes a server update: snapped (a teleport, another plane, a
+ * tick it never saw, too far to walk, or `all`), else its steps queued. `centre` = a tile's footprint centre.
+ */
+export function ingestView(m: Mover, a: ActorView, centre: (t: Tile) => [number, number], all = false): void {
+  if (all || a.moveMode === 'teleport' || a.tile.plane !== m.end.plane) {
+    m.snap(...centre(a.tile), a.tile);
+    return;
+  }
+  if (sameTile(a.tile, m.end)) return;
+  if (!sameTile(a.prevTile, m.end)) {
+    // A tick this renderer never saw: restart from where the server had it.
+    m.snap(...centre(a.prevTile), a.prevTile);
+  }
+  const steps = a.steps && a.steps.length > 0 ? a.steps : inferSteps(a.prevTile, a.tile);
+  if (!steps) {
+    m.snap(...centre(a.tile), a.tile);
+    return;
+  }
+  const run = steps.length === 2;
+  for (const s of steps) m.push(...centre(s), run, s);
+}
+
 /** Every actor's mover, fed one snapshot per tick and advanced per frame. */
 export class Motion {
   private readonly movers = new Map<ActorKey, Mover>();
@@ -355,26 +378,7 @@ export class Motion {
         added.push(a);
         continue;
       }
-      if (all || a.moveMode === 'teleport' || a.tile.plane !== m.end.plane) {
-        m.snap(x, y, a.tile);
-        continue;
-      }
-      if (sameTile(a.tile, m.end)) continue;
-      if (!sameTile(a.prevTile, m.end)) {
-        // A tick this renderer never saw: restart from where the server had it.
-        const [px, py] = centre(a, a.prevTile);
-        m.snap(px, py, a.prevTile);
-      }
-      const steps = a.steps && a.steps.length > 0 ? a.steps : inferSteps(a.prevTile, a.tile);
-      if (!steps) {
-        m.snap(x, y, a.tile);
-        continue;
-      }
-      const run = steps.length === 2;
-      for (const s of steps) {
-        const [sx, sy] = centre(a, s);
-        m.push(sx, sy, run, s);
-      }
+      ingestView(m, a, (t) => centre(a, t), all);
     }
     // New actors and the spawn's instant flag: aim at once, no turn. An npc whose def turn speed is 0 (Duke Sucellus,
     // the Hueycoatl) never turns in the game: it keeps its own orientation (the spawn's), whatever it faces.

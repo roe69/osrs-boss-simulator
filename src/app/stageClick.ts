@@ -2,9 +2,9 @@
 // the scene has him attack something on the stage). A left click on the stage walks him there by the game's
 // pathfinder, a tile a tick (two running); a click on a tile he cannot stand on walks him to the nearest reachable
 // tile toward it, as the game does. He stands there a moment, then runs back to where the scene has him and the scene
-// takes him over again from there, so the scene plays on as scripted. While he is away his pet follows him, his
-// scripted swings and shots are not drawn, and shots at him fly to where he is. Pure: a wrapper round a scene player
-// that rewrites his and his pet's views per tick.
+// takes him over again from there, so the scene plays on as scripted. While he is away his scripted swings and shots
+// are not drawn, and shots at him fly to where he is (his pet follows the view drawn: stageFollow.ts). Pure: a wrapper
+// round a scene player that rewrites his view per tick.
 
 import {
   CYCLES_PER_TICK, Collision, stepDirection,
@@ -153,7 +153,7 @@ export interface ClickPlayerOpts {
   /** The ring boss's footprint at home (its scene moves are followed), null = none on the stage. */
   readonly boss: Area | null;
   readonly attack: ClickAttack;
-  /** The scene: its steps name his shots, its actors his pet (`follows` him). */
+  /** The scene: its steps name his shots. */
   readonly scene: Pick<StageScene, 'steps' | 'actors'>;
 }
 
@@ -189,7 +189,6 @@ export function createClickPlayer<P extends ScenePlayer>(base: P, o: ClickPlayer
   attackable(key: ActorKey): boolean;
 } {
   const C = CYCLES_PER_TICK, atk = o.attack;
-  const pets = (o.scene.actors ?? []).filter((a) => a.follows === o.id).map((a) => a.id);
   // His shot steps (index in the scene's steps -> launch delay): a scene projectile's id carries its step index.
   const shotSteps = new Map<number, number>();
   (o.scene.steps ?? []).forEach((s, i) => { if (s.actor === o.id && s.projectile) shotSteps.set(i, s.projectile.delay ?? 0); });
@@ -225,9 +224,9 @@ export function createClickPlayer<P extends ScenePlayer>(base: P, o: ClickPlayer
     return floorCollision(o.walk, out);
   };
 
-  // The taken-over ticks: states[i] = tick start + i; [0] = his own track, then one per pet.
+  // His track on the taken-over ticks: states[i] = tick start + i.
   let start = -1;
-  let states: Track[][] = [];
+  let states: Track[] = [];
   const frames = new Map<number, SceneFrame>();
   const free = (t: number, id: string, prev?: Track): Track => {
     const tile = baseView(t, id)?.tile ?? prev?.tile ?? { x: 0, y: 0, plane: 0 };
@@ -245,26 +244,13 @@ export function createClickPlayer<P extends ScenePlayer>(base: P, o: ClickPlayer
     // Planned afresh each tick: the scene's tile may move on.
     return route.length ? { ...walked(prev, route, RETURN_STRIDE, -Infinity), route: [] } : free(s, id, prev);
   };
-  const next = (s: number, prev: Track[]): Track[] => {
-    const p = prev[0]!;
-    let me: Track;
-    if (p.free) me = free(s, o.id, p);
-    else if (p.route.length) {
+  const next = (s: number, p: Track): Track => {
+    if (p.free) return free(s, o.id, p);
+    if (p.route.length) {
       const n = Math.min(o.stride, p.route.length);
-      me = walked(p, p.route, n, p.route.length === n ? s + CLICK_PAUSE : -Infinity);
-    } else if (s <= p.wait) me = walked(p, [], 0, p.wait);
-    else me = homeward(s, o.id, p);
-    const out = [me];
-    pets.forEach((id, j) => {
-      const q = prev[j + 1]!;
-      if (q.free) out.push(free(s, id, q));
-      else if (!me.free) {
-        // The game's follower: onto the tile he left, as fast as he went; stands while he stands.
-        const route = same(me.tile, p.tile) || same(q.tile, p.tile) ? [] : clickRoute(col(s), q.tile, { kind: 'tile', x: p.tile.x, y: p.tile.y });
-        out.push({ ...walked(q, route, Math.max(1, me.steps.length), -Infinity), route: [] });
-      } else out.push(homeward(s, id, q));
-    });
-    return out;
+      return walked(p, p.route, n, p.route.length === n ? s + CLICK_PAUSE : -Infinity);
+    }
+    return s <= p.wait ? walked(p, [], 0, p.wait) : homeward(s, o.id, p);
   };
   const upTo = (t: number): void => {
     while (start >= 0 && start + states.length - 1 < t) {
@@ -276,21 +262,21 @@ export function createClickPlayer<P extends ScenePlayer>(base: P, o: ClickPlayer
   const away = (t: number): boolean => {
     if (start < 0 || t <= start) return false;
     upTo(t);
-    return !states[t - start]![0]!.free;
+    return !states[t - start]!.free;
   };
 
-  /** Actor j's view on tick t (0 = him, then his pets): the scene's, or where his own walk has it. */
-  const viewOf = (t: number, j: number, v: ActorView): ActorView => {
-    const tr = states[t - start]![j]!;
+  /** His view on tick t: the scene's, or where his own walk has it. */
+  const viewOf = (t: number, v: ActorView): ActorView => {
+    const tr = states[t - start]!;
     // Back in the scene: its own view, a seq it started meanwhile included (a death must still show).
     if (tr.free) return v;
     // Facing: the way it last stepped.
     let orientation = v.orientation;
     for (let i = t; i > start; i--) {
-      const cur = states[i - start]![j]!;
+      const cur = states[i - start]!;
       if (cur.free) break;
       if (cur.steps.length) {
-        const s0 = cur.steps.length > 1 ? cur.steps[cur.steps.length - 2]! : states[i - start - 1]![j]!.tile, s1 = cur.steps.at(-1)!;
+        const s0 = cur.steps.length > 1 ? cur.steps[cur.steps.length - 2]! : states[i - start - 1]!.tile, s1 = cur.steps.at(-1)!;
         orientation = stepDirection(s1.x - s0.x, s1.y - s0.y, orientation);
         break;
       }
@@ -298,11 +284,10 @@ export function createClickPlayer<P extends ScenePlayer>(base: P, o: ClickPlayer
     const moving = tr.steps.length > 0;
     const { steps: _steps, forceMove: _force, ...rest } = v;
     return {
-      ...rest, tile: tr.tile, prevTile: states[t - start - 1]![j]!.tile, moveMode: moving ? (tr.steps.length > 1 ? 'run' : 'walk') : 'none',
+      ...rest, tile: tr.tile, prevTile: states[t - start - 1]!.tile, moveMode: moving ? (tr.steps.length > 1 ? 'run' : 'walk') : 'none',
       ...(moving ? { steps: tr.steps } : {}), orientation,
-      // Standing he faces what the scene has him face and his pet faces him; he swings nothing while away.
-      facing: moving ? null : j ? key(o.id) ?? null : v.facing,
-      ...(j ? {} : { actionSeq: null, spotAnims: [] }),
+      // Standing he faces what the scene has him face; he swings nothing while away.
+      facing: moving ? null : v.facing, actionSeq: null, spotAnims: [],
     };
   };
 
@@ -315,11 +300,8 @@ export function createClickPlayer<P extends ScenePlayer>(base: P, o: ClickPlayer
       const hit = frames.get(tick);
       if (hit) return hit;
       upTo(tick);
-      const ids = [o.id, ...pets].map(key);
-      const actors = f.actors.map((a) => {
-        const j = ids.indexOf(a.key);
-        return j < 0 ? a : viewOf(tick, j, a);
-      });
+      const me = key(o.id);
+      const actors = f.actors.map((a) => (a.key === me ? viewOf(tick, a) : a));
       // His scripted shots launched while he was away are not drawn.
       const projectiles = f.projectiles.filter((p) => {
         const i = (p.id - SCENE_NPC_KEY) % SCENE_LIMITS.steps;
@@ -335,15 +317,14 @@ export function createClickPlayer<P extends ScenePlayer>(base: P, o: ClickPlayer
       return atk.targets.some((id) => key(id) === k);
     },
     click(tick: number, order: { readonly tile: Tile } | { readonly target: ActorKey }): boolean {
-      let cur: Track[];
+      let me: Track;
       if (start >= 0 && tick >= start) {
         upTo(tick);
-        cur = states[tick - start]!;
+        me = states[tick - start]!;
       } else {
-        cur = [o.id, ...pets].map((id) => free(tick, id));
+        me = free(tick, o.id);
         if (!baseView(tick, o.id)) return false;
       }
-      const me = cur[0]!;
       let mine: Track;
       if ('tile' in order) {
         // Toward the clicked tile, or the nearest reachable one toward it; nothing reachable = nothing happens.
@@ -356,14 +337,12 @@ export function createClickPlayer<P extends ScenePlayer>(base: P, o: ClickPlayer
         if (me.free) return true;
         mine = { ...me, route: [], wait: -Infinity };
       }
-      // His pet comes along from where it is.
-      const rest = cur.slice(1).map((q) => (q.free ? { ...q, free: false } : q));
       if (start >= 0 && tick >= start) states = states.slice(0, tick - start);
       else {
         start = tick;
         states = [];
       }
-      states.push([mine, ...rest]);
+      states.push(mine);
       frames.clear();
       return true;
     },

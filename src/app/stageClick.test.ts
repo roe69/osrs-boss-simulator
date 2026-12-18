@@ -142,30 +142,23 @@ describe('click control', () => {
     }
   });
 
-  it('never jumps: every drawn tile starts where the last tick ended, his and his pet\'s', () => {
+  it('never jumps: every drawn tile starts where the last tick ended', () => {
     const p = createClickPlayer(fake(zigzag), opts({ stride: 2 }));
     p.click(10, { tile: T(-6, 5) });
     p.click(14, { tile: T(4, 6) });
     for (let t = 11; t < 60; t++) {
       const f = p.frame(t), g = p.frame(t - 1);
-      for (const k of ['p1', 'n1'] as const) {
-        const v = actor(f, k);
-        expect(v.prevTile, `${k} tick ${t}`).toEqual(actor(g, k).tile);
-        expect(Math.max(Math.abs(v.tile.x - v.prevTile.x), Math.abs(v.tile.y - v.prevTile.y))).toBeLessThanOrEqual(2);
-      }
+      const v = actor(f, 'p1');
+      expect(v.prevTile, `tick ${t}`).toEqual(actor(g, 'p1').tile);
+      expect(Math.max(Math.abs(v.tile.x - v.prevTile.x), Math.abs(v.tile.y - v.prevTile.y))).toBeLessThanOrEqual(2);
     }
   });
 
-  it('his pet follows him, not the tile the scene has him on, and goes back too', () => {
+  it('leaves his pet to the scene (its walk is the follower layer\'s, stageFollow.ts)', () => {
     const b = fake(zigzag);
     const p = createClickPlayer(b, opts());
     p.click(10, { tile: T(-4, 6) });
-    for (let t = 12; t < 18; t++) {
-      const me = mine(p.frame(t)), pet = actor(p.frame(t), 'n1');
-      // On the tile he left the tick before, or still on its way there.
-      expect(Math.max(Math.abs(pet.tile.x - me.prevTile.x), Math.abs(pet.tile.y - me.prevTile.y))).toBeLessThanOrEqual(1);
-    }
-    for (let t = 40; t < 50; t++) expect(actor(p.frame(t), 'n1')).toEqual(actor(b.frame(t), 'n1'));
+    for (let t = 11; t < 30; t++) expect(actor(p.frame(t), 'n1')).toEqual(actor(b.frame(t), 'n1'));
   });
 
   it('no scripted shot or swing of his while he is away', () => {
