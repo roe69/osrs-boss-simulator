@@ -11,8 +11,8 @@ describe('boot wiring', () => {
   });
 
   it('shows no loading screen and no ui in stage embed mode', () => {
-    expect(src).toContain('createLoadingScreen(document.body, !!embed)');
-    const hidden = src.indexOf("if (embed) root.style.display = 'none'");
+    expect(src).toContain('createLoadingScreen(document.body, !!query)');
+    const hidden = src.indexOf("if (query) root.style.display = 'none'");
     expect(hidden).toBeGreaterThan(0);
     expect(hidden).toBeLessThan(src.indexOf('await assets.require('));
   });
