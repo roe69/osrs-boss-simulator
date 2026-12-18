@@ -149,7 +149,7 @@ describe('stage scene placement', () => {
     expect(sceneScale(99999)).toBe(SCENE_LIMITS.scale);
   });
 
-  it('fit=front scales a scene against the front slot alone: real size beside a normal boss, bigger beside a huge one', () => {
+  it('fit=front scales a fixed scene against the tallest slot at the front share', () => {
     expect(sceneScale(495, FRONT_SCENE_SHARE)).toBe(1);
     expect(sceneScale(600, FRONT_SCENE_SHARE)).toBe(1);
     expect(sceneScale(928, FRONT_SCENE_SHARE)).toBe(2);

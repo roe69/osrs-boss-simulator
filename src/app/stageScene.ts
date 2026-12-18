@@ -904,8 +904,8 @@ export function sceneScale(tallest: number, share = 0.5): number {
   return Math.max(1, Math.min(SCENE_LIMITS.scale, Math.round((tallest * share) / PLAYER_TOP)));
 }
 /**
- * Embed `fit=front`: the camera is fitted to the front slot itself, so a scene there is scaled against that slot
- * alone: a real-size player (1x) until it would stand under about this share of the slot's height. Own value, by eye.
+ * Embed `fit=front`, a fixed scene only (one scale for every slot): a player about this share of the tallest ring
+ * boss's height. A scene in front of one slot is drawn at real size (main.ts sceneScaleOf). Own value, by eye.
  */
 export const FRONT_SCENE_SHARE = 0.35;
 

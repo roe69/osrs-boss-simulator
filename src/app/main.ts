@@ -298,13 +298,13 @@ async function boot(): Promise<void> {
     return o?.wearPos1 === 3 ? weaponBasOf(id, o.name, 'category' in o && typeof o.category === 'number' ? o.category : -1) : weaponExtra(id).bas;
   };
   const sceneDefs: SceneDefs = { obj: (id) => assets.obj(id), npc: (id) => assets.npc(id), loc: (id) => assets.loc(id), kits: me.kits, kitWearPos: KIT_WEARPOS, bas: sceneBas, seq: (id) => assets.seq(id) };
-  // Embed fit=front: each slot's own camera, so its scene is scaled against that slot alone; otherwise one camera
-  // framed on the tallest boss, and the scene with it.
+  // Embed fit=front: each slot's own camera, so its scene is drawn at real size beside it (the game's sizes: a 2x
+  // player and bodyguards stood as tall as Duke Sucellus or Kree'arra); otherwise one camera framed on the tallest
+  // boss, and the scene with it.
   const fit = embed?.fit ?? 'ring';
   // A fixed scene has one scale for every slot: against the tallest ring boss in either mode.
-  // An empty stage (sim:empty) scales against the human-size stand-in, whatever boss is out of sight at the front.
   const sceneScaleOf = (m: ShowcaseModel): number => stageScene?.scale
-    ?? (fit === 'front' && !stageScene?.fixed ? sceneScale(fitEmpty ? EMPTY_STAND.top : m.extent.top, FRONT_SCENE_SHARE)
+    ?? (fit === 'front' && !stageScene?.fixed ? 1
       : sceneScale(Math.max(...lobbyModels.map((x) => x.extent.top)), fit === 'front' ? FRONT_SCENE_SHARE : 0.5));
   // A fixed scene stands clear of the biggest ring slot's footprint, the same place in front of every slot.
   const sceneClear = (m: ShowcaseModel): number => (stageScene?.fixed ? Math.max(...lobbyModels.map((x) => x.spawn.size)) : m.spawn.size);

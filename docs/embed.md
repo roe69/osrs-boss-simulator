@@ -312,8 +312,8 @@ the `sim:scene` branch and `ringSnapshot` in `src/app/main.ts`; sample `src/app/
 Coordinates: `at: [x, y]` in scene tiles, `x` to the viewer's right, `y` toward the viewer; `[0, 0]` is the row
 just in front of the slot's middle. Each scene tile is `scale` world tiles (1..6; default the stage's own,
 `sceneScale`: about half the tallest ring boss's height for a player, as the one camera is framed on that boss;
-with `fit=front` it is worked out against the front slot alone, `FRONT_SCENE_SHARE`: real size (1x) beside a
-normal boss, 2x beside one over about 860 units tall such as Duke Sucellus),
+with `fit=front` a scene in front of the front slot is real size (1x) whatever the boss, so players, npcs and
+pets stand at the game's size beside it; a fixed scene there takes `FRONT_SCENE_SHARE` of the tallest boss),
 and every model, spotanim, projectile, item and sprite of the scene is drawn that much bigger, heights included.
 The front boss is never scaled. Orientations are JAU11 (0 south, 512 west, 1024 north, 1536 east).
 
