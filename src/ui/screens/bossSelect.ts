@@ -46,7 +46,23 @@ export interface BossSelect {
   layout(width: number, height: number): Box;
   /** A boss's portrait (drawn once at boot); cards without one stay dark. */
   setPortrait(id: string, image: HTMLCanvasElement): void;
+  /** Fights simulated by everyone (the counter's totals); null or never called: no line. */
+  setCounts(counts: FightCounts | null): void;
   show(on: boolean): void;
+}
+
+/** Fights simulated: all of them and per boss id. */
+export interface FightCounts {
+  readonly total: number;
+  readonly bosses: Readonly<Record<string, number>>;
+}
+
+/** "1 fight", "12,345 fights". */
+export const fightsText = (n: number): string => `${n.toLocaleString('en-US')} ${n === 1 ? 'fight' : 'fights'}`;
+
+/** The hero's count line for a boss: "12 fights simulated, 3,456 across every boss". */
+export function countLine(counts: FightCounts, id: string): string {
+  return `${fightsText(counts.bosses[id] ?? 0)} simulated, ${counts.total.toLocaleString('en-US')} across every boss`;
 }
 
 /** localStorage key of the front boss. */
@@ -71,10 +87,12 @@ export function createBossSelect(groups: readonly SelectGroupView[], handlers: B
   let current = savedBoss(ids, () => (remember ? localStorage.getItem(SELECTED_KEY) : start));
 
   // Hero: two stacked text layers cross-fade; the buttons stay put.
-  const layer = (): { el: HTMLElement; kicker: HTMLElement; name: HTMLElement; detail: HTMLElement } => {
+  const layer = (): { el: HTMLElement; kicker: HTMLElement; name: HTMLElement; detail: HTMLElement; count: HTMLElement } => {
     const kicker = h('div', { class: 'kicker' }), name = h('h1', { class: 'name' }), detail = h('div', { class: 'detail' });
-    return { el: h('div', { class: 'text' }, kicker, name, detail), kicker, name, detail };
+    const count = h('div', { class: 'count' });
+    return { el: h('div', { class: 'text' }, kicker, name, detail, count), kicker, name, detail, count };
   };
+  let counts: FightCounts | null = null;
   const texts = [layer(), layer()];
   let shown = 0;
   const setup = h('button', { class: 'primary big', text: 'Set up fight', title: 'Pick gear and options (Enter)', onclick: () => handlers.setup(current) });
@@ -108,6 +126,7 @@ export function createBossSelect(groups: readonly SelectGroupView[], handlers: B
     t.kicker.textContent = e.group;
     t.name.textContent = e.name;
     t.detail.textContent = e.detail;
+    t.count.textContent = counts ? countLine(counts, id) : '';
     if (fade) shown = 1 - shown;
     texts.forEach((x, k) => x.el.classList.toggle('on', k === shown));
     cards.forEach((c, k) => {
@@ -152,6 +171,14 @@ export function createBossSelect(groups: readonly SelectGroupView[], handlers: B
       if (!card) return;
       image.className = 'portrait';
       card.replaceChildren(image);
+    },
+    setCounts(c) {
+      counts = c;
+      texts[shown]!.count.textContent = c ? countLine(c, current) : '';
+      entries.forEach((e, k) => {
+        const base = e.unfinished ? `${e.name} (unfinished)` : e.name;
+        cards[k]!.title = c ? `${base} - ${fightsText(c.bosses[e.id] ?? 0)}` : base;
+      });
     },
     show(on) {
       el.style.display = on ? '' : 'none';

@@ -47,6 +47,7 @@ import { npcShowcase } from './stageNpcSeqs';
 import { ORBIT_DISTANCE } from '../render/camera';
 import { seqCycles } from '../render/pose';
 import { createBossSelect, type SelectEntry } from '../ui/screens/bossSelect';
+import { createFightCounter } from './fightCounter';
 import { createOverlayLayer, drawOverlayText, type GroundMark } from './overlayLayer';
 import { argbOf, cssOf, groundMarkerStore, visibleMarkers } from '../ui/settings/groundMarkers';
 import { fightManifest, manifestSounds, selectManifest, setupManifest } from './manifest';
@@ -546,6 +547,10 @@ async function boot(): Promise<void> {
     quick: (id) => setupFight(lobbyModels[indexOf(id)]!.info, true),
     step: (d) => turn.step(d, performance.now()),
   }, embed ? embed.front : undefined);
+  // Fights simulated by everyone (fightCounter.ts): off in a stage embed and in a build with no counter address.
+  const fights = createFightCounter(embed ? undefined : (import.meta.env?.VITE_COUNTER_URL as string | undefined));
+  fights.listen(() => selectView.setCounts(fights.totals()));
+  void fights.load();
   // The ring's turn: steps and jumps, eased to rest (ring.ts).
   let turn = createRingTurn(n, indexOf(selectView.selected), performance.now());
   let front = indexOf(selectView.selected);
@@ -1616,6 +1621,8 @@ async function boot(): Promise<void> {
     });
     tracker.begin(enc.info, options, engine.world);
     achievements = null;
+    // A boss on the ring only (not the practice dummy); replays never count.
+    if (lobbyModels.some((m) => m.info.id === enc.info.id)) void fights.count(enc.info.id);
     // Its clicks are recorded as packets, so a replay never re-runs it.
     addonFight = addon?.startFight?.(options, seed) ?? null;
     recorder = createRecorder({ build: SIM_BUILD, encounterId: enc.info.id, name: enc.info.name, options, loadout: req.loadout, seed, at: Date.now() });

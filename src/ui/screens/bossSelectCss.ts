@@ -11,6 +11,8 @@ export const SELECT_CSS = `
 .rl-sel-hero .name { margin: 6px 0 4px; font: normal clamp(34px, 3.8vw, 60px)/1.05 Georgia, 'Times New Roman', Times, serif;
   font-variant: small-caps; letter-spacing: .02em; color: #ecd6a6; overflow-wrap: break-word; }
 .rl-sel-hero .detail { color: var(--dim); font-size: 13px; }
+.rl-sel-hero .count { color: var(--dim); font-size: 12px; margin-top: 4px; }
+.rl-sel-hero .count:empty { display: none; }
 .rl-sel-hero .actions { display: flex; gap: 8px; margin-top: 18px; flex-wrap: wrap; }
 .rl-sel-hero button.big { padding: 8px 18px; font-size: 14px; }
 .rl-ui button.rl-sel-chev { position: absolute; pointer-events: auto; padding: 0; background: rgba(11, 9, 7, .55); border: 1px solid #4a3d2b; border-radius: 6px; }
