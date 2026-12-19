@@ -97,9 +97,9 @@ npm run build       # one self-contained dist/index.html (fails above 2.5 MB)
 
 A build can add one add-on on top of the simulator with `SIM_ADDON=<dir>` ([docs/addons.md](docs/addons.md)); this
 repository ships none. A site that hosts the page under its own icon builds with `VITE_SIM_ICON=<icon URL>`.
-`VITE_COUNTER_URL=<base URL>` turns on the fight counter (`src/app/fightCounter.ts`): each fight started is posted
-to `<base>/votes/sim-<boss id>` and the boss select screen shows the totals from `<base>/votes/sim`; unset, the page
-makes no such request.
+`VITE_COUNTER_URL=<base URL>` turns on the counters (`src/app/fightCounter.ts`): each page load and each fight
+started is posted to `<base>/votes/sim`, and the boss select screen shows the totals it answers with; unset, the
+page makes no such request.
 
 Enable the commit hooks once per clone: `git config core.hooksPath .githooks`.
 

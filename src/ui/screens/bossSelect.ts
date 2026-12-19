@@ -55,7 +55,12 @@ export interface BossSelect {
 export interface FightCounts {
   readonly total: number;
   readonly bosses: Readonly<Record<string, number>>;
+  /** Page loads. */
+  readonly views: number;
 }
+
+/** The line under the count line: "1 view", "12,345 views". */
+export const viewsLine = (counts: FightCounts): string => `${counts.views.toLocaleString('en-US')} ${counts.views === 1 ? 'view' : 'views'}`;
 
 /** "1 fight", "12,345 fights". */
 export const fightsText = (n: number): string => `${n.toLocaleString('en-US')} ${n === 1 ? 'fight' : 'fights'}`;
@@ -87,10 +92,10 @@ export function createBossSelect(groups: readonly SelectGroupView[], handlers: B
   let current = savedBoss(ids, () => (remember ? localStorage.getItem(SELECTED_KEY) : start));
 
   // Hero: two stacked text layers cross-fade; the buttons stay put.
-  const layer = (): { el: HTMLElement; kicker: HTMLElement; name: HTMLElement; detail: HTMLElement; count: HTMLElement } => {
+  const layer = (): { el: HTMLElement; kicker: HTMLElement; name: HTMLElement; detail: HTMLElement; count: HTMLElement; views: HTMLElement } => {
     const kicker = h('div', { class: 'kicker' }), name = h('h1', { class: 'name' }), detail = h('div', { class: 'detail' });
-    const count = h('div', { class: 'count' });
-    return { el: h('div', { class: 'text' }, kicker, name, detail, count), kicker, name, detail, count };
+    const count = h('div', { class: 'count' }), views = h('div', { class: 'count' });
+    return { el: h('div', { class: 'text' }, kicker, name, detail, count, views), kicker, name, detail, count, views };
   };
   let counts: FightCounts | null = null;
   const texts = [layer(), layer()];
@@ -127,6 +132,7 @@ export function createBossSelect(groups: readonly SelectGroupView[], handlers: B
     t.name.textContent = e.name;
     t.detail.textContent = e.detail;
     t.count.textContent = counts ? countLine(counts, id) : '';
+    t.views.textContent = counts ? viewsLine(counts) : '';
     if (fade) shown = 1 - shown;
     texts.forEach((x, k) => x.el.classList.toggle('on', k === shown));
     cards.forEach((c, k) => {
@@ -175,6 +181,7 @@ export function createBossSelect(groups: readonly SelectGroupView[], handlers: B
     setCounts(c) {
       counts = c;
       texts[shown]!.count.textContent = c ? countLine(c, current) : '';
+      texts[shown]!.views.textContent = c ? viewsLine(c) : '';
       entries.forEach((e, k) => {
         const base = e.unfinished ? `${e.name} (unfinished)` : e.name;
         cards[k]!.title = c ? `${base} - ${fightsText(c.bosses[e.id] ?? 0)}` : base;

@@ -13,6 +13,7 @@ export const SELECT_CSS = `
 .rl-sel-hero .detail { color: var(--dim); font-size: 13px; }
 .rl-sel-hero .count { color: var(--dim); font-size: 12px; margin-top: 4px; }
 .rl-sel-hero .count:empty { display: none; }
+.rl-sel-hero .count + .count { margin-top: 1px; }
 .rl-sel-hero .actions { display: flex; gap: 8px; margin-top: 18px; flex-wrap: wrap; }
 .rl-sel-hero button.big { padding: 8px 18px; font-size: 14px; }
 .rl-ui button.rl-sel-chev { position: absolute; pointer-events: auto; padding: 0; background: rgba(11, 9, 7, .55); border: 1px solid #4a3d2b; border-radius: 6px; }

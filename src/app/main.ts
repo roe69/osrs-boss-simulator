@@ -547,7 +547,8 @@ async function boot(): Promise<void> {
     quick: (id) => setupFight(lobbyModels[indexOf(id)]!.info, true),
     step: (d) => turn.step(d, performance.now()),
   }, embed ? embed.front : undefined);
-  // Fights simulated by everyone (fightCounter.ts): off in a stage embed and in a build with no counter address.
+  // Fights simulated and page loads by everyone (fightCounter.ts; load() counts this one): off in a stage embed and
+  // in a build with no counter address.
   const fights = createFightCounter(embed ? undefined : (import.meta.env?.VITE_COUNTER_URL as string | undefined));
   fights.listen(() => selectView.setCounts(fights.totals()));
   void fights.load();
