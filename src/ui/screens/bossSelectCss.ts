@@ -1,21 +1,34 @@
 // Boss select screen styles (bossSelect.ts): the colours and buttons of the app's menus (dom.ts), warm gold on
 // near-black; no gradients, glows or accent stripes; every control always visible.
+// The hero is in the game's pixel fonts (RuneStar, CC0, src/ui/fonts/), crisp only at their design sizes (16px for
+// Plain / Bold 12, 32px for Quill), never smoothed or given a synthetic bold or small caps. Every hero line is one
+// line of a fixed height (long text ends in an ellipsis), so the buttons under it sit in the same place for every
+// boss; the two counter lines are reserved only in a build that counts (`.counted`).
+
+import plain from '../fonts/RuneScape-Plain-12.ttf?inline';
+import bold from '../fonts/RuneScape-Bold-12.ttf?inline';
+import quill from '../fonts/RuneScape-Quill.ttf?inline';
 
 export const SELECT_CSS = `
+@font-face { font-family: 'RS Plain 12'; src: url(${plain}) format('truetype'); }
+@font-face { font-family: 'RS Bold 12'; src: url(${bold}) format('truetype'); }
+@font-face { font-family: 'RS Quill'; src: url(${quill}) format('truetype'); }
 .rl-sel { position: absolute; inset: 0; }
-.rl-sel-hero { position: absolute; pointer-events: auto; }
+.rl-sel-hero { position: absolute; pointer-events: auto; font: 16px/16px 'RS Plain 12', sans-serif; text-shadow: 1px 1px 0 #000;
+  -webkit-font-smoothing: none; -moz-osx-font-smoothing: grayscale; font-smooth: never; font-synthesis: none; font-kerning: none; }
 .rl-sel-hero .texts { display: grid; }
 .rl-sel-hero .text { grid-area: 1 / 1; opacity: 0; transition: opacity .22s ease; pointer-events: none; }
 .rl-sel-hero .text.on { opacity: 1; }
-.rl-sel-hero .kicker { font-size: 11px; letter-spacing: .32em; text-transform: uppercase; color: var(--gold); }
-.rl-sel-hero .name { margin: 6px 0 4px; font: normal clamp(34px, 3.8vw, 60px)/1.05 Georgia, 'Times New Roman', Times, serif;
-  font-variant: small-caps; letter-spacing: .02em; color: #ecd6a6; overflow-wrap: break-word; }
-.rl-sel-hero .detail { color: var(--dim); font-size: 13px; }
-.rl-sel-hero .count { color: var(--dim); font-size: 12px; margin-top: 4px; }
-.rl-sel-hero .count:empty { display: none; }
-.rl-sel-hero .count + .count { margin-top: 1px; }
-.rl-sel-hero .actions { display: flex; gap: 8px; margin-top: 18px; flex-wrap: wrap; }
-.rl-sel-hero button.big { padding: 8px 18px; font-size: 14px; }
+.rl-sel-hero .text > div, .rl-sel-hero .name { height: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rl-sel-hero .kicker { font-family: 'RS Bold 12', sans-serif; color: var(--gold); }
+.rl-sel-hero .text > .name { margin: 8px 0 6px; height: 32px; font: normal 32px/32px 'RS Quill', serif; color: #ecd6a6;
+  text-shadow: 2px 2px 0 #000; }
+.rl-sel-hero .detail { color: var(--dim); }
+.rl-sel-hero .text > .count { display: none; color: var(--dim); }
+.rl-sel-hero.counted .text > .count { display: block; margin-top: 4px; }
+.rl-sel-hero.counted .text > .count + .count { margin-top: 2px; }
+.rl-sel-hero .actions { display: flex; gap: 8px; margin-top: 18px; }
+.rl-ui .rl-sel-hero button.big { padding: 8px 18px; font: 16px/16px 'RS Bold 12', sans-serif; text-shadow: 1px 1px 0 #000; }
 .rl-ui button.rl-sel-chev { position: absolute; pointer-events: auto; padding: 0; background: rgba(11, 9, 7, .55); border: 1px solid #4a3d2b; border-radius: 6px; }
 .rl-ui button.rl-sel-chev:hover { border-color: var(--gold); }
 .rl-ui button.rl-sel-chev::before { content: ''; position: absolute; left: 50%; top: 50%; width: 10px; height: 10px;

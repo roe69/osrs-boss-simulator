@@ -84,8 +84,13 @@ export function savedBoss(ids: readonly string[], read: () => string | null): st
   return v && ids.includes(v) ? v : ids[0] ?? '';
 }
 
-/** `start` (stage embed): begin on that boss (else the first) and keep nothing in localStorage. */
-export function createBossSelect(groups: readonly SelectGroupView[], handlers: BossSelectHandlers, start?: string | null): BossSelect {
+/**
+ * `start` (stage embed): begin on that boss (else the first) and keep nothing in localStorage. `counted`: the build
+ * has the counters, so the hero keeps room for their two lines from the start (the buttons never move when they land).
+ */
+export function createBossSelect(
+  groups: readonly SelectGroupView[], handlers: BossSelectHandlers, start?: string | null, counted = false,
+): BossSelect {
   const entries = groups.flatMap((g) => g.entries.map((e) => ({ ...e, group: g.name })));
   const ids = entries.map((e) => e.id);
   const remember = start === undefined;
@@ -102,7 +107,7 @@ export function createBossSelect(groups: readonly SelectGroupView[], handlers: B
   let shown = 0;
   const setup = h('button', { class: 'primary big', text: 'Set up fight', title: 'Pick gear and options (Enter)', onclick: () => handlers.setup(current) });
   const quick = h('button', { class: 'big', text: 'Quick start', title: 'Start at once with the last setup', onclick: () => handlers.quick(current) });
-  const hero = h('div', { class: 'rl-sel-hero' }, h('div', { class: 'texts' }, texts[0]!.el, texts[1]!.el), h('div', { class: 'actions' }, setup, quick));
+  const hero = h('div', { class: counted ? 'rl-sel-hero counted' : 'rl-sel-hero' }, h('div', { class: 'texts' }, texts[0]!.el, texts[1]!.el), h('div', { class: 'actions' }, setup, quick));
 
   const prev = h('button', { class: 'rl-sel-chev prev', title: 'Previous boss (Left)', 'aria-label': 'Previous boss', onclick: () => handlers.step(-1) });
   const next = h('button', { class: 'rl-sel-chev next', title: 'Next boss (Right)', 'aria-label': 'Next boss', onclick: () => handlers.step(1) });

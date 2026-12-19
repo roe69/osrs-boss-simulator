@@ -541,15 +541,15 @@ async function boot(): Promise<void> {
     });
   };
   const n = lobbyModels.length;
+  // Fights simulated and page loads by everyone (fightCounter.ts; load() counts this one): off in a stage embed and
+  // in a build with no counter address.
+  const fights = createFightCounter(embed ? undefined : (import.meta.env?.VITE_COUNTER_URL as string | undefined));
   const selectView = createBossSelect(selectGroups, {
     focus: (id) => turn.jump(indexOf(id), performance.now()),
     setup: (id) => setupFight(lobbyModels[indexOf(id)]!.info, false),
     quick: (id) => setupFight(lobbyModels[indexOf(id)]!.info, true),
     step: (d) => turn.step(d, performance.now()),
-  }, embed ? embed.front : undefined);
-  // Fights simulated and page loads by everyone (fightCounter.ts; load() counts this one): off in a stage embed and
-  // in a build with no counter address.
-  const fights = createFightCounter(embed ? undefined : (import.meta.env?.VITE_COUNTER_URL as string | undefined));
+  }, embed ? embed.front : undefined, fights.enabled);
   fights.listen(() => selectView.setCounts(fights.totals()));
   void fights.load();
   // The ring's turn: steps and jumps, eased to rest (ring.ts).

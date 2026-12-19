@@ -6,6 +6,11 @@ their dependencies, see `package.json`) runs only on the developer's machine and
 Game data is not in this repository; the page fetches it from archive.openrs2.org at runtime. Old School
 RuneScape and its game data are the property of Jagex Ltd; this project is not affiliated with Jagex.
 
+## RuneStar fonts (CC0 1.0)
+
+The boss select screen's text uses Plain 12, Bold 12 and Quill from github.com/RuneStar/fonts, dedicated to the
+public domain under CC0 1.0; the files are in `src/ui/fonts/` and inlined into the page.
+
 ## RuneLite (BSD 2-Clause)
 
 Format maths, model and animation maths and GPU shading in this project are ported from RuneLite,

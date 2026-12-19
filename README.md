@@ -149,6 +149,8 @@ See [CONTRIBUTING.md](CONTRIBUTING.md), including the clean-room rule.
 - Cache format, model, animation and shading maths are ported from
   [RuneLite](https://github.com/runelite/runelite) under the BSD 2-Clause licence; every ported file and its
   copyright is listed in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md), which is published beside the page.
+- The boss select screen's pixel fonts are [RuneStar/fonts](https://github.com/RuneStar/fonts) (Plain 12, Bold 12
+  and Quill, CC0 1.0), in `src/ui/fonts/`.
 - Mechanics follow the [OSRS wiki](https://oldschool.runescape.wiki) and recorded game sessions.
 
 This is an unofficial fan project. It is not affiliated with, endorsed by or connected to Jagex Ltd.

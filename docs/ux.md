@@ -69,10 +69,12 @@ code).
   (`EncounterInfo.showcase.seqs`, its own attack animations from its data module) one after another with idle
   between, silently; the others idle. Its seqs load the first time it comes to the front.
 - Clicking the front boss opens `Set up fight`; clicking another visible boss turns the ring to it.
-- Hero text at the top left: the boss's group name as a small letter-spaced kicker, the boss name large in a
-  serif small-caps face, its subtitle and combat level in a muted line (cross-fading as the front boss changes),
-  with a build that has the fight counter a smaller muted line under it ("12 simulated, 3,456 total", then "7,890 views" = page loads of the page; fights started by everyone, on every page built with the same counter; each card's tooltip adds its
-  boss's count), then `Set up fight` (the setup modal, after the variant chooser for a boss with phases; also Enter) and
+- Hero text at the top left, in the game's pixel fonts (RuneStar Plain 12 / Bold 12 at 16px, Quill at 32px for the
+  name; `src/ui/fonts/`): the boss's group name as a gold kicker, the boss name, its subtitle and combat level in
+  a muted line (cross-fading as the front boss changes), with a build that has the fight counter two muted lines
+  under it ("12 simulated, 3,456 total", then "7,890 views" = page loads of the page; fights started by everyone,
+  on every page built with the same counter; each card's tooltip adds its boss's count). Every line is one line
+  of a fixed height (long text ends in an ellipsis), so the buttons below never move between bosses: `Set up fight` (the setup modal, after the variant chooser for a boss with phases; also Enter) and
   `Quick start` (starts at once with the last setup, as the Encounters dialog's `Enter`).
 - Dock along the bottom: a square portrait card per boss (each drawn once at boot behind the loading screen, on
   the same floor with its mirror image and a little fog, the model's own screen box fitted to 80% of the card),
