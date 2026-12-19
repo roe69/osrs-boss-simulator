@@ -147,7 +147,7 @@ export function buildGroundPatch(
   // `objects` the objects too, but not a flat one (a floor laid as locs, the Wardens' room).
   const cutAway = (l: { id: number; x: number; y: number; plane: number; shape: number; rotation: number }): boolean => {
     const c = g.cut;
-    if (!c || l.shape > (c.objects ? 11 : 9)) return false;
+    if (!c || l.shape > (c.objects ? 11 : 9) || c.keep?.includes(l.id)) return false;
     const v = c.view & 3;
     const near = v === 0 ? l.y < c.y : v === 1 ? l.x < c.x : v === 2 ? l.y > c.y : l.x > c.x;
     if (!near) return false;

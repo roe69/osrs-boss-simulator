@@ -835,7 +835,7 @@ async function boot(): Promise<void> {
           x: m.spawn.tile.x + m.spawn.size / 2 + k * (dy * s + dx * c), y: m.spawn.tile.y + m.spawn.size / 2 + k * (dy * c - dx * s),
           plane: m.spawn.tile.plane, orientation: o, scale: k, fade: ARENA_FADE_TILES, locs: true, planes: arena.place.planes,
           // Nothing of the room between the viewer and the boss's middle row or column (pillars, rocks, walls there hide it).
-          cut: { x: arena.tile.x + (arena.size >> 1), y: arena.tile.y + (arena.size >> 1), view: arena.view, objects: true, half: arena.size / 2 + ARENA_CUT_MARGIN },
+          cut: { x: arena.tile.x + (arena.size >> 1), y: arena.tile.y + (arena.size >> 1), view: arena.view, objects: true, half: arena.size / 2 + ARENA_CUT_MARGIN, ...(m.info.arenaFloor ? { keep: m.info.arenaFloor } : {}) },
           // The room's own heights (a pool below a raised bank), the boss's footprint centre on the stage floor.
           relief: { x: arena.tile.x + arena.size / 2, y: arena.tile.y + arena.size / 2, plane: arena.tile.plane },
           // The scene's seqs on the room's animated objects (the Hydra's vents).

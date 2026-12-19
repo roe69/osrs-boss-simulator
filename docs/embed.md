@@ -674,7 +674,10 @@ viewer than the boss's middle row or column is left out, and every standing loc 
 tile past the boss's half width across the view (`ARENA_CUT_MARGIN`), so nothing of the room hides the boss; flat
 locs (a floor laid as locs, `GROUND.flatTop`, or low for their footprint, `GROUND.flatSheet`: the Silk Chasm's floor is
 5 x 5 and 7 x 5 web sheets 40-51 units tall), locs under a bridge tile of the plane above (the players' floor
-there: the Leviathan's raised floor round its pit is objects under bridge tiles) and objects off to its sides stay. The arena keeps the map's heights
+there: the Leviathan's raised floor round its pit is objects under bridge tiles), locs the encounter names as its
+floor (`info.arenaFloor`: Ocellus' cross arms, 3 x 11 slabs with a 103-unit raised edge) and objects off to its sides
+stay. A loc is in the patch only when its SW tile is: a floor of big objects needs `info.arenaReach` to take in every
+piece's SW tile (Ocellus: 12, his 9 x 12 quadrant slices start 12 tiles off his spawn). The arena keeps the map's heights
 (`relief`): the ground under the boss's footprint centre lies on the stage floor, higher ground (a bank, a raised
 platform) stands up from it, and nothing goes below it (lower ground and lower planes lie flat there, or the stage
 glass would hide them); the light is the real slopes' either way. Everything the scene stands on that floor (actors

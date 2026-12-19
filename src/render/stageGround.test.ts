@@ -71,6 +71,8 @@ describe('stage scene ground', () => {
     // With `half` the object off to the side (its centre a tile across from the cut tile's) stays; walls still go.
     expect(faces({ ...view, cut: { x: 3212, y: 3214, view: 0, objects: true, half: 0.5 } })).toBe(floor + 1);
     expect(faces({ ...view, cut: { x: 3212, y: 3214, view: 0, objects: true, half: 1 } })).toBe(floor);
+    // A loc id in `keep` (floor laid as objects) stays whatever its height.
+    expect(faces({ ...view, cut: { x: 3212, y: 3214, view: 0, objects: true, keep: [2] } })).toBe(floor + 1);
     // Under a bridge tile of the plane above (the players' floor there) the object stays in the cutaway.
     const settings = new Uint8Array(N);
     settings[1 * 4096 + 13 * 64 + 13] = 2;

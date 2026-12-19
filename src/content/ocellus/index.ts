@@ -72,6 +72,11 @@ export const ocellusEncounter: Encounter = {
     wikiUrl: 'https://oldschool.runescape.wiki/w/Ocellus',
     tags: ['Boss', 'Available'],
     lobbyNpcId: NPC.p1,
+    // His floor is big objects (9 x 12 quadrant slices, 3 x 11 arms) whose SW tiles lie up to 12 tiles off his P1
+    // spawn: a patch that leaves out a SW tile leaves out that whole piece of floor.
+    arenaReach: 12,
+    // The cross's arms (3 x 11, 103 units at their raised edge) are the floor in front of him.
+    arenaFloor: [62927, 62928, 62950],
     showcase: { seqs: [SEQ.volley, SEQ.charge, SEQ.explode, SEQ.expend], ...STAGE_SEQ },
     options: OPTION_DEFS,
     presets: SETUPS,

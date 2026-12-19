@@ -165,6 +165,8 @@ export interface EncounterInfo {
   readonly arenaView?: 0 | 1 | 2 | 3;
   /** Tiles its stage arena reaches past the boss each side, where it fights farther out (default ARENA_REACH). */
   readonly arenaReach?: number;
+  /** Map loc ids that are its floor (objects with a raised edge, which the stage arena's cutaway would take away). */
+  readonly arenaFloor?: readonly number[];
   /** Its stage arena shows what lies under its floor (GroundView `sunk`: the Inferno's lava pit under its magenta tiles). */
   readonly arenaSunk?: true;
   /**

@@ -360,9 +360,9 @@ export interface GroundView {
    * A cutaway: walls and wall decoration (shapes 0..9; with `objects` every loc but ground decoration) on map tiles
    * nearer the viewer than tile (x, y)'s row are left out, the viewer on side `view` (0 south, 1 west, 2 north, 3 east);
    * with `half` an object goes only if its centre is within `half` tiles of tile (x, y) across the view (in front of
-   * the boss, not off to its sides).
+   * the boss, not off to its sides); loc ids in `keep` (a floor laid as objects) always stay.
    */
-  readonly cut?: { readonly x: number; readonly y: number; readonly view: number; readonly objects?: boolean; readonly half?: number };
+  readonly cut?: { readonly x: number; readonly y: number; readonly view: number; readonly objects?: boolean; readonly half?: number; readonly keep?: readonly number[] };
   /**
    * Keep the map's heights (a raised bank, a pool's floor) instead of drawing it flat: the ground under world point
    * (x, y) on `plane` (tile units, fractional) lies at the stage floor, the rest stands up or sinks from it.
