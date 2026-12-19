@@ -233,6 +233,47 @@ describe('actor follows', () => {
     for (let t = 0; t < 12; t++) expect(viewIn(p.frame(t), p.keys.get('pet'))!.tile).toEqual(want);
   });
 
+  it('stands on its one followTile when it is diagonal to him, never on the rocks beside him', () => {
+    // A miner between three rocks: the only open tile is on his corner.
+    const { p } = play({ ...strafe({ followTiles: [[4, 1]] }), steps: [] });
+    const probe = parseScene({ loop: 12, actors: [{ id: 'x', npc: 5, at: [4, 1] }] });
+    if ('error' in probe) throw new Error('parse');
+    const want = createScenePlayer(probe.scene, BOSS, DEFS, 0).frame(1).actors[0]!.tile;
+    for (let t = 0; t < 30; t++) expect(viewIn(p.frame(t), p.keys.get('pet'))!.tile, `tick ${t}`).toEqual(want);
+  });
+
+  it('never stands on blocked floor when every side of him is blocked, walking or put down', () => {
+    const probe = play({ ...strafe(), steps: [] }).p;
+    const home = viewIn(probe.frame(0), probe.keys.get('me'))!.tile;
+    // Rocks on his four sides and on the tile he runs to.
+    const rock = (x: number, y: number): boolean => span(T(x, y), home) === 1 && (x === home.x || y === home.y);
+    const { p } = play(strafe(), { ...BOSS, floor: (x, y) => !rock(x, y) });
+    for (let t = 0; t < 40; t++) {
+      const a = viewIn(p.frame(t), p.keys.get('pet'));
+      expect(a, `tick ${t}`).toBeDefined();
+      expect(p.floor!(a!.tile.x, a!.tile.y), `tick ${t} ${a!.tile.x},${a!.tile.y}`).toBe(true);
+    }
+  });
+
+  it('walks off floor fire round him and keeps off it while it burns', () => {
+    const fire = [[2, 2], [4, 2], [3, 1], [3, 3]].map((at) => ({ at: 4, mapAnim: { id: 1434, at, height: 0 } }));
+    const { p } = play({ ...strafe(), steps: fire });
+    const burning = p.frame(4).mapAnims.map((m) => m.tile);
+    expect(burning).toHaveLength(4);
+    for (let t = 4; t < 7; t++) {
+      const a = viewIn(p.frame(t), p.keys.get('pet'))!;
+      expect(burning.some((b) => on(b, a.tile)), `tick ${t} ${a.tile.x},${a.tile.y}`).toBe(false);
+    }
+  });
+
+  it('is not drawn while no tile near him is clear', () => {
+    const probe = play({ ...strafe(), steps: [] }).p;
+    const home = viewIn(probe.frame(0), probe.keys.get('me'))!.tile;
+    const { p } = play({ ...strafe(), steps: [] }, { ...BOSS, floor: (x, y) => on(T(x, y), home) });
+    for (let t = 0; t < 12; t++) expect(viewIn(p.frame(t), p.keys.get('pet')), `tick ${t}`).toBeUndefined();
+    expect(viewIn(p.frame(3), p.keys.get('me'))).toBeDefined();
+  });
+
   it('refuses a follower that walks itself, follows itself or follows a follower', () => {
     const bad = (s: Record<string, unknown>) => 'error' in parseScene(s);
     expect(bad({ ...strafe(), steps: [{ at: 1, actor: 'pet', move: { to: [0, 0] } }] })).toBe(true);

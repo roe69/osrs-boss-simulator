@@ -13,6 +13,8 @@ import type { SceneFrame } from './stageScene';
  * is out of their reach - the distance is UNVERIFIED), and when he is put down himself (a loop restart, a teleport).
  */
 export const FOLLOW_TELEPORT = 12;
+/** Ticks a floor map anim (fire, dust) counts as a hazard from its start (own value; its seq length is not known here). */
+const FOLLOW_HAZARD_TICKS = 3;
 /** How far round a follower looks for its way (world tiles). */
 const FOLLOW_SEARCH = 24;
 /** Follower ticks kept behind the newest one worked out (the follow camera asks a few either side of now). */
@@ -121,6 +123,8 @@ interface FollowState {
   readonly jump: boolean;
   /** Its owner's client mover at the end of the tick (where he is drawn then), null while he is not shown. */
   readonly mover: Mover | null;
+  /** No clear tile near him: not drawn this tick. */
+  readonly hidden?: boolean;
 }
 
 /** An owner's mover as the renderer runs it (motion.ts): his drawn point, not his tile. */
@@ -223,13 +227,27 @@ export function createFollowPlayer<P extends Player>(base: P): P {
       const ft = fo.solid(l);
       if (ft) held.push({ x: ft.tile.x, y: ft.tile.y, w: ft.w, h: ft.h });
     }
+    // Hazards (fire, a strike's dust, a marked tile) on the floor this tick or the next: walked round where it can,
+    // never a reason to put it down.
+    const hot: Rect[] = [];
+    const nf = bf(t + 1);
+    for (const m of nf.mapAnims) {
+      const st = Math.floor(m.startCycle / CYCLES_PER_TICK);
+      if (m.height === 0 && t >= st - 1 && t < st + FOLLOW_HAZARD_TICKS) hot.push({ x: m.tile.x, y: m.tile.y, w: U, h: U });
+    }
+    for (const k of [...f.marks, ...nf.marks]) hot.push({ x: k.tile.x, y: k.tile.y, w: k.size * U, h: k.size * U });
     fo.list.forEach((fl, i) => {
       const v = viewOf(f, fl.owner), last = prev?.[i];
       const hit = (s: Tile, a: Rect): boolean => s.x < a.x + a.w && s.x + U > a.x && s.y < a.y + a.h && s.y + U > a.y;
-      const free = (s: Tile): boolean => {
+      // The floor, the boss and the scene's locs (a rock, a tree): never stood on, whatever the actors do.
+      const ground = (s: Tile): boolean => {
         for (let x = 0; x < U; x++) for (let y = 0; y < U; y++) if (!fo.open(fl.id, s.x + x, s.y + y)) return false;
-        return !held.some((a) => a.key !== v?.key && hit(s, a)) && !out.some((o) => [o.tile, ...o.steps].some((q) => hit(s, { x: q.x, y: q.y, w: U, h: U })));
+        return !held.some((a) => a.key === undefined && hit(s, a));
       };
+      const free = (s: Tile): boolean => ground(s)
+        && !held.some((a) => a.key !== undefined && a.key !== v?.key && hit(s, a))
+        && !hot.some((a) => hit(s, a))
+        && !out.some((o) => [o.tile, ...o.steps].some((q) => hit(s, { x: q.x, y: q.y, w: U, h: U })));
       if (!v || !viewOf(f, fl.id)) {
         // Not shown (nor is he): it keeps its tile.
         out.push({ tile: last?.tile ?? fl.home, steps: [], jump: false, mover: null });
@@ -242,19 +260,40 @@ export function createFollowPlayer<P extends Player>(base: P): P {
       const ahead = viewOf(bf(t + 1), fl.owner);
       const next = ahead && same(ahead.prevTile, v.tile) ? [...(ahead.steps ?? []), ahead.tile] : [];
       const ownerWas = viewOf(was, fl.owner);
-      if (!last || !ownerWas || jumped(v, ownerWas) || span(last.tile, v.tile) > FOLLOW_TELEPORT) {
-        // Put down beside him: at home where that is beside him (a loop restart), else the side nearest where it was.
+      // Put down beside him: at home where that is beside him (a loop restart), else the side nearest where it was;
+      // with no side clear (rocks round him), the nearest clear tile round him; none = not drawn.
+      const putDown = (): void => {
         const sides = [at(v.tile, -U, 0), at(v.tile, U, 0), at(v.tile, 0, -U), at(v.tile, 0, U)];
         const from = last?.tile ?? fl.home;
         sides.sort((a, b) => Number(!same(a, fl.home)) - Number(!same(b, fl.home)) || span(a, from) - span(b, from));
-        const tile = sides.find(free) ?? last?.tile ?? fl.home;
-        out.push({ tile, steps: [], jump: !!last && !same(tile, last.tile), mover: own.mover });
+        const body = { x: v.tile.x, y: v.tile.y, w: v.size * U, h: v.size * U };
+        let tile = sides.find(free);
+        for (let d = 1; !tile && d <= FOLLOW_SEARCH; d++) {
+          for (let dx = -d; dx <= d; dx++) {
+            for (let dy = -d; dy <= d; dy++) {
+              const c = at(v.tile, dx, dy);
+              if (Math.max(Math.abs(dx), Math.abs(dy)) === d && !hit(c, body) && free(c) && (!tile || span(c, from) < span(tile, from))) tile = c;
+            }
+          }
+        }
+        out.push(tile
+          ? { tile, steps: [], jump: !!last && !last.hidden && !same(tile, last.tile), mover: own.mover }
+          : { tile: last?.tile ?? fl.home, steps: [], jump: false, mover: own.mover, hidden: true });
+      };
+      if (!last || last.hidden || !ownerWas || jumped(v, ownerWas) || span(last.tile, v.tile) > FOLLOW_TELEPORT) {
+        putDown();
         return;
       }
       // His speed this tick: one tile walking, two running; after an exact move it runs.
       const moved = v.forceMove ? 2 : Math.max(v.steps?.length ?? 0, span(v.prevTile, v.tile));
       const budget = U > 1 ? 2 : Math.max(1, Math.min(2, moved));
       const steps = followStep(last.tile, own.start, [...own.drawn, ...(v.steps ?? []), ...next, v.tile], U, budget, free);
+      // Left on ground it cannot stand on (a loc shown on its tile) or under him with no way aside: put down again.
+      const end = steps.at(-1) ?? last.tile;
+      if (!ground(end) || hit(end, { x: v.tile.x, y: v.tile.y, w: v.size * U, h: v.size * U })) {
+        putDown();
+        return;
+      }
       out.push({ tile: steps.at(-1) ?? last.tile, steps, jump: false, mover: own.mover });
     });
     return out;
@@ -288,7 +327,7 @@ export function createFollowPlayer<P extends Player>(base: P): P {
       if (hit) return hit;
       const f = bf(tick);
       const now = stateAt(tick), before = stateAt(tick - 1);
-      const actors = f.actors.map((a) => {
+      const actors = f.actors.filter((a) => !now[petKeys.indexOf(a.key)]?.hidden).map((a) => {
         const i = petKeys.indexOf(a.key);
         if (i < 0) return a;
         const s = now[i]!, p = before[i]!;

@@ -492,7 +492,10 @@ The front boss is never scaled. Orientations are JAU11 (0 south, 512 west, 1024 
   running or after an exact move). It never stands on his tile, a tile he is drawn on that tick or one he steps onto
   the next (it steps aside first), nor on the floor's walls, the boss's footprint, scene locs shown or another
   actor's tiles. When he is put down (a loop restart, a teleport) or is over `FOLLOW_TELEPORT` (12) tiles off, it is
-  put down beside him, on its home side where that is beside him. `at` names the side it starts on. It shows while
+  put down beside him, on its home side where that is beside him, else the nearest clear tile round him (a miner
+  between rocks: his corner); it is put down the same way when it is left on floor it cannot stand on or under him,
+  and is not drawn while no tile within 24 is clear. Floor map anims (height 0, from the tick before they start for
+  3 ticks) and `marks` tiles are walked round where another tile will do. `at` names the side it starts on. It shows while
   its owner does and takes no `move` steps, `path` or `beside`; `followTiles` (up to 256 scene tiles) limits it
   to those tiles (a real place has no floor test).
 - `overhead` puts a prayer icon over the actor's head as the game draws one (the headicon sprite 440, frame by name
