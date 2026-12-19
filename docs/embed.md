@@ -426,7 +426,8 @@ The front boss is never scaled. Orientations are JAU11 (0 south, 512 west, 1024 
   feet 79, jaw 296; the worn items use their female models), `skin` 0..13 and `hair` 0..29 index the game's body colour
   palettes (0 = the colour the kits carry; the repaint covers the whole body, worn items included, as the client's
   does: `src/render/bodyColors.ts`), `style` a hair style 0..56 (table below), `beard` the jaw, which takes the hair
-  colour: male kits 10-17 as 0..7, then 111-117 as 8..14 (-1 = clean shaven, absent = the default one), female kits
+  colour: male kits 10-17 as 0..7, then 111-117 as 8..14 (-1 = clean shaven, kit 14 as 4, the skin-only jaw: every male hair kit's head is open from nose to chin
+  without a jaw; absent = the default one), female kits
   292-306 as 0..14 (absent = 4, kit 296, the skin-only jaw recorded female players wear; the others are beards; -1 = none, which leaves her head
   open from nose to chin). Everyday clothes are the game's selectable body kits, worn where no item
   covers them, the original kits first and later ones after them in kit id order:

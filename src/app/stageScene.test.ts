@@ -246,7 +246,8 @@ describe('player look', () => {
     expect(f.kits).toEqual([47, 296, 56, 61, 67, 70, 79]);
     expect(f.colors).toEqual([7, 0, 0, 0, 3]);
     const m = sceneAppearance([], DEFS, 808, { style: 4, beard: -1 });
-    expect(m.kits).toEqual([4, -1, 18, 26, 33, 36, 42]);
+    // Clean shaven is the skin-only jaw 14: a male head with no jaw is open from nose to chin.
+    expect(m.kits).toEqual([4, 14, 18, 26, 33, 36, 42]);
     expect(sceneAppearance([], DEFS, 808).colors).toEqual([0, 0, 0, 0, 0]);
   });
   it('keeps the original hair styles and adds the later ones after them, loading only the ones named', () => {

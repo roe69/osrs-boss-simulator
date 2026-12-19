@@ -91,7 +91,7 @@ export interface SceneActor {
 /**
  * A player's body: `female` the female body kits; `skin` 0..13, `hair` 0..29 the game's colour palette indices (0 =
  * the default); `style` a hair style (male 0..9, female 0..10); `beard` the jaw, male 0..14 (omit = the default one,
- * -1 = clean shaven) or female 0..14 (omit = 4, the skin-only jaw; -1 = none). Everyday clothes are the game's body kits, worn where no
+ * -1 = clean shaven, the skin-only jaw 4) or female 0..14 (omit = 4, the skin-only jaw; -1 = none). Everyday clothes are the game's body kits, worn where no
  * item covers them: `torso` (0..19), `arms` (0..16), `hands` (0..1), `legs` (0..21), `feet` (0..1); their colours `torsoColor` / `legsColor` 0..28 and `feetColor` 0..5 are the character
  * creator's palettes (0 = the default).
  */
@@ -466,8 +466,11 @@ const LOOK_KITS = [
  * closes it (the other female jaws are beards in the hair colour).
  */
 const FEMALE_PLAIN_JAW = 4;
+/** Clean shaven = kit 14, the skin-only male jaw: every male hair kit's head is open from nose to chin too. */
+const MALE_PLAIN_JAW = 4;
 const jawKit = (l: SceneLook): number | undefined =>
-  l.beard === undefined ? (l.female ? FEMALE_JAW[FEMALE_PLAIN_JAW] : undefined) : l.beard < 0 ? -1 : (l.female ? FEMALE_JAW : MALE_BEARD)[l.beard]!;
+  l.beard === undefined ? (l.female ? FEMALE_JAW[FEMALE_PLAIN_JAW] : undefined)
+    : l.beard < 0 ? (l.female ? -1 : MALE_BEARD[MALE_PLAIN_JAW]!) : (l.female ? FEMALE_JAW : MALE_BEARD)[l.beard]!;
 /** The kits a look names itself (hair, jaw, parts), for the manifest. */
 const lookKits = (l: SceneLook): number[] => {
   const parts = l.female ? FEMALE_PARTS : MALE_PARTS;
