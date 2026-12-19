@@ -71,8 +71,7 @@ code).
 - Clicking the front boss opens `Set up fight`; clicking another visible boss turns the ring to it.
 - Hero text at the top left: the boss's group name as a small letter-spaced kicker, the boss name large in a
   serif small-caps face, its subtitle and combat level in a muted line (cross-fading as the front boss changes),
-  with a build that has the fight counter a smaller muted line under it ("12 fights simulated, 3,456 across every
-  boss": fights started by everyone, on every page built with the same counter; each card's tooltip adds its
+  with a build that has the fight counter a smaller muted line under it ("12 simulated, 3,456 total": fights started by everyone, on every page built with the same counter; each card's tooltip adds its
   boss's count), then `Set up fight` (the setup modal, after the variant chooser for a boss with phases; also Enter) and
   `Quick start` (starts at once with the last setup, as the Encounters dialog's `Enter`).
 - Dock along the bottom: a square portrait card per boss (each drawn once at boot behind the loading screen, on

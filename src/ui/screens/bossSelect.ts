@@ -60,9 +60,9 @@ export interface FightCounts {
 /** "1 fight", "12,345 fights". */
 export const fightsText = (n: number): string => `${n.toLocaleString('en-US')} ${n === 1 ? 'fight' : 'fights'}`;
 
-/** The hero's count line for a boss: "12 fights simulated, 3,456 across every boss". */
+/** The hero's count line for a boss: "12 simulated, 3,456 total". */
 export function countLine(counts: FightCounts, id: string): string {
-  return `${fightsText(counts.bosses[id] ?? 0)} simulated, ${counts.total.toLocaleString('en-US')} across every boss`;
+  return `${(counts.bosses[id] ?? 0).toLocaleString('en-US')} simulated, ${counts.total.toLocaleString('en-US')} total`;
 }
 
 /** localStorage key of the front boss. */
