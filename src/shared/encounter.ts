@@ -6,6 +6,7 @@ import type { HitRoll, HitSpec, IncomingHit, NpcSpawn, NpcState, NpcTransform, P
 import type { InputPacket } from './input';
 import type { ActorRef, Tile, TickNo } from './types';
 import type { SimAddon } from './addon';
+import type { PracticeCue } from './scene';
 
 /** A loc an encounter adds at runtime. Collision follows the loc def (interact type, size, shape). */
 export interface DynamicLoc {
@@ -397,6 +398,8 @@ export interface EncounterInstance {
   status(ctx: EncounterContext): 'running' | 'won' | 'lost';
   /** Practice panel / Actions menu. */
   practice?(actionId: string, ctx: EncounterContext): void;
+  /** An optional timing cue projected onto the arena by the practice overlay. */
+  practiceCue?(): PracticeCue | undefined;
   /** A packet before the engine applies it; true = consumed (not applied). */
   onPacket?(packet: InputPacket, ctx: EncounterContext): boolean;
   /**

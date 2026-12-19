@@ -109,6 +109,11 @@ export function createOverlayLayer(
     draw(snap, anchors, marks = [], withItems = true, extra = null) {
       const items = withItems && addon?.drawOverlay ? snap.overlay ?? [] : [];
       const said = withItems ? snap.actors.filter((a) => a.overheadText) : [];
+      const cue = withItems ? snap.practiceCue : undefined;
+      if (cue) marks = [...marks, {
+        tile: cue.tile, stroke: cue.ready ? '#a8ff7d' : '#ffe39f',
+        fill: cue.ready ? '#38891b65' : '#a7823155', width: 2, label: cue.text,
+      }];
       if (!drawn && items.length === 0 && said.length === 0 && marks.length === 0 && !extra) return;
       const dpr = fit();
       g.setTransform(1, 0, 0, 1, 0, 0);
@@ -132,6 +137,11 @@ export function createOverlayLayer(
             drawOverlayText(g, m.label, c.x, c.y + 4, m.stroke);
           }
         }
+      }
+      if (cue?.clock) {
+        const { actor, action, ticks, special } = cue.clock;
+        const anchor = anchors.get(actor);
+        if (anchor?.visible) drawOverlayText(g, `${action} in ${ticks}`, anchor.head.x, anchor.head.y - 16, special ? '#ffe39f' : '#fff');
       }
       if (items.length > 0) {
         g.save();

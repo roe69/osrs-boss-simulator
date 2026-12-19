@@ -79,12 +79,13 @@ export function npcIndex(key: ActorKey): number | null {
 
 /** Fallback ops when the def is not loaded: Attack as op 2 (index 1), as on most combat npcs. */
 const DEFAULT_NPC_OPS: readonly (string | null)[] = [null, 'Attack', null, null, null];
+const encounterTeammate = (actor: ActorView): boolean => actor.kind === 'npc' && actor.appearance !== undefined && actor.attackable === false;
 
 function npcEntries(actor: ActorView, deps: MenuDeps): { ops: MenuEntry[]; examine: MenuEntry } | null {
   const index = npcIndex(actor.key);
   if (index === null) return null;
   const def = actor.npcId !== undefined ? deps.npcDef(actor.npcId) : undefined;
-  const ops = def?.ops ?? DEFAULT_NPC_OPS;
+  const ops = encounterTeammate(actor) ? [] : def?.ops ?? DEFAULT_NPC_OPS;
   const base = { target: actor.name, targetColor: 'npc' as const, level: actor.combatLevel > 0 ? actor.combatLevel : undefined };
   const out: MenuEntry[] = [];
   ops.forEach((op, i) => {
@@ -172,7 +173,7 @@ export function buildUseMenu(ctx: MenuContext, deps: MenuDeps, use: UseTarget): 
   for (const key of ctx.actors) {
     const a = byKey.get(key);
     const index = a && !a.dead && a.kind === 'npc' ? npcIndex(key) : null;
-    if (!a || index === null || !sel) continue;
+    if (!a || index === null || !sel || encounterTeammate(a)) continue;
     out.push({
       option: 'Use', target: `${name}${colTag('#ffffff')} -> ${colTag('#ffff00')}${a.name}`, targetColor: 'item',
       level: a.combatLevel > 0 ? a.combatLevel : undefined,
@@ -197,7 +198,7 @@ export function buildCastMenu(ctx: MenuContext, deps: MenuDeps, target: { select
   for (const key of ctx.actors) {
     const a = byKey.get(key);
     const index = a && !a.dead && a.kind === 'npc' ? npcIndex(key) : null;
-    if (!a || index === null || spell === null) continue;
+    if (!a || index === null || spell === null || encounterTeammate(a)) continue;
     const ops = (a.npcId !== undefined ? deps.npcDef(a.npcId)?.ops : undefined) ?? DEFAULT_NPC_OPS;
     if (!ops.includes('Attack')) continue;
     out.push({

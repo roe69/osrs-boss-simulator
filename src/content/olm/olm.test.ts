@@ -8,12 +8,15 @@ import { createEngine, createItemTables } from '../../engine';
 import { collisionFromMask } from '../../engine/collision';
 import { NO_ASSETS } from '../../engine/state';
 import { loadout } from '../../engine/enginetest';
+import { createRecorder, decodeRecording, encodeRecording, stateHash } from '../../replay/recording';
+import { createReplayRunner } from '../../replay/runner';
 import {
   AUTO_PROJ, BOMB, SOUND_RANGE, SPHERE_FLIGHTS, CHAMBER, CHEST, CLAW_SEQ, EXIT, FALL, FALLING, FIRE_WALL, FIRST_ACTION, FIRST_RISE, HEAD_SEQ, LOC, MSG, NPC, PARTS,
-  POWER_MESSAGE, RAIN, RISE, RISES, SIPHON, SOUND, SOURCE, SPOT, SPOT_HEIGHT, START_HEIGHT, SWAP_MSG, cheb, fireSpreadSlope, splatDelay,
+  POWER_MESSAGE, RAIN, REGROW_TICKS, RISE, RISES, SIPHON, SOUND, SOURCE, SPOT, SPOT_HEIGHT, START_HEIGHT, SWAP, SWAP_MSG, cheb, fireSpreadSlope, splatDelay,
   zoneRange,
 } from './data';
 import type { OlmState } from './fight';
+import { DRAGON_WARHAMMER, FINISH_TOGETHER_HP } from './trio';
 import { olmEncounter } from '.';
 
 /** The chamber floor open, every other tile blocked (no los blocking: the npcs stand in the wall). */
@@ -31,12 +34,12 @@ function chamber() {
 type Inst = EncounterInstance & { state: OlmState };
 const PLAIN = { spheres: false, phaseSpecials: false, crystalRain: false };
 
-function start(options: EncounterOptions = {}, seed = 1) {
+function start(options: EncounterOptions = {}, seed = 1, gear = loadout()) {
   let inst!: Inst;
   let ctx!: Parameters<Encounter['create']>[0];
   const enc: Encounter = { ...olmEncounter, create: (c) => ((ctx = c), (inst = olmEncounter.create(c) as Inst)) };
   const engine = createEngine();
-  engine.start({ encounter: enc, options, loadout: loadout(), collision: chamber(), items: createItemTables(), assets: NO_ASSETS, seed });
+  engine.start({ encounter: enc, options, loadout: gear, collision: chamber(), items: createItemTables(), assets: NO_ASSETS, seed });
   const reports: TickReport[] = [];
   const run = (n: number, packets: (t: number) => InputPacket[] = () => []): void => {
     for (let i = 0; i < n; i++) reports.push(engine.runTick(packets(engine.world.tick + 1)));
@@ -53,6 +56,439 @@ function start(options: EncounterOptions = {}, seed = 1) {
 const FRONT = { x: 3232, y: 5740, plane: 0 };
 const ticksOf = (s: OlmState, what: string | RegExp): number[] =>
   s.log.filter((l) => (typeof what === 'string' ? l.what === what : what.test(l.what))).map((l) => l.tick);
+
+describe('normal trio', () => {
+  it('packs a warhammer for a manual opening spec in every trio setup', () => {
+    for (const variant of olmEncounter.info.variants!.list.filter((v) => v.value !== 'Solo')) {
+      for (const preset of variant.presets!) expect(preset.inventory.some((item) => item?.id === 13576)).toBe(true);
+    }
+  });
+
+  it.each(['West', 'East'] as const)('opens each hand phase with one melee-hand warhammer spec starting %s', (firstSide) => {
+    let successful = 0;
+    for (const action of ['rise1', 'rise2', 'last']) {
+      const f = start({ ...PLAIN, role: 'Mage', firstSide, invincible: true });
+      f.inst.practice!(action, f.ctx);
+      f.until(() => f.s.stage === 'fight');
+      const hand = f.s.left!;
+      const startingDefence = hand.defence;
+      f.until(() => f.engine.world.tick === f.s.firstAction + 7);
+      const hammer = f.events().find((e) => e.kind === 'hit' && e.label === 'AI Melee warhammer');
+      expect(hammer).toMatchObject({ style: 'melee', target: { kind: 'npc', index: hand.index } });
+      if (hammer?.kind === 'hit') {
+        expect(hammer.tick).toBeLessThanOrEqual(f.s.firstAction + 4);
+        if (hammer.damage > 0) successful++;
+        expect(hand.defence).toBe(startingDefence - (hammer.damage > 0 ? Math.floor(startingDefence * 0.3) : 0));
+      }
+      f.run(20);
+      expect(f.events().filter((e) => e.kind === 'hit' && e.label === 'AI Melee warhammer')).toHaveLength(1);
+    }
+    expect(successful).toBeGreaterThan(0);
+  });
+
+  it('leaves the opening spec to the player when they are Melee', () => {
+    const f = start({ ...PLAIN, role: 'Melee', trioSet: 'Mage' });
+    f.until(() => f.engine.world.tick === f.s.firstAction + 12);
+    expect(f.events().filter((e) => e.kind === 'hit' && e.label === 'AI Melee warhammer')).toEqual([]);
+    expect(f.s.left!.hp).toBe(f.s.left!.maxHp);
+  });
+
+  it('supplies arrows in the melee and mage setups for their final-phase bow switch', () => {
+    for (const preset of olmEncounter.info.presets.filter((p) => p.equipment.weapon?.id !== 20997)) {
+      expect(preset.inventory.some((item) => item?.id === 20997)).toBe(true);
+      expect(preset.equipment.ammo).toEqual(expect.objectContaining({ id: 11212, qty: expect.any(Number) }));
+    }
+  });
+
+  it('keeps legacy Olm recordings on the solo encounter', () => {
+    const legacy = start(PLAIN);
+    const solo = start({ ...PLAIN, role: 'Solo' });
+    legacy.run(80);
+    solo.run(80);
+    expect(stateHash(legacy.engine.world)).toBe(stateHash(solo.engine.world));
+  });
+
+  it.each([
+    ['Head Runner', ['Mage', 'Melee']], ['Mage', ['Head Runner', 'Melee']], ['Melee', ['Head Runner', 'Mage']],
+  ] as const)('fills the other two roles when the player chooses %s', (role, teammates) => {
+    const f = start({ ...PLAIN, role, clench: false });
+    expect(olmEncounter.info.variants?.list.some((v) => v.value === role)).toBe(true);
+    f.until(() => f.s.stage === 'fight');
+    const allies = f.engine.world.npcs.filter((n) => n.spawn.name.startsWith('AI '));
+    expect(allies.map((n) => n.spawn.name.slice(3))).toEqual(teammates);
+    expect(allies.every((n) => n.spawn.attackable === false && n.spawn.blocksNpcs === false)).toBe(true);
+    expect(f.s.left!.maxHp).toBeGreaterThan(600);
+    f.run(20);
+    expect(f.s.right!.hp).toBeLessThan(f.s.right!.maxHp);
+  });
+
+  it.each([
+    ['Mage', 'West', 5741, 'R'], ['Mage', 'East', 5739, 'R'],
+    ['Melee', 'West', 5739, 'L'], ['Melee', 'East', 5741, 'L'],
+  ] as const)('sets and skips on the four-tick window as %s facing %s', (role, firstSide, across, facing) => {
+    const f = start({ ...PLAIN, role, firstSide, clench: false });
+    f.until(() => f.engine.world.tick === f.s.firstAction + 8);
+    expect(f.s.facing).toBe(facing);
+    expect(ticksOf(f.s, /^auto /)).toEqual([f.s.firstAction, f.s.firstAction + 8]);
+    f.place({ ...f.engine.world.player.tile, y: across });
+    f.run(4);
+    expect(ticksOf(f.s, 'burst consumed')).toEqual([f.s.firstAction + 12]);
+    expect(ticksOf(f.s, 'burst')).toEqual([]);
+  });
+
+  it.each([
+    ['Mage', 'West', 5739, 5741], ['Mage', 'East', 5741, 5739],
+    ['Melee', 'West', 5741, 5739], ['Melee', 'East', 5739, 5741],
+  ] as const)('holds the runner until the %s set is confirmed on the %s wall in each hand phase', (role, firstSide, firstHome, firstAcross) => {
+    for (const [wave, action] of ['rise1', 'rise2', 'last'].entries()) {
+      const f = start({ ...PLAIN, role, trioSet: role, firstSide, skipOverlay: true, clench: false });
+      f.inst.practice!(action, f.ctx);
+      f.until(() => f.engine.world.tick === f.s.firstAction + 7);
+      const runner = f.engine.world.npcs.find((n) => n.spawn.name === 'AI Head Runner')!;
+      const home = wave === 1 ? firstAcross : firstHome;
+      const across = wave === 1 ? firstHome : firstAcross;
+      expect(runner.tile.y).toBe(home);
+      expect(f.engine.snapshot().practiceCue?.ready).toBeUndefined();
+      f.run(1);
+      expect(runner.tile.y).toBe(across);
+      expect(f.engine.snapshot().practiceCue).toMatchObject({ text: 'Cross now', ready: true });
+      const x = f.engine.world.player.tile.x;
+      f.run(4, (tick) => tick === f.s.firstAction + 9 ? [{ kind: 'walk', x, y: across, ctrl: false, t: tick, frameId: tick }] : []);
+      expect(ticksOf(f.s, 'burst consumed')).toEqual([f.s.firstAction + 12]);
+    }
+  });
+
+  it('tells the player on Head Runner to hold mage side until the set is confirmed', () => {
+    const f = start({ ...PLAIN, role: 'Head Runner', trioSet: 'Mage', skipOverlay: true, clench: false });
+    f.until(() => f.engine.world.tick === f.s.firstAction + 7);
+    expect(f.engine.snapshot().practiceCue).toMatchObject({ text: 'Hold mage side', tile: { y: 5739 } });
+    f.run(1);
+    expect(f.engine.snapshot().practiceCue).toMatchObject({ text: 'Run here', tile: { y: 5741 } });
+  });
+
+  it.each(['Mage', 'Melee'] as const)('casts the special if %s leaves late', (role) => {
+    const f = start({ ...PLAIN, role, skipOverlay: true, clench: false });
+    f.until(() => f.engine.world.tick === f.s.firstAction + 12);
+    expect(ticksOf(f.s, 'burst')).toEqual([f.s.firstAction + 12]);
+    expect(ticksOf(f.s, 'burst consumed')).toEqual([]);
+    expect(f.s.bursts.length).toBeGreaterThan(0);
+  });
+
+  it.each(['Mage', 'Melee'] as const)('catches up an auto and casts the special when %s and the runner both leave early', (role) => {
+    const f = start({ ...PLAIN, role, clench: false });
+    f.until(() => f.engine.world.tick === f.s.firstAction + 7);
+    const across = role === 'Mage' ? 5741 : 5739;
+    f.place({ ...f.engine.world.player.tile, y: across });
+    const runner = f.engine.world.npcs.find((n) => n.spawn.name === 'AI Head Runner')!;
+    f.ctx.moveNpc(runner, { ...runner.tile, y: across }, 'teleport');
+    f.run(5);
+    expect(ticksOf(f.s, /^auto /)).toEqual([f.s.firstAction, f.s.firstAction + 12]);
+    expect(ticksOf(f.s, 'burst')).toEqual([f.s.firstAction + 12]);
+  });
+
+  it.each([
+    ['Mage', 'L', 'AI Melee', 5746], ['Melee', 'R', 'AI Mage', 5734],
+  ] as const)('keeps the non-skipping teammate home when the %s skipper gets the wrong set', (role, wrongFacing, teammate, y) => {
+    const f = start({ ...PLAIN, role, trioSet: role, skipOverlay: true, clench: false, invincible: true });
+    f.until(() => f.engine.world.tick === f.s.firstAction + 7);
+    const mate = f.engine.world.npcs.find((n) => n.spawn.name === teammate)!;
+    const home = mate.tile;
+    expect(home.y).toBe(y);
+    f.s.facing = wrongFacing;
+    f.run(2);
+    expect(mate.tile).toEqual(home);
+    expect(f.engine.snapshot().practiceCue?.ready).toBeUndefined();
+  });
+
+  it('offers a single Mage or Melee skipping role independently of the player role', () => {
+    expect(olmEncounter.info.options.find((option) => option.id === 'trioSet')).toMatchObject({
+      label: 'Skipping role', choices: ['Mage', 'Melee'], default: 'Mage',
+    });
+    const f = start({ ...PLAIN, role: 'Mage', trioSet: 'Melee', skipOverlay: true, clench: false, invincible: true });
+    f.until(() => f.engine.world.tick === f.s.firstAction + 12);
+    expect(ticksOf(f.s, 'burst consumed')).toEqual([f.s.firstAction + 12]);
+    expect(f.engine.snapshot().practiceCue?.text).toBe('Hold mage side');
+  });
+
+  it.each(['West', 'East'] as const)('casts from the far melee side and kills mage first in the first two phases, starting %s', (firstSide) => {
+    const f = start({ ...PLAIN, role: 'Mage', firstSide, clawSpecials: false, invincible: true });
+    for (const rise of [0, 1]) {
+      f.until(() => f.s.rise === rise && f.s.stage === 'rising');
+      const ally = f.engine.world.npcs.find((n) => n.spawn.name === 'AI Melee')!;
+      const west = f.s.side === 'W';
+      const castingTile = { x: west ? 3228 : 3237, y: west ? 5746 : 5734, plane: 0 };
+      f.until(() => f.s.rise === rise && f.s.stage === 'fight');
+      const mage = f.s.right!;
+      const melee = f.s.left!;
+      f.until(() => ally.tile.x === castingTile.x && ally.tile.y === castingTile.y && ally.spawn.appearance?.worn.weapon === 22323, 30);
+      f.ctx.setNpcHp(mage, 90);
+      f.until(() => mage.dead, 80);
+      const hammer = f.events().find((e) => e.kind === 'hit' && e.label === 'AI Melee warhammer' && e.target.kind === 'npc' && e.target.index === melee.index);
+      expect(hammer).toBeDefined();
+      expect(melee.maxHp - melee.hp).toBe(hammer?.kind === 'hit' ? hammer.damage : 0);
+      expect(f.events()).toContainEqual(expect.objectContaining({ kind: 'hit', label: 'AI Melee', style: 'magic', target: { kind: 'npc', index: mage.index } }));
+      f.ctx.setNpcHp(melee, 90);
+      f.until(() => melee.dead, 80);
+      expect(ally.spawn.appearance?.worn.weapon).toBe(22325);
+      expect(f.s.stage).toBe('fight');
+    }
+    f.until(() => f.s.rise === 2 && f.s.stage === 'fight');
+    expect(ticksOf(f.s, 'fall')).toHaveLength(2);
+  });
+
+  it.each(['West', 'East'] as const)('cues and consumes consecutive claw specials for Mage starting %s', (firstSide) => {
+    const f = start({ ...PLAIN, role: 'Mage', firstSide, skipOverlay: true, clench: false, invincible: true });
+    const startTile = f.engine.world.player.tile;
+    const across = { ...startTile, y: firstSide === 'West' ? 5741 : 5739 };
+    for (const [slot, name] of [[12, 'burst'], [28, 'lightning'], [44, 'swap']] as const) {
+      f.until(() => f.engine.world.tick === f.s.firstAction + slot - 4);
+      expect(f.engine.snapshot().practiceCue).toEqual({
+        text: 'Cross now', tile: across, ready: true,
+        clock: { actor: f.s.head!.key, action: ({ burst: 'Crystal burst', lightning: 'Lightning', swap: 'Portals' })[name], ticks: 4, special: true },
+      });
+      f.run(4, (tick) => tick === f.s.firstAction + slot - 3 ? [{ kind: 'walk', x: across.x, y: across.y, ctrl: false, t: tick, frameId: tick }] : []);
+      expect(ticksOf(f.s, `${name} consumed`)).toEqual([f.s.firstAction + slot]);
+      expect(ticksOf(f.s, name)).toEqual([]);
+      expect(f.engine.snapshot().practiceCue?.tile).toEqual(startTile);
+      if (name === 'burst') f.inst.practice!('killRight', f.ctx);
+      f.run(1, (tick) => [{ kind: 'walk', x: startTile.x, y: startTile.y, ctrl: false, t: tick, frameId: tick }]);
+    }
+  });
+
+  it('keeps the melee skip available after the mage hand dies', () => {
+    const f = start({ ...PLAIN, role: 'Melee', skipOverlay: true, clench: false, invincible: true });
+    const home = f.engine.world.player.tile;
+    f.until(() => f.engine.world.tick === f.s.firstAction + 8);
+    f.inst.practice!('killRight', f.ctx);
+    f.place({ ...home, y: 5739 });
+    f.run(4);
+    expect(ticksOf(f.s, 'burst consumed')).toEqual([f.s.firstAction + 12]);
+  });
+
+  it('keeps skip cues off by default and outside the trio hand phases', () => {
+    const off = start({ ...PLAIN, role: 'Mage' });
+    const solo = start({ ...PLAIN, role: 'Solo', skipOverlay: true });
+    const enabled = start({ ...PLAIN, role: 'Mage', skipOverlay: true });
+    for (const f of [off, solo, enabled]) f.run(23);
+    expect(off.engine.snapshot().practiceCue).toBeUndefined();
+    expect(solo.engine.snapshot().practiceCue).toBeUndefined();
+    expect(enabled.engine.snapshot().practiceCue?.ready).toBe(true);
+    enabled.inst.practice!('final', enabled.ctx);
+    enabled.until(() => enabled.s.stage === 'final');
+    expect(enabled.engine.snapshot().practiceCue).toBeUndefined();
+  });
+
+  it('marks the middle tile before the mage-set auto on flame phases', () => {
+    const f = start({ ...PLAIN, role: 'Mage', skipOverlay: true, phaseSpecials: true, firstPower: 'Flame' });
+    f.until(() => f.engine.world.tick === f.s.firstAction + 4);
+    const home = f.engine.world.player.tile;
+    const middle = { ...home, y: 5740 };
+    expect(f.engine.snapshot().practiceCue).toMatchObject({ text: 'Hold middle', tile: middle });
+    f.place(middle);
+    f.run(4);
+    expect(f.engine.snapshot().practiceCue).toMatchObject({ text: 'Cross now', tile: { ...home, y: 5741 } });
+  });
+
+  it('keeps the runner in its lane while helping lower melee hand in phase three', () => {
+    const f = start({ ...PLAIN, role: 'Mage', skipOverlay: true, invincible: true });
+    f.inst.practice!('last', f.ctx);
+    f.until(() => f.engine.world.tick === f.s.firstAction + 8);
+    const runner = f.engine.world.npcs.find((n) => n.spawn.name === 'AI Head Runner')!;
+    const lane = { x: 3232, y: 5741, plane: 0 };
+    expect(runner.tile).toEqual(lane);
+    f.ctx.setNpcHp(f.s.right!, 75);
+    f.run(1);
+    expect(runner.tile).toEqual(lane);
+  });
+
+  it.each([['Mage', 5741], ['Melee', 5739]] as const)('has the %s AI skip twice while the player runs the head', (trioSet, across) => {
+    const f = start({ ...PLAIN, role: 'Head Runner', trioSet, clench: false, invincible: true });
+    const startTile = f.engine.world.player.tile;
+    f.until(() => f.engine.world.tick === f.s.firstAction + 4);
+    for (const [special, name] of [[12, 'burst'], [28, 'lightning']] as const) {
+      f.place({ ...startTile, y: across });
+      f.until(() => f.engine.world.tick === f.s.firstAction + special);
+      expect(ticksOf(f.s, `${name} consumed`)).toEqual([f.s.firstAction + special]);
+      f.place(startTile);
+      f.run(8);
+    }
+  });
+
+  it.each([
+    ['West', { x: 3228, y: 5743, plane: 0 }], ['East', { x: 3237, y: 5737, plane: 0 }],
+  ] as const)('sends portal partners to the melee thumb on the %s wall', (firstSide, thumb) => {
+    const f = start({ ...PLAIN, role: 'Mage', firstSide, skipOverlay: true, clench: false, invincible: true });
+    f.until(() => f.s.teamSwap !== null);
+    const swap = f.s.teamSwap!;
+    expect(new Set(swap.pair).size).toBe(2);
+    expect(swap.meet).toEqual(thumb);
+    expect(swap.pair).toContain('player');
+    expect(f.engine.snapshot().practiceCue).toMatchObject({ text: 'Meet at thumb', tile: thumb, clock: { ticks: SWAP.teleport } });
+    f.run(SWAP.teleport - 1, (tick) => tick === ticksOf(f.s, 'swap')[0]! + 1
+      ? [{ kind: 'walk', x: thumb.x, y: thumb.y, ctrl: false, t: tick, frameId: tick }] : []);
+    expect(f.engine.world.player.tile).toEqual(thumb);
+    for (const target of swap.pair) if (target !== 'player') expect(target.tile).toEqual(thumb);
+    f.run(2);
+    expect(f.s.teamSwap).toBeNull();
+    expect(f.events().filter((e) => e.kind === 'hit' && e.label === 'Great Olm swap')).toEqual([]);
+  });
+
+  it('uses the melee thumb for an unpaired portal in trio mode', () => {
+    const f = start({ ...PLAIN, role: 'Mage', firstSide: 'West', skipOverlay: true, clench: false, invincible: true });
+    for (const mate of f.engine.world.npcs.filter((n) => n.spawn.name.startsWith('AI '))) {
+      f.ctx.damageNpc(mate, mate.hp, { kind: 'player', pid: 0 });
+    }
+    f.until(() => f.s.portal !== null);
+    expect(f.s.portal?.tile).toEqual({ x: 3228, y: 5743, plane: 0 });
+    expect(f.engine.snapshot().practiceCue).toMatchObject({ text: 'Meet at thumb', tile: f.s.portal!.tile });
+  });
+
+  it('holds the low claw in phase three and switches both allies to ranged for the head', () => {
+    const f = start({ ...PLAIN, role: 'Head Runner', clench: false, clawSpecials: false, invincible: true });
+    f.inst.practice!('last', f.ctx);
+    f.until(() => f.s.stage === 'fight');
+    const melee = f.s.left!;
+    const mage = f.s.right!;
+    f.ctx.setNpcHp(melee, 76);
+    f.run(20);
+    expect(melee.hp).toBe(75);
+    expect(mage.hp).toBeGreaterThan(75);
+    f.ctx.setNpcHp(mage, 55);
+    f.until(() => f.s.stage === 'final', 150);
+    const [first, second] = ticksOf(f.s, /^(left|right) dies$/);
+    expect(second! - first!).toBeLessThan(REGROW_TICKS);
+    f.until(() => f.s.head!.hp < f.s.head!.maxHp, 30);
+    expect(f.engine.snapshot().actors.filter((a) => a.name.startsWith('AI ')).map((a) => a.appearance?.worn.weapon)).toEqual([20997, 20997]);
+  });
+
+  it('clears both early hand phases and the full head health pool sooner with the upgraded AI', () => {
+    const f = start({ ...PLAIN, role: 'Mage', olmAutos: false, clawSpecials: false });
+    const handTicks: number[] = [];
+    for (const rise of [0, 1]) {
+      f.until(() => f.s.rise === rise && f.s.stage === 'fight');
+      const started = f.engine.world.tick;
+      f.until(() => f.s.leftDead && f.s.rightDead, 800);
+      handTicks.push(f.engine.world.tick - started);
+    }
+
+    f.inst.practice!('final', f.ctx);
+    f.until(() => f.s.stage === 'final');
+    const started = f.engine.world.tick;
+    f.until(() => f.s.won, 450);
+    const headTicks = f.engine.world.tick - started;
+    const timings = `AI-only ticks: phase 1 ${handTicks[0]}, phase 2 ${handTicks[1]}, head ${headTicks}`;
+    expect(Math.max(...handTicks), timings).toBeLessThanOrEqual(360);
+    expect(headTicks, timings).toBeLessThanOrEqual(220);
+  });
+
+  it('runs past the threatened rows before a hand-phase flame wall closes', () => {
+    const f = start({ ...PLAIN, role: 'Melee', trioSet: 'Melee' });
+    f.until(() => f.s.stage === 'fight');
+    const mage = f.engine.world.npcs.find((n) => n.spawn.name === 'AI Mage')!;
+    const row = mage.tile.y;
+    f.s.fireTrap = { row, until: f.engine.world.tick + FIRE_WALL.end };
+    f.run(1);
+    expect(Math.abs(mage.tile.y - row)).toBeGreaterThan(1);
+  });
+
+  it('runs through the first tile to escape the full crystal splash in the head phase', () => {
+    const f = start({ ...PLAIN, role: 'Mage', trioSet: 'Mage', invincible: true });
+    f.inst.practice!('final', f.ctx);
+    f.until(() => f.s.stage === 'final');
+    const allies = f.engine.world.npcs.filter((n) => n.spawn.name.startsWith('AI '));
+    const marked = allies.map(({ tile }) => tile);
+    for (const tile of marked) f.s.rain.push({ tile, at: f.engine.world.tick + 2 });
+    f.run(1);
+    for (const [i, ally] of allies.entries()) {
+      expect(cheb(ally.tile, marked[i]!)).toBe(2);
+      expect(marked.every((tile) => cheb(ally.tile, tile) > 1)).toBe(true);
+    }
+  });
+
+  it.each(['Mage', 'Melee'] as const)('completes an overlay-guided %s practice run with both teammates alive', (role) => {
+    const f = start({ role, trioSet: role, skipOverlay: true, invincible: true, quickPrayersOn: true, prepot: true },
+      1, olmEncounter.info.variants!.list.find((variant) => variant.value === role)!.presets![0]!);
+    const beforeMageHandDies = new Set<number>();
+    const afterMageHandDies = new Set<number>();
+    let usedSpecOnRise = -1;
+    for (let i = 0; i < 1800 && !f.s.won; i++) {
+      const cue = f.engine.snapshot().practiceCue;
+      const player = f.engine.world.player;
+      const { x, y } = player.tile;
+      const logs = f.s.log.length;
+      f.run(1, (tick) => {
+        const time = { t: tick, frameId: tick };
+        if (tick === 1) {
+          // Leave room for the off-hand when equipping a two-handed weapon.
+          const slot = player.inventory.findIndex((item) => item?.id === 13441);
+          return [{ kind: 'inv', slot, obj: 13441, op: 2, ...time }];
+        }
+        const attack = (npc: NpcState, weapon: number, special = false): InputPacket[] => {
+          const slot = player.inventory.findIndex((item) => item?.id === weapon);
+          return [
+            ...(slot < 0 ? [] : [{ kind: 'inv', slot, obj: weapon, op: 2, ...time } as const]),
+            ...(special ? [{ kind: 'spec', ...time } as const] : []),
+            { kind: 'opnpc', index: npc.index, op: 2, ...time },
+          ];
+        };
+        const move = cue?.tile;
+        if (move && (move.x !== x || move.y !== y)) return [{ kind: 'walk', x: move.x, y: move.y, ctrl: false, ...time }];
+        if (f.s.stage === 'final') return attack(f.s.head!, 20997);
+        if (f.s.stage !== 'fight') return [];
+        const { left, right, rise, rightDead } = f.s;
+        if (role === 'Melee' && cue?.ready) return [];
+        if (role === 'Melee' && rise !== usedSpecOnRise && left && player.specEnergy >= 500 && tick <= f.s.firstAction + 4) {
+          usedSpecOnRise = rise;
+          return attack(left, DRAGON_WARHAMMER, true);
+        }
+        if (role === 'Melee' && left && !left.dead && (rightDead || rise === RISES - 1)) {
+          if (!rightDead && left.hp <= FINISH_TOGETHER_HP && right!.hp > FINISH_TOGETHER_HP) return attack(right!, 22323);
+          return f.s.heal ? [] : attack(left, 22325);
+        }
+        if (rise === RISES - 1 && (right?.hp ?? 0) <= FINISH_TOGETHER_HP && (left?.hp ?? 0) > FINISH_TOGETHER_HP) return [];
+        const claw = rightDead ? left : right;
+        return claw && !claw.dead ? attack(claw, 22323) : [];
+      });
+      if (f.s.log.slice(logs).some((entry) => entry.what.endsWith(' consumed'))) {
+        (f.s.rightDead ? afterMageHandDies : beforeMageHandDies).add(f.s.rise);
+      }
+    }
+    const allies = f.engine.world.npcs.filter((n) => n.spawn.name.startsWith('AI '));
+    expect(f.s.won, `Final stage: ${f.s.stage}, rise: ${f.s.rise}, AI HP: ${allies.map((n) => n.hp)}`).toBe(true);
+    expect(allies.map((n) => n.dead)).toEqual([false, false]);
+    expect(f.engine.world.player.equipment.weapon?.id).toBe(20997);
+    expect(beforeMageHandDies).toEqual(new Set([0, 1, 2]));
+    for (const rise of [0, 1]) expect(afterMageHandDies.has(rise), `Phase ${rise + 1}`).toBe(true);
+    if (role === 'Melee') expect(afterMageHandDies.has(2)).toBe(true);
+  });
+
+  it.each([
+    ['Mage', 'West', 5741], ['Mage', 'East', 5739],
+    ['Melee', 'West', 5739], ['Melee', 'East', 5741],
+  ] as const)('replays the landed %s special skip on the %s wall from movement input', (role, firstSide, y) => {
+    const options = { ...PLAIN, role, firstSide, clench: false, invincible: true };
+    const settings = { options, loadout: loadout(), seed: 1 };
+    const f = start(options);
+    const recorder = createRecorder({ ...settings, build: 'test', encounterId: 'olm', name: 'Great Olm', at: 0 });
+    for (let tick = 1; tick <= 32; tick++) {
+      const packets: InputPacket[] = tick === 24 ? [{ kind: 'walk', x: f.engine.world.player.tile.x, y, ctrl: false, t: tick, frameId: tick }] : [];
+      recorder.add(tick, packets, []);
+      f.run(1, () => packets);
+    }
+    expect(ticksOf(f.s, 'burst consumed')).toEqual([27]);
+    const rec = decodeRecording(encodeRecording(recorder.close(f.engine.world, 'left', null)));
+    const engine = createEngine();
+    let replay!: Inst;
+    const encounter: Encounter = { ...olmEncounter, create: (ctx) => (replay = olmEncounter.create(ctx) as Inst) };
+    const playback = createReplayRunner(rec, engine, () => ({ ...settings, options: rec.options, encounter, collision: chamber(), items: createItemTables(), assets: NO_ASSETS }));
+    playback.seek(27);
+    expect(engine.world.player.tile.y).toBe(y);
+    expect(ticksOf(replay.state, role === 'Mage' ? 'mage set' : 'melee set')).toEqual([23]);
+    expect(ticksOf(replay.state, 'burst consumed')).toEqual([27]);
+    playback.seek(rec.ticks);
+    expect(stateHash(engine.world)).toBe(rec.hash);
+  });
+});
 
 describe('rise', () => {
   it('points the start camera at the first rise\'s head before any npc is up', () => {

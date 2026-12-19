@@ -1,4 +1,4 @@
-# Great Olm (Chambers of Xeric) - solo
+# Great Olm (Chambers of Xeric)
 
 Code: `src/content/olm/` (export `olmEncounter`). Numbers live in `data.ts` with their source.
 
@@ -149,6 +149,17 @@ Code: `src/content/olm/` (export `olmEncounter`). Numbers live in `data.ts` with
   (1,222); 16-25 under it, 10-16 next to it (wiki; recorded 14-22 under it in 14, 9-15 next to it in 29 - the
   wiki range is kept, UNVERIFIED). In the party of 4 the random drops are 6, not 3 (110/110).
 - Mapanim fields: the transcript's map_anim height= and delay= (the index stores them as a = height, b = delay).
+
+## 8. Normal trio practice
+
+- Choose Head Runner, Mage or Melee from the Olm setup. Two AI players take the other roles. **Skipping role** assigns the claw-special crossing to Mage or Melee for all three hand phases. It defaults to Mage, and the AI skips when the chosen role belongs to a teammate.
+- The AI Melee opens each hand phase with a Dragon warhammer spec on the melee hand. Trio presets carry a hammer for manual specs. The runner holds the selected side while the set is pending, then starts running when the second auto confirms the set. The skipper stays for the auto before each claw special and then crosses. The special is consumed if the group clears the old facing zone and forces a turn. If the group moves before that auto, Olm can catch it up on the next slot. The room mirrors these moves when Olm changes walls.
+- The [team gameplay footage at 28:30-29:20](https://www.youtube.com/watch?v=sACYyrEdD7w&t=1710s) shows mage skipping across the centre tiles, including tanking on the middle tile for flame. The [melee footage at 29:30-30:25](https://www.youtube.com/watch?v=sACYyrEdD7w&t=1770s) shows moving from the ring-finger position toward the thumb, taking the melee-side auto, and crossing to the first safe mage-side tile. The practice opener starts the melee role at the thumb.
+- The simulator's replay tests use movement inputs on both walls for each set, record the second auto at tick 23 and the consumed burst at tick 27, then export, import and seek to the result.
+- A [normal three-player raid](https://www.runelogs.com/run/1aa8e8f7-d5e4-49b9-8ac2-b315d1fa108f) has a [public Olm replay](https://www.runelogs.com/encounter/6dbd288e-3bdb-4348-b68c-2eb2a07f52a0?tab=Replay) with player positions and hitsplats. On the east wall, the mage took a hitsplat at tick 1553, crossed at 1554, and all three players were on the melee side on the predicted next Olm action at 1556. On the west wall, the mage took a hitsplat and crossed at 1799, and all three were on the melee side on the predicted next action at 1802. Both fit the modeled four-tick grid. The [raw replay data](https://api.runelogs.com/encounter/6dbd288e-3bdb-4348-b68c-2eb2a07f52a0) omits head turns and claw-special casts. A normal-trio packet capture is still needed to verify the exact mage and melee cutoffs and resolve same-tick movement ties.
+- In phases 1 and 2 the AI focuses mage hand first. With Mage skipping, AI Melee casts from the far melee side, then switches to melee after mage hand dies. In phase 3 the AI holds the lower hand until both are ready to finish within the regrowth window. The Head Runner keeps its running lane while helping with either hand. During the final head phase both teammates spread out, plan two-tile runs around hazards and attack with ranged.
+- Enable **Skip practice overlay** in Preparation for a tile marker and Olm's next action countdown. **Hold middle** shows where Mage can take the auto when Olm could use a flame wall. **Cross now** marks the destination after that auto. If a portal does cast, **Meet at thumb** marks the melee thumb and shows the teleport countdown.
+- Trio HP uses estimates of 1,200 per claw and 1,600 for the head. The AI uses Sanguinesti staves with Ancestral, Scythes of Vitur with Torva, and twisted bows with fortified Masori. Teammate damage, supplies and exact opening positions are practice settings.
 
 ## 9. UNVERIFIED (open)
 

@@ -88,7 +88,7 @@ export interface ActorView {
   readonly kind: 'player' | 'npc';
   /** npc def id (npcs only). */
   readonly npcId?: number;
-  /** Players only. */
+  /** Player model for the local player or an encounter-controlled actor. */
   readonly appearance?: PlayerAppearance;
   readonly name: string;
   readonly combatLevel: number;
@@ -465,6 +465,13 @@ export interface BossBar {
   readonly extra?: { readonly value: number; readonly max: number };
 }
 
+export interface PracticeCue {
+  readonly tile: Tile;
+  readonly text: string;
+  readonly ready?: boolean;
+  readonly clock?: { readonly actor: ActorKey; readonly action: string; readonly ticks: number; readonly special: boolean };
+}
+
 /** One engine tick's complete output. */
 export interface WorldSnapshot {
   readonly tick: TickNo;
@@ -489,6 +496,7 @@ export interface WorldSnapshot {
   readonly destination: Tile | null;
   readonly hud: PlayerHud;
   readonly bossBar: BossBar | null;
+  readonly practiceCue?: PracticeCue;
   /** Target opacity (1..255) of the black over the 3D view (EncounterContext.setScreenDarkness); absent = none. */
   readonly screenDarkness?: number;
   /** Client cycles a linear fade to screenDarkness takes (0 = at once); absent = the 1-per-cycle step. */

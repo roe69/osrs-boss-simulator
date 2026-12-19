@@ -14,14 +14,19 @@ import {
   LAUNCH_SOUND_DELAY, SOUND_RANGE, cheb, dyingSpawn, fireSpawn, fireSpreadSlope,
   inChamber, partSpawn, splatDelay, zoneRange, type ClawSpecial, type Facing, type Part, type Power, type Side,
 } from './data';
+import { FINISH_TOGETHER_HP, acrossTile, flankFor, mageTankTile, meleeThumb, northFlank, roleFor, roleTile, runnerFacing, spawnTeam, teamTurn, type Teammate } from './trio';
 
 const PLAYER: ActorRef = { kind: 'player', pid: 0 };
 /** Projectile source with no actor: the renderer draws it from sourceTile (the recorded launch tile). */
 const NO_ACTOR: ActorRef = { kind: 'npc', index: -1 };
+const CLAW_NAME: Record<ClawSpecial, string> = { burst: 'Crystal burst', lightning: 'Lightning', swap: 'Portals', heal: 'Healing hand' };
 const refOf = (n: NpcState): ActorRef => ({ kind: 'npc', index: n.index });
 const same = (a: Tile, b: Tile): boolean => a.x === b.x && a.y === b.y && a.plane === b.plane;
 const keyOf = (p: Tile): string => `${p.x},${p.y}`;
 const PROTECT: readonly Prayer[] = ['protect_from_magic', 'protect_from_missiles', 'protect_from_melee'];
+type OlmTarget = NpcState | 'player';
+const targetRef = (target: OlmTarget): ActorRef => target === 'player' ? PLAYER : refOf(target);
+const targetTile = (c: EncounterContext, target: OlmTarget): Tile => target === 'player' ? c.world.player.tile : target.tile;
 
 export type PhaseSpecial = 'acidSpray' | 'acidDrip' | 'fireWall' | 'deepBurn' | 'fallingCrystals' | 'crystalBombs' | 'siphon';
 const POWER_SPECIALS: { readonly [P in Power]: readonly PhaseSpecial[] } = {
@@ -68,6 +73,11 @@ export interface OlmState {
   leftDead: boolean;
   rightDead: boolean;
   facing: Facing;
+  /** Side of the auto immediately before a claw special. */
+  trioSet: Facing;
+  /** The skipper leaves this zone after the auto has launched. */
+  trioSkip: Facing;
+  teamSwap: { pair: readonly OlmTarget[]; meet: Tile; at: number } | null;
   style: 'magic' | 'ranged';
   catchUp: boolean;
   rotation: number;
@@ -94,13 +104,14 @@ export interface OlmState {
   bolts: Bolt[];
   portal: { tile: Tile; from: number; at: number } | null;
   burn: { start: number; count: number } | null;
-  drip: { until: number } | null;
+  drip: { until: number; target: OlmTarget } | null;
   falling: Timed[];
   fallingTarget: number;
   rain: Timed[];
   bombs: { tile: Tile; land: number; at: number }[];
   siphon: { tiles: Tile[]; at: number } | null;
   fires: NpcState[];
+  fireTrap: { row: number; until: number } | null;
   /** Fire wall tiles blocked (from the wall tick to its end). */
   walls: Tile[];
   /** Pending hits on the player: the tick their prayer is read. */
@@ -110,14 +121,17 @@ export interface OlmState {
 
 export function createFight(ctx: EncounterContext): EncounterInstance & { readonly state: OlmState } {
   const opts = readOptions(ctx.options);
+  const role = roleFor(ctx.options);
+  const skippingFlank = ctx.options.trioSet === 'Melee' || (ctx.options.trioSet !== 'Mage' && role === 'Melee') ? 'L' : 'R';
   const s: OlmState = {
     rise: 0, side: 'W', power: null, riseTick: -1, firstAction: Infinity, stage: 'waiting', head: null, left: null, right: null,
-    leftDead: false, rightDead: false, facing: 'F', style: 'magic', catchUp: false, rotation: 0, nextSpecialSlot: 3,
+    leftDead: false, rightDead: false, facing: 'F', trioSet: 'F', trioSkip: 'F', teamSwap: null, style: 'magic', catchUp: false, rotation: 0, nextSpecialSlot: 3,
     specialWaiting: false, clench: null, leftHits: [], clawHit: { left: false, right: false }, attacks: 0, sinceSpecial: 0,
     used: new Set(), lastSphere: false, headPending: 0, lastHeadHit: -1, heal: null, regrow: null, won: false, wonTick: -1,
     forced: null, lastAnim: { head: -1, left: -1, right: -1 }, pools: new Map(), bursts: [], bolts: [], portal: null, burn: null,
-    drip: null, falling: [], fallingTarget: -1, rain: [], bombs: [], siphon: null, fires: [], walls: [], prayers: [], log: [],
+    drip: null, falling: [], fallingTarget: -1, rain: [], bombs: [], siphon: null, fires: [], fireTrap: null, walls: [], prayers: [], log: [],
   };
+  let team: Teammate[] = [];
   let gen = 0;
   let schedule: { tick: number; gen: number; run: (c: EncounterContext) => void }[] = [];
   const at = (tick: number, run: (c: EncounterContext) => void): void => void schedule.push({ tick, gen, run });
@@ -135,6 +149,13 @@ export function createFight(ctx: EncounterContext): EncounterInstance & { readon
   const headSeq = () => (enraged() ? HEAD_SEQ.enraged : HEAD_SEQ.normal);
   const playerIn = (c: EncounterContext): boolean => !c.world.player.dead && inChamber(c.world.player.tile);
   const live = (n: NpcState | null): n is NpcState => !!n && !n.dead;
+  const allies = () => team.filter(({ npc }) => live(npc) && inChamber(npc.tile));
+  const targets = (c: EncounterContext): OlmTarget[] => [
+    ...(playerIn(c) ? ['player' as const] : []), ...allies().map(({ npc }) => npc),
+  ];
+  const targetIn = (c: EncounterContext, target: OlmTarget): boolean => target === 'player' ? playerIn(c) : live(target) && inChamber(target.tile);
+  const moveTarget = (c: EncounterContext, target: OlmTarget, tile: Tile): void =>
+    target === 'player' ? c.placePlayer(tile) : c.moveNpc(target, tile, 'teleport');
   const log = (c: EncounterContext, what: string): void => void s.log.push({ tick: c.now, what });
 
   const anim = (c: EncounterContext, part: Part, seq: number, side: Side = s.side): void => {
@@ -147,9 +168,9 @@ export function createFight(ctx: EncounterContext): EncounterInstance & { readon
   const idleOf = (part: Part): number => (part === 'head' ? headSeq().idle[s.facing] : part === 'left' ? leftIdle() : CLAW_SEQ.right.idle);
 
   /** A typeless hit now (prayer cannot touch it). */
-  const hitNow = (c: EncounterContext, label: string, min: number, max: number, splat: HitSpec['splat'] = 'damage'): void => {
+  const hitNow = (c: EncounterContext, label: string, min: number, max: number, splat: HitSpec['splat'] = 'damage', target: OlmTarget = 'player'): void => {
     const src = live(s.head) ? refOf(s.head) : NO_ACTOR;
-    c.queueHit({ source: src, target: PLAYER, style: 'typeless', maxHit: max, minHit: min, prayerTick: c.now, applyTick: c.now, accuracy: 'always', blockedByPrayer: false, capped: false, label, splat });
+    c.queueHit({ source: src, target: targetRef(target), style: 'typeless', maxHit: max, minHit: min, prayerTick: c.now, applyTick: c.now, accuracy: 'always', blockedByPrayer: false, capped: false, label, splat });
   };
   const randomTile = (c: EncounterContext, avoid: Tile | null): Tile => {
     for (;;) {
@@ -176,11 +197,12 @@ export function createFight(ctx: EncounterContext): EncounterInstance & { readon
     for (const f of s.fires) if (!f.dead) c.despawnNpc(f);
     for (const t of s.walls) c.setBlocked(t, false);
     s.pools.clear(); s.bursts = []; s.bolts = []; s.portal = null; s.burn = null; s.drip = null; s.falling = []; s.rain = [];
-    s.bombs = []; s.siphon = null; s.fires = []; s.walls = []; s.prayers = [];
+    s.bombs = []; s.siphon = null; s.fires = []; s.fireTrap = null; s.walls = []; s.prayers = []; s.teamSwap = null;
   };
 
   const resetPhase = (): void => {
     s.facing = 'F'; s.catchUp = false; s.rotation = 0; s.nextSpecialSlot = 3; s.specialWaiting = false; s.clench = null;
+    s.trioSet = s.trioSkip = 'F';
     s.leftHits = []; s.clawHit = { left: false, right: false }; s.attacks = 0; s.sinceSpecial = 0; s.used = new Set();
     s.lastSphere = false; s.headPending = 0; s.heal = null; s.regrow = null; s.leftDead = false; s.rightDead = false;
   };
@@ -189,6 +211,12 @@ export function createFight(ctx: EncounterContext): EncounterInstance & { readon
     if (prev === null && opts.firstPower !== 'Random') return opts.firstPower.toLowerCase() as Power;
     const choices = POWERS.filter((p) => p !== prev);
     return choices[pickInt(choices.length - 1)]!;
+  };
+
+  const spawnPart = (c: EncounterContext, part: Part, side: Side, spawning: boolean, attackable: boolean): NpcState => {
+    const base = partSpawn(part, side, spawning, attackable);
+    // Trio trial HP uses +50% of solo base per teammate. Other combat levels use the existing normal profile.
+    return spawn(c, role ? { ...base, combat: { ...base.combat, hitpoints: base.combat.hitpoints * 2 } } : base);
   };
 
   const startRise = (c: EncounterContext, rise: number, side: Side, prevPower: Power | null): void => {
@@ -205,7 +233,7 @@ export function createFight(ctx: EncounterContext): EncounterInstance & { readon
     placeLoc(c, 'head', LOC.head.spawning);
     placeLoc(c, 'left', LOC.left.spawning);
     placeLoc(c, 'right', LOC.right.spawning);
-    const spawning = (['head', 'left', 'right'] as const).map((p) => spawn(c, partSpawn(p, side, true, false)));
+    const spawning = (['head', 'left', 'right'] as const).map((p) => spawnPart(c, p, side, true, false));
     at(c.now + RISE.anim, (cc) => {
       anim(cc, 'head', headSeq().spawn);
       anim(cc, 'left', CLAW_SEQ.left.spawn);
@@ -216,9 +244,9 @@ export function createFight(ctx: EncounterContext): EncounterInstance & { readon
     });
     at(c.now + RISE.xform, (cc) => {
       for (const n of spawning) cc.despawnNpc(n);
-      s.head = spawn(cc, partSpawn('head', side, false, true));
-      s.left = spawn(cc, partSpawn('left', side, false, true));
-      s.right = spawn(cc, partSpawn('right', side, false, true));
+      s.head = spawnPart(cc, 'head', side, false, true);
+      s.left = spawnPart(cc, 'left', side, false, true);
+      s.right = spawnPart(cc, 'right', side, false, true);
       s.head.data.part = 'head';
       s.left.data.part = 'left';
       s.right.data.part = 'right';
@@ -244,15 +272,29 @@ export function createFight(ctx: EncounterContext): EncounterInstance & { readon
 
   // ---- the head clock ----
 
-  const zoneHas = (c: EncounterContext, f: Facing): boolean => {
-    if (!playerIn(c)) return false;
+  const inZone = (tile: Tile, f: Facing): boolean => {
     const [lo, hi] = zoneRange(s.side, f);
-    const y = c.world.player.tile.y;
-    return y >= lo && y <= hi;
+    return tile.y >= lo && tile.y <= hi;
   };
+  const facingTargets = (c: EncounterContext): OlmTarget[] => targets(c).filter((t) => inZone(targetTile(c, t), s.facing));
+  const zoneHas = (c: EncounterContext, f: Facing): boolean =>
+    (playerIn(c) && inZone(c.world.player.tile, f)) || allies().some(({ npc }) => inZone(npc.tile, f));
 
   /** Zone pick (olm.md 5.5): middle vs the south / north halves, +1 to the half of a claw hit since the last slot. */
   const pickZone = (c: EncounterContext): Facing => {
+    if (role) {
+      const counts = { F: 0, L: 0, R: 0 };
+      const north = northFlank(s.side);
+      const south = north === 'L' ? 'R' : 'L';
+      const positions = allies().map(({ npc }) => npc.tile);
+      if (playerIn(c)) positions.push(c.world.player.tile);
+      for (const { y } of positions) counts[y < 5740 ? south : y > 5740 ? north : 'F']++;
+      const max = Math.max(counts.F, counts.L, counts.R);
+      if (counts[s.facing] === max && s.facing !== 'F') return s.facing;
+      const hitSide = s.clawHit.left === s.clawHit.right ? skippingFlank : s.clawHit.left ? 'L' : 'R';
+      if (counts[hitSide] === max) return hitSide;
+      return counts.F === max ? 'F' : counts.L > counts.R ? 'L' : 'R';
+    }
     let middle = 0, south = 0, north = 0;
     if (playerIn(c)) {
       const y = c.world.player.tile.y;
@@ -290,10 +332,18 @@ export function createFight(ctx: EncounterContext): EncounterInstance & { readon
         if (pick !== s.facing) turn(c, pick);
         s.catchUp = true;
       }
+      if (role && s.stage === 'fight' && live(s.left) && (k + 1 === s.nextSpecialSlot || s.specialWaiting) && !s.clench) {
+        s.trioSkip = attack && s.facing === skippingFlank ? skippingFlank : 'F';
+        if (attack && s.facing !== s.trioSet) {
+          s.trioSet = s.facing;
+          log(c, s.facing === 'L' ? 'melee set' : s.facing === 'R' ? 'mage set' : 'middle set');
+        }
+      }
     } else {
       const turning = pick !== s.facing;
       const due = k === s.nextSpecialSlot || s.specialWaiting;
       if (due && s.stage === 'fight') clawSpecialSlot(c, k, turning && !zoneHas(c, s.facing));
+      if (due) s.trioSkip = 'F';
       if (turning) turn(c, pick);
       attack = s.catchUp;
       s.catchUp = false;
@@ -333,7 +383,9 @@ export function createFight(ctx: EncounterContext): EncounterInstance & { readon
       s.sinceSpecial = 0;
       s.lastSphere = false;
       log(c, which);
-      PHASE[which](c, head);
+      const eligible = facingTargets(c);
+      const target = eligible.length > 1 ? eligible[pickInt(eligible.length - 1)]! : eligible[0]!;
+      PHASE[which](c, head, target);
     } else if (forced === 'sphere' || (forced === null && opts.spheres && !s.lastSphere && rng() < SPHERE_CHANCE)) {
       s.lastSphere = true;
       sphere(c, head);
@@ -348,41 +400,49 @@ export function createFight(ctx: EncounterContext): EncounterInstance & { readon
 
   const standardAuto = (c: EncounterContext, head: NpcState): void => {
     const from = sourceTile();
-    const p = c.world.player.tile;
-    const end = AUTO_PROJ.endBase + AUTO_PROJ.perTile * cheb(from, p);
     const style = s.style;
     log(c, `auto ${style}`);
-    c.projectile({ spotAnimId: style === 'magic' ? SPOT.magic : SPOT.ranged, source: NO_ACTOR, sourceTile: from, target: PLAYER, startCycle: AUTO_PROJ.start, endCycle: end, startHeight: lift(), endHeight: AUTO_PROJ.endHeight, slope: AUTO_PROJ.slope, progress: AUTO_PROJ.progress });
-    launchSound(c, style === 'magic' ? SOUND.magic : SOUND.ranged);
-    const apply = c.now + splatDelay(end);
     const max = maxHit();
-    // UNVERIFIED which tick's prayer decides (2 recorded flips): read on the splat tick.
-    c.queueHit({
-      source: refOf(head), target: PLAYER, style, maxHit: max, prayed: { minHit: 0, maxHit: Math.floor(max * PRAYED_SHARE) },
-      prayerTick: apply, applyTick: apply, accuracy: 'roll', blockedByPrayer: true, capped: false, label: `Great Olm ${style}`,
-    });
-    s.prayers.push({ tick: apply, prayer: style === 'magic' ? 'protect_from_magic' : 'protect_from_missiles' });
+    const protectedMax = Math.floor(max * PRAYED_SHARE);
+    for (const target of facingTargets(c)) {
+      const end = AUTO_PROJ.endBase + AUTO_PROJ.perTile * cheb(from, targetTile(c, target));
+      c.projectile({ spotAnimId: style === 'magic' ? SPOT.magic : SPOT.ranged, source: NO_ACTOR, sourceTile: from, target: targetRef(target), startCycle: AUTO_PROJ.start, endCycle: end, startHeight: lift(), endHeight: AUTO_PROJ.endHeight, slope: AUTO_PROJ.slope, progress: AUTO_PROJ.progress });
+      const apply = c.now + splatDelay(end);
+      // UNVERIFIED which tick's prayer decides (2 recorded flips): read on the splat tick.
+      c.queueHit({
+        source: refOf(head), target: targetRef(target), style, maxHit: target === 'player' ? max : protectedMax,
+        prayed: { minHit: 0, maxHit: protectedMax }, prayerTick: apply, applyTick: apply, accuracy: 'roll',
+        blockedByPrayer: true, capped: false, label: `Great Olm ${style}`,
+      });
+      if (target === 'player') s.prayers.push({ tick: apply, prayer: style === 'magic' ? 'protect_from_magic' : 'protect_from_missiles' });
+    }
+    launchSound(c, style === 'magic' ? SOUND.magic : SOUND.ranged);
   };
 
-  const sphere = (c: EncounterContext, head: NpcState): void => {
+  const sphereAt = (c: EncounterContext, head: NpcState, target: OlmTarget, index: number): void => {
     const kinds = ['magic', 'ranged', 'melee'] as const;
     const kind = kinds[pickInt(2)]!;
     const sp = SPHERE[kind];
-    // Solo: one sphere a cast, always the first target's 180 flight (120 is a second target's).
-    const flight = SPHERE_FLIGHTS[0];
+    const flight = SPHERE_FLIGHTS[index === 0 ? 0 : 1];
     log(c, `sphere ${kind}`);
-    c.projectile({ spotAnimId: sp.spot, source: NO_ACTOR, sourceTile: sourceTile(), target: PLAYER, startCycle: AUTO_PROJ.start, endCycle: flight.end, startHeight: lift(), endHeight: AUTO_PROJ.endHeight, slope: AUTO_PROJ.slope, progress: AUTO_PROJ.progress });
+    const ref = targetRef(target);
+    c.projectile({ spotAnimId: sp.spot, source: NO_ACTOR, sourceTile: sourceTile(), target: ref, startCycle: AUTO_PROJ.start, endCycle: flight.end, startHeight: lift(), endHeight: AUTO_PROJ.endHeight, slope: AUTO_PROJ.slope, progress: AUTO_PROJ.progress });
     launchSound(c, SOUND.ranged);
+    at(c.now + flight.impact, (cc) => targetIn(cc, target) && cc.spotAnim(ref, sp.impact, SPOT_HEIGHT.sphereHit));
+    if (target !== 'player') return;
     c.message(sp.msg);
     // Every overhead off on the cast tick (13/13), prayer halved when a protection prayer was up (85 -> 43).
     const pl = c.world.player;
     if (PROTECT.some((p) => pl.prayers.has(p))) c.drainPrayer(Math.floor(pl.prayerPoints / 2));
     for (const p of PROTECT) if (pl.prayers.has(p)) c.disablePrayer(p, c.now - 1, '');
-    at(c.now + flight.impact, (cc) => !cc.world.player.dead && cc.spotAnim(PLAYER, sp.impact, SPOT_HEIGHT.sphereHit));
     const dmg = Math.floor(pl.skills.hitpoints.current / 2);
     const apply = c.now + flight.hit;
     c.queueHit({ source: refOf(head), target: PLAYER, style: sp.style as CombatStyle, maxHit: dmg, minHit: dmg, prayerTick: apply, applyTick: apply, accuracy: 'always', blockedByPrayer: true, capped: false, label: `Great Olm ${kind} sphere` });
     s.prayers.push({ tick: apply, prayer: sp.style === 'magic' ? 'protect_from_magic' : sp.style === 'ranged' ? 'protect_from_missiles' : 'protect_from_melee' });
+  };
+
+  const sphere = (c: EncounterContext, head: NpcState): void => {
+    for (const [index, target] of facingTargets(c).entries()) sphereAt(c, head, target, index);
   };
 
   // ---- phase specials (olm.md 6) ----
@@ -396,11 +456,11 @@ export function createFight(ctx: EncounterContext): EncounterInstance & { readon
     s.pools.set(k, { tile, from: c.now, until });
   };
 
-  const PHASE: { readonly [K in PhaseSpecial]: (c: EncounterContext, head: NpcState) => void } = {
-    acidSpray(c) {
+  const PHASE: { readonly [K in PhaseSpecial]: (c: EncounterContext, head: NpcState, target: OlmTarget) => void } = {
+    acidSpray(c, _head, target) {
       const from = sourceTile();
       const n = ACID_SPRAY.min + pickInt(ACID_SPRAY.max - ACID_SPRAY.min);
-      const avoid = c.world.player.tile;
+      const avoid = targetTile(c, target);
       const tiles = new Map<string, Tile>();
       while (tiles.size < n) {
         const p = randomTile(c, avoid);
@@ -413,16 +473,17 @@ export function createFight(ctx: EncounterContext): EncounterInstance & { readon
         at(c.now + Math.ceil(end / 30), (cc) => addPool(cc, p));
       }
     },
-    acidDrip(c) {
+    acidDrip(c, _head, target) {
       const from = sourceTile();
-      const end = ACID_DRIP.endBase + ACID_DRIP.perTile * cheb(from, c.world.player.tile);
-      c.projectile({ spotAnimId: SPOT.acid, source: NO_ACTOR, sourceTile: from, target: PLAYER, startCycle: AUTO_PROJ.start, endCycle: end, startHeight: lift(), endHeight: 160, slope: 0, progress: AUTO_PROJ.progress });
-      c.message(DRIP_MSG);
+      const end = ACID_DRIP.endBase + ACID_DRIP.perTile * cheb(from, targetTile(c, target));
+      c.projectile({ spotAnimId: SPOT.acid, source: NO_ACTOR, sourceTile: from, target: targetRef(target), startCycle: AUTO_PROJ.start, endCycle: end, startHeight: lift(), endHeight: 160, slope: 0, progress: AUTO_PROJ.progress });
+      if (target === 'player') c.message(DRIP_MSG);
       launchSound(c, SOUND.ranged);
-      s.drip = { until: c.now + ACID_DRIP.ticks + splatDelay(end) };
+      s.drip = { until: c.now + ACID_DRIP.ticks + splatDelay(end), target };
     },
-    fireWall(c) {
-      const y = c.world.player.tile.y;
+    fireWall(c, _head, target) {
+      const { y } = targetTile(c, target);
+      if (role && y === 5740) return;
       const rows = [y - 1, y + 1].filter((r) => r >= CHAMBER.minY && r <= CHAMBER.maxY);
       const head = sourceTile();
       const farX = s.side === 'W' ? CHAMBER.maxX : CHAMBER.minX;
@@ -438,15 +499,18 @@ export function createFight(ctx: EncounterContext): EncounterInstance & { readon
         }
       }
       const wall = c.now + (rng() < FIRE_WALL.wallOdds ? FIRE_WALL.wall[0] : FIRE_WALL.wall[1]);
+      const trap = { row: y, until: wall + FIRE_WALL.end };
+      s.fireTrap = trap;
       const tiles = rows.flatMap((r) => Array.from({ length: span + 1 }, (_, i) => ({ x: CHAMBER.minX + i, y: r, plane: 0 })));
       at(wall, (cc) => {
-        const pl = cc.world.player;
-        if (rows.includes(pl.tile.y) && inChamber(pl.tile) && !pl.dead) {
+        for (const victim of targets(cc)) {
+          const tile = targetTile(cc, victim);
+          if (!rows.includes(tile.y)) continue;
           // Out a row, away from the trapped row (2/2).
-          const out = { ...pl.tile, y: pl.tile.y + (pl.tile.y < y ? -1 : 1) };
-          cc.message(FIRE_MSG.leap);
-          hitNow(cc, 'Great Olm fire wall', FIRE_WALL.leap[0], FIRE_WALL.leap[1]);
-          if (inChamber(out)) cc.placePlayer(out);
+          const out = { ...tile, y: tile.y + (tile.y < y ? -1 : 1) };
+          if (victim === 'player') cc.message(FIRE_MSG.leap);
+          hitNow(cc, 'Great Olm fire wall', FIRE_WALL.leap[0], FIRE_WALL.leap[1], 'damage', victim);
+          if (inChamber(out)) moveTarget(cc, victim, out);
         }
         for (const t of tiles) cc.setBlocked(t, true);
         s.walls.push(...tiles);
@@ -455,62 +519,67 @@ export function createFight(ctx: EncounterContext): EncounterInstance & { readon
         for (const t of tiles) s.fires.push(spawn(cc, fireSpawn(t)));
       });
       at(wall + FIRE_WALL.end, (cc) => {
-        const p = cc.world.player.tile;
-        if (rows.length === 2 && p.y === y && inChamber(p) && !cc.world.player.dead) {
-          cc.message(FIRE_MSG.scorch);
-          hitNow(cc, 'Great Olm fire wall', FIRE_WALL.scorchMin, FIRE_WALL.scorchMax);
+        for (const victim of targets(cc)) {
+          if (rows.length !== 2 || targetTile(cc, victim).y !== y) continue;
+          if (victim === 'player') cc.message(FIRE_MSG.scorch);
+          hitNow(cc, 'Great Olm fire wall', FIRE_WALL.scorchMin, FIRE_WALL.scorchMax, 'damage', victim);
         }
         for (const f of s.fires) if (!f.dead) cc.despawnNpc(f);
         for (const t of s.walls) cc.setBlocked(t, false);
         s.fires = [];
+        if (s.fireTrap === trap) s.fireTrap = null;
         s.walls = [];
       });
     },
-    deepBurn(c) {
+    deepBurn(c, _head, target) {
       const from = sourceTile();
-      const end = DEEP_BURN.endBase + DEEP_BURN.perTile * cheb(from, c.world.player.tile);
+      const end = DEEP_BURN.endBase + DEEP_BURN.perTile * cheb(from, targetTile(c, target));
       const land = c.now + Math.max(1, splatDelay(end));
-      c.projectile({ spotAnimId: SPOT.burn, source: NO_ACTOR, sourceTile: from, target: PLAYER, startCycle: AUTO_PROJ.start, endCycle: end, startHeight: lift(), endHeight: 160, slope: 0, progress: AUTO_PROJ.progress });
+      const ref = targetRef(target);
+      c.projectile({ spotAnimId: SPOT.burn, source: NO_ACTOR, sourceTile: from, target: ref, startCycle: AUTO_PROJ.start, endCycle: end, startHeight: lift(), endHeight: 160, slope: 0, progress: AUTO_PROJ.progress });
       c.sound(SOUND.burn);
       // The burn counts 45 + flight from the cast.
-      s.burn = { start: c.now, count: 45 + (land - c.now) };
-      at(land, (cc) => cc.message(BURN_MSG.on));
-      for (let i = 0; i < DEEP_BURN.times; i++) {
-        at(land + DEEP_BURN.every * i, (cc) => cc.spotAnim(PLAYER, SPOT.burnOn, SPOT_HEIGHT.burnOn));
-        at(land + DEEP_BURN.every * i + 1, (cc) => hitNow(cc, 'Great Olm deep burn', DEEP_BURN.damage, DEEP_BURN.damage));
+      if (target === 'player') {
+        s.burn = { start: c.now, count: 45 + (land - c.now) };
+        at(land, (cc) => cc.message(BURN_MSG.on));
+        at(land + DEEP_BURN.every * (DEEP_BURN.times - 1), (cc) => cc.message(BURN_MSG.off));
       }
-      at(land + DEEP_BURN.every * (DEEP_BURN.times - 1), (cc) => cc.message(BURN_MSG.off));
+      for (let i = 0; i < DEEP_BURN.times; i++) {
+        at(land + DEEP_BURN.every * i, (cc) => cc.spotAnim(ref, SPOT.burnOn, SPOT_HEIGHT.burnOn));
+        at(land + DEEP_BURN.every * i + 1, (cc) => hitNow(cc, 'Great Olm deep burn', DEEP_BURN.damage, DEEP_BURN.damage, 'damage', target));
+      }
     },
-    fallingCrystals(c) {
+    fallingCrystals(c, _head, target) {
       launchSound(c, SOUND.cry);
       c.message(FALLING_MSG.cry);
-      c.message(FALLING_MSG.target);
+      if (target === 'player') c.message(FALLING_MSG.target);
       const first = 1 + pickInt(1);
-      s.fallingTarget = c.now + 23;
-      for (let g = 0; g <= 22; g += 2) at(c.now + g, (cc) => cc.spotAnim(PLAYER, SPOT.targetGlow, 0));
+      if (target === 'player') s.fallingTarget = c.now + 23;
+      for (let g = 0; g <= 22; g += 2) at(c.now + g, (cc) => cc.spotAnim(targetRef(target), SPOT.targetGlow, 0));
       for (let i = 0; i < FALLING.drops; i++) {
         at(c.now + first + FALLING.every * i, (cc) => {
-          const target = cc.world.player.tile;
-          if (!inChamber(target)) return;
-          cc.projectileToTile({ spotAnimId: SPOT.fallingCrystal, source: NO_ACTOR, sourceTile: aroundOf(target), targetTile: target, startCycle: 0, endCycle: FALLING.endCycle, startHeight: FALLING.startHeight, endHeight: 0, slope: FALLING.slope, progress: FALLING.progress });
+          if (!targetIn(cc, target)) return;
+          const tile = targetTile(cc, target);
+          cc.projectileToTile({ spotAnimId: SPOT.fallingCrystal, source: NO_ACTOR, sourceTile: aroundOf(tile), targetTile: tile, startCycle: 0, endCycle: FALLING.endCycle, startHeight: FALLING.startHeight, endHeight: 0, slope: FALLING.slope, progress: FALLING.progress });
           const landAt = cc.now + FALLING.land;
-          s.falling.push({ tile: target, at: landAt });
+          s.falling.push({ tile, at: landAt });
           at(landAt, (c3) => {
-            c3.mapAnim(target, SPOT.fallingShatter, SPOT_HEIGHT.fallingShatter);
-            c3.soundAt(target, SOUND.shatter, SOUND_RANGE.fallingShatter);
-            s.falling = s.falling.filter((f) => !(f.at === landAt && same(f.tile, target)));
-            if (same(c3.world.player.tile, target) && !c3.world.player.dead) {
-              c3.message(FALLING_MSG.hit);
-              hitNow(c3, 'Great Olm falling crystal', FALLING.min, FALLING.max);
+            c3.mapAnim(tile, SPOT.fallingShatter, SPOT_HEIGHT.fallingShatter);
+            c3.soundAt(tile, SOUND.shatter, SOUND_RANGE.fallingShatter);
+            s.falling = s.falling.filter((f) => !(f.at === landAt && same(f.tile, tile)));
+            for (const victim of targets(c3)) {
+              if (!same(targetTile(c3, victim), tile)) continue;
+              if (victim === 'player') c3.message(FALLING_MSG.hit);
+              hitNow(c3, 'Great Olm falling crystal', FALLING.min, FALLING.max, 'damage', victim);
             }
           });
         });
       }
     },
-    crystalBombs(c) {
+    crystalBombs(c, _head, target) {
       const from = sourceTile();
       const n = BOMB.min + pickInt(BOMB.max - BOMB.min);
-      const avoid = c.world.player.tile;
+      const avoid = targetTile(c, target);
       const explode = c.now + BOMB.explode;
       for (let i = 0; i < n; i++) {
         const p = randomTile(c, avoid);
@@ -525,10 +594,11 @@ export function createFight(ctx: EncounterContext): EncounterInstance & { readon
           cc.mapAnim(p, SPOT.bombExplode, SPOT_HEIGHT.bombExplode);
           cc.soundAt(p, SOUND.explode, SOUND_RANGE.bomb);
           s.bombs = s.bombs.filter((b) => !(b.at === explode && same(b.tile, p)));
-          const d = cheb(cc.world.player.tile, p);
-          if (d <= BOMB.radius && !cc.world.player.dead) {
+          for (const victim of targets(cc)) {
+            const d = cheb(targetTile(cc, victim), p);
+            if (d > BOMB.radius) continue;
             const dmg = BOMB.perRing * (BOMB.radius + 1 - d);
-            hitNow(cc, 'Great Olm crystal bomb', dmg, dmg);
+            hitNow(cc, 'Great Olm crystal bomb', dmg, dmg, 'damage', victim);
           }
         });
       }
@@ -552,12 +622,15 @@ export function createFight(ctx: EncounterContext): EncounterInstance & { readon
       }
       at(sap, (cc) => {
         s.siphon = null;
-        const pl = cc.world.player;
-        if (pl.dead || !inChamber(pl.tile) || tiles.some((t) => same(t, pl.tile))) return;
-        const dmg = SIPHON.min + pickInt(SIPHON.max - SIPHON.min);
-        cc.message(SIPHON_MSG.sap);
-        hitNow(cc, 'Great Olm life siphon', dmg, dmg);
-        if (live(head)) cc.heal(head, SIPHON.heal * dmg, true);
+        let total = 0;
+        for (const victim of targets(cc)) {
+          if (tiles.some((t) => same(t, targetTile(cc, victim)))) continue;
+          const dmg = SIPHON.min + pickInt(SIPHON.max - SIPHON.min);
+          if (victim === 'player') cc.message(SIPHON_MSG.sap);
+          hitNow(cc, 'Great Olm life siphon', dmg, dmg, 'damage', victim);
+          total += dmg;
+        }
+        if (total > 0 && live(head)) cc.heal(head, SIPHON.heal * total, true);
       });
     },
   };
@@ -591,14 +664,14 @@ export function createFight(ctx: EncounterContext): EncounterInstance & { readon
     at(c.now + hold, (cc) => live(s.left) && !s.clench && anim(cc, 'left', leftIdle()));
   };
 
-  const shove = (c: EncounterContext, p: Tile): void => {
+  const shove = (c: EncounterContext, p: Tile, target: OlmTarget): void => {
     const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]] as const;
     const start = pickInt(3);
     for (let i = 0; i < 4; i++) {
       const [dx, dy] = dirs[(start + i) % 4]!;
       const to = { x: p.x + dx, y: p.y + dy, plane: p.plane };
       if (inChamber(to) && c.world.collision.canStep({ ...p, size: 1 }, dx, dy)) {
-        c.placePlayer(to);
+        moveTarget(c, target, to);
         return;
       }
     }
@@ -607,25 +680,30 @@ export function createFight(ctx: EncounterContext): EncounterInstance & { readon
   const CLAW: { readonly [K in ClawSpecial]: (c: EncounterContext) => void } = {
     burst(c) {
       sign(c, CLAW_SEQ.left.burst, CLAW_SEQ.left.gripBurst);
-      if (!playerIn(c)) return;
-      const p = c.world.player.tile;
-      const large = c.now + BURST.large[pickInt(1)]!;
-      c.addLoc({ id: LOC.burstSmall, tile: p, shape: 10, rotation: 0 });
-      s.bursts.push({ tile: p, large });
-      at(large, (cc) => {
-        cc.addLoc({ id: LOC.burstLarge, tile: p, shape: 10, rotation: 0 });
-        if (same(cc.world.player.tile, p) && !cc.world.player.dead) {
-          cc.message(BURST_MSG);
-          hitNow(cc, 'Great Olm crystal burst', BURST.min, BURST.max);
-          shove(cc, p);
-        }
-      });
-      at(large + 1, (cc) => {
-        cc.removeLoc(p, 10);
-        cc.mapAnim(p, SPOT.burstShatter, 0);
-        cc.soundAt(p, SOUND.shatter, SOUND_RANGE.burstShatter);
-        s.bursts = s.bursts.filter((b) => !(b.large === large && same(b.tile, p)));
-      });
+      const tiles = new Map(targets(c).map((target) => {
+        const tile = targetTile(c, target);
+        return [keyOf(tile), tile];
+      }));
+      for (const p of tiles.values()) {
+        const large = c.now + BURST.large[pickInt(1)]!;
+        c.addLoc({ id: LOC.burstSmall, tile: p, shape: 10, rotation: 0 });
+        s.bursts.push({ tile: p, large });
+        at(large, (cc) => {
+          cc.addLoc({ id: LOC.burstLarge, tile: p, shape: 10, rotation: 0 });
+          for (const victim of targets(cc)) {
+            if (!same(targetTile(cc, victim), p)) continue;
+            if (victim === 'player') cc.message(BURST_MSG);
+            hitNow(cc, 'Great Olm crystal burst', BURST.min, BURST.max, 'damage', victim);
+            shove(cc, p, victim);
+          }
+        });
+        at(large + 1, (cc) => {
+          cc.removeLoc(p, 10);
+          cc.mapAnim(p, SPOT.burstShatter, 0);
+          cc.soundAt(p, SOUND.shatter, SOUND_RANGE.burstShatter);
+          s.bursts = s.bursts.filter((b) => !(b.large === large && same(b.tile, p)));
+        });
+      }
     },
     lightning(c) {
       sign(c, CLAW_SEQ.left.lightning, CLAW_SEQ.left.gripLightning);
@@ -650,6 +728,12 @@ export function createFight(ctx: EncounterContext): EncounterInstance & { readon
               cc.mapAnim(t, SPOT.lightning, 0);
               cc.soundAt(t, SOUND.lightning, SOUND_RANGE.lightning);
               if (same(cc.world.player.tile, t) && !cc.world.player.dead) electrocute(cc);
+              for (const mate of allies()) {
+                if (!same(mate.npc.tile, t)) continue;
+                mate.boundUntil = cc.now + LIGHTNING.lock;
+                cc.playSeq(refOf(mate.npc), ELECTROCUTED_SEQ);
+                hitNow(cc, 'Great Olm lightning', 0, LIGHTNING.maxHit, 'damage', mate.npc);
+              }
             }
             if (j === ticks - 1) s.bolts = s.bolts.filter((b) => b !== bolt);
           });
@@ -658,9 +742,13 @@ export function createFight(ctx: EncounterContext): EncounterInstance & { readon
     },
     swap(c) {
       sign(c, CLAW_SEQ.left.swap, CLAW_SEQ.left.gripSwap);
+      if (role && targets(c).length > 1) {
+        pairedSwap(c);
+        return;
+      }
       if (!playerIn(c)) return;
       c.message(SWAP_MSG.start);
-      const portal = randomTile(c, null);
+      const portal = role ? meleeThumb(s.side) : randomTile(c, null);
       const tp = c.now + SWAP.teleport;
       s.portal = { tile: portal, from: c.now + SWAP.portalFrom, at: tp };
       for (let i = 0; i <= SWAP.teleport; i += 2) at(c.now + i, (cc) => cc.spotAnim(PLAYER, SPOT.portal, 0));
@@ -686,6 +774,40 @@ export function createFight(ctx: EncounterContext): EncounterInstance & { readon
       sign(c, CLAW_SEQ.left.heal, CLAW_SEQ.left.heal, HEAL_SIGN);
       s.heal = { from: c.now + 1, until: c.now + HEAL_SIGN };
     },
+  };
+
+  const pairedSwap = (c: EncounterContext): void => {
+    const candidates = targets(c);
+    const first = candidates.splice(pickInt(candidates.length - 1), 1)[0]!;
+    const second = candidates[pickInt(candidates.length - 1)]!;
+    const pair = [first, second];
+    const meet = meleeThumb(s.side);
+    const teleport = c.now + SWAP.teleport;
+    s.teamSwap = { pair, meet, at: teleport };
+    if (pair.includes('player')) c.message('Meet your portal partner at the melee thumb.');
+    for (let i = 0; i <= SWAP.teleport; i += 2) {
+      at(c.now + i, (cc) => {
+        for (const target of pair) cc.spotAnim(targetRef(target), SPOT.portal, 0);
+      });
+    }
+    at(teleport, (cc) => {
+      s.teamSwap = null;
+      if (!targetIn(cc, first) || !targetIn(cc, second)) return;
+      const a = targetTile(cc, first);
+      const b = targetTile(cc, second);
+      if (same(a, b)) {
+        if (pair.includes('player')) cc.message(SWAP_MSG.none);
+        return;
+      }
+      moveTarget(cc, first, b);
+      moveTarget(cc, second, a);
+      cc.sound(SOUND.swap);
+      const damage = Math.min(SWAP.maxDamage, SWAP.perTile * cheb(a, b));
+      for (const target of pair) {
+        cc.spotAnim(targetRef(target), SPOT.teleport, 0);
+        at(cc.now + 1, (c3) => hitNow(c3, 'Great Olm swap', damage, damage, 'damage', target));
+      }
+    });
   };
 
   const electrocute = (c: EncounterContext): void => {
@@ -732,11 +854,11 @@ export function createFight(ctx: EncounterContext): EncounterInstance & { readon
       cc.mapAnim(tile, SPOT.rainExplode, SPOT_HEIGHT.rainExplode);
       cc.soundAt(tile, SOUND.explode, SOUND_RANGE.rainExplode);
       s.rain = s.rain.filter((r) => !(r.at === land && same(r.tile, tile)));
-      const pl = cc.world.player;
-      if (pl.dead) return;
-      const d = cheb(pl.tile, tile);
-      if (d === 0) hitNow(cc, 'Great Olm falling crystal', RAIN.direct[0], RAIN.direct[1]);
-      else if (d === 1) hitNow(cc, 'Great Olm falling crystal', RAIN.splash[0], RAIN.splash[1]);
+      for (const victim of targets(cc)) {
+        const d = cheb(targetTile(cc, victim), tile);
+        if (d === 0) hitNow(cc, 'Great Olm falling crystal', RAIN.direct[0], RAIN.direct[1], 'damage', victim);
+        else if (d === 1) hitNow(cc, 'Great Olm falling crystal', RAIN.splash[0], RAIN.splash[1], 'damage', victim);
+      }
     });
   };
 
@@ -746,7 +868,11 @@ export function createFight(ctx: EncounterContext): EncounterInstance & { readon
     const step = (tick: number): void => at(tick, (cc) => {
       if (!until()) return;
       if (aimed) {
-        if (playerIn(cc)) rainDrop(cc, cc.world.player.tile);
+        const eligible = targets(cc);
+        if (eligible.length) {
+          const target = eligible.length > 1 ? eligible[pickInt(eligible.length - 1)]! : eligible[0]!;
+          rainDrop(cc, targetTile(cc, target));
+        }
       } else {
         for (let i = 0; i < RAIN.random; i++) rainDrop(cc, randomTile(cc, null));
       }
@@ -814,7 +940,7 @@ export function createFight(ctx: EncounterContext): EncounterInstance & { readon
         if (s.regrow !== r || s.stage !== 'fight') return;
         s.regrow = null;
         if (r.dying) cc.despawnNpc(r.dying);
-        const n = spawn(cc, partSpawn(part, side, false, true));
+        const n = spawnPart(cc, part, side, false, true);
         n.data.part = part;
         if (part === 'left') { s.left = n; s.leftDead = false; } else { s.right = n; s.rightDead = false; }
         placeLoc(cc, part, part === 'left' ? LOC.left.alive : LOC.right.alive, side);
@@ -866,6 +992,11 @@ export function createFight(ctx: EncounterContext): EncounterInstance & { readon
         s.headPending += Math.max(0, dmg);
         s.lastHeadHit = c.now;
       }
+      const source = hit.source;
+      if (role && last() && part !== 'head' && source.kind === 'npc' && team.some(({ npc: mate }) => mate.index === source.index)) {
+        const other = part === 'left' ? s.right : s.left;
+        if (live(other) && other.hp > FINISH_TOGETHER_HP) dmg = Math.min(dmg, Math.max(0, npc.hp - FINISH_TOGETHER_HP));
+      }
       return dmg;
     },
     onHit(npc, damage, _before, c) {
@@ -885,17 +1016,23 @@ export function createFight(ctx: EncounterContext): EncounterInstance & { readon
   // ---- the tick ----
 
   const tickHazards = (c: EncounterContext): void => {
-    const pl = c.world.player;
     for (const [k, p] of s.pools) {
       if (c.now >= p.until) {
         c.removeLoc(p.tile, POOL_SHAPE);
         s.pools.delete(k);
       }
     }
-    if (s.drip && c.now <= s.drip.until && playerIn(c) && !s.pools.has(keyOf(pl.tile))) addPool(c, pl.tile);
-    if (s.drip && c.now > s.drip.until) s.drip = null;
-    const pool = s.pools.get(keyOf(pl.tile));
-    if (pool && pool.from < c.now && !pl.dead) hitNow(c, 'Great Olm acid', ACID_POOL.min, ACID_POOL.max, 'poison');
+    if (s.drip) {
+      if (c.now > s.drip.until) s.drip = null;
+      else {
+        const tile = targetTile(c, s.drip.target);
+        if (targetIn(c, s.drip.target) && !s.pools.has(keyOf(tile))) addPool(c, tile);
+      }
+    }
+    for (const target of targets(c)) {
+      const pool = s.pools.get(keyOf(targetTile(c, target)));
+      if (pool && pool.from < c.now) hitNow(c, 'Great Olm acid', ACID_POOL.min, ACID_POOL.max, 'poison', target);
+    }
     if (s.burn && c.now - s.burn.start >= s.burn.count) s.burn = null;
     if (s.heal && c.now > s.heal.until) s.heal = null;
     s.prayers = s.prayers.filter((p) => p.tick > c.now);
@@ -918,16 +1055,50 @@ export function createFight(ctx: EncounterContext): EncounterInstance & { readon
     s.forced = null;
     for (const side of ['W', 'E'] as const) for (const p of ['head', 'left', 'right'] as const) c.removeLoc(PARTS[side].loc[p], 10);
     const side: Side = rise % 2 === 0 ? firstSide : firstSide === 'W' ? 'E' : 'W';
+    if (role) {
+      for (const { npc } of team) c.despawnNpc(npc);
+      team = spawnTeam(c, role, side, skippingFlank, rise);
+      c.placePlayer(roleTile(side, role, skippingFlank));
+    }
     startRise(c, rise, side, null);
   };
 
   // First side: west in 6 of 7 recordings.
   const firstSide: Side = opts.firstSide === 'East' ? 'E' : opts.firstSide === 'West' ? 'W' : ctx.world.rng.int(1) === 0 ? 'W' : 'E';
-  ctx.placePlayer(PLAYER_START);
+  if (role) team = spawnTeam(ctx, role, firstSide, skippingFlank, 0);
+  ctx.placePlayer(role ? roleTile(firstSide, role, skippingFlank) : PLAYER_START);
   at(ctx.now + FIRST_RISE, (c) => startRise(c, 0, firstSide, null));
 
   return {
     state: s,
+    practiceCue() {
+      if (!role || ctx.options.skipOverlay !== true || !opts.clawSpecials || s.stage !== 'fight'
+        || !live(s.head) || ctx.world.player.dead) return;
+      const swap = s.teamSwap;
+      const portal = swap?.pair.includes('player') ? { tile: swap.meet, at: swap.at } : s.portal;
+      if (portal) return {
+        text: 'Meet at thumb', tile: portal.tile,
+        clock: { actor: s.head.key, action: 'Teleport', ticks: portal.at - ctx.world.tick, special: true },
+      };
+      if (!live(s.left)) return;
+      const nextSlot = Math.max(0, Math.floor((ctx.world.tick - s.firstAction) / SLOT) + 1);
+      const due = nextSlot % 2 === 1 && (nextSlot === s.nextSpecialSlot || s.specialWaiting);
+      const special = due && !s.clench;
+      const names = rotation();
+      const action = special ? CLAW_NAME[names[s.rotation % names.length]!]
+        : due ? 'Claw clenched' : nextSlot % 2 === 0 ? 'Auto slot' : 'Turn slot';
+      const clock = { actor: s.head.key, action, ticks: s.firstAction + nextSlot * SLOT - ctx.world.tick, special };
+      if (role === 'Head Runner') {
+        const text = s.trioSet === skippingFlank ? 'Run here' : skippingFlank === 'R' ? 'Hold mage side' : 'Hold melee side';
+        return { text, tile: roleTile(s.side, role, skippingFlank, runnerFacing(s, skippingFlank)), clock };
+      }
+      const home = roleTile(s.side, role, skippingFlank);
+      const flank = flankFor(role);
+      if (s.trioSkip === flank) return { text: 'Cross now', tile: acrossTile(home, s.side, flank), ready: true, clock };
+      const tank = role === 'Mage' && skippingFlank === 'R' && opts.phaseSpecials ? mageTankTile(s, ctx.world.tick, home) : undefined;
+      if (tank) return { text: 'Hold middle', tile: tank, clock };
+      return { text: role === 'Mage' ? 'Hold mage side' : 'Hold melee side', tile: home, clock };
+    },
     onTickStart(c) {
       const due = schedule.filter((e) => e.tick <= c.now);
       while (due.length > 0) {
@@ -943,6 +1114,9 @@ export function createFight(ctx: EncounterContext): EncounterInstance & { readon
       }
       if ((s.stage === 'fight' || s.stage === 'final') && live(s.head) && c.now >= s.firstAction && (c.now - s.firstAction) % SLOT === 0) slot(c);
       refreshIdles(c);
+    },
+    afterPlayer(c) {
+      if (!c.world.player.dead) for (const mate of team) teamTurn(c, s, mate, skippingFlank);
     },
     controller: (n) => (partOf(n) ? controller : undefined),
     status(c) {

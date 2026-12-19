@@ -742,7 +742,10 @@ export const createEngine: CreateEngine = (opts = {}) => {
       events.push({ kind: 'attack', tick, source: spec.source, target: spec.target, style: spec.style, maxHit: spec.maxHit, expected: (chance * (spec.maxHit + lo)) / 2 });
     } else {
       // npc-on-npc: no prayer, damage rolled now.
-      npcHits.push({ npcIndex: spec.target.index, damage: rollRange(spec.minHit, spec.maxHit), applyTick: spec.applyTick, source: spec.source, style: spec.style, label: spec.label });
+      npcHits.push({
+        npcIndex: spec.target.index, damage: rollRange(spec.minHit, spec.maxHit), applyTick: spec.applyTick,
+        source: spec.source, style: spec.style, label: spec.label, ...(spec.drainDefence !== undefined ? { drainDefence: spec.drainDefence } : {}),
+      });
     }
   }
 
@@ -818,9 +821,11 @@ export const createEngine: CreateEngine = (opts = {}) => {
     // Seq frame sounds the client plays itself; tick 1 also covers tick 0's cycles (create() is never heard alone).
     const from = tick === 1 ? s.cycleBase - CYCLES_PER_TICK : s.cycleBase;
     const sounds = run ? [...s.sounds, ...frameSounds(s, run.assets, from)] : s.sounds;
+    const practiceCue = run?.instance.practiceCue?.();
     const clickable = opLocs.size > 0 ? { opLocs: [...opLocs.values()] } : {};
     const dark = { ...(screenDarkness > 0 ? { screenDarkness } : {}), ...(screenFade !== undefined ? { screenFade } : {}) };
-    return { ...s, bossBar, sounds, overlay: overlayNow(), locs: [...dynLocs.values()], removedLocs: [...removedLocs], ...clickable, ...dark };
+    return { ...s, bossBar, sounds, overlay: overlayNow(), locs: [...dynLocs.values()], removedLocs: [...removedLocs],
+      ...(practiceCue ? { practiceCue } : {}), ...clickable, ...dark };
   }
 
   // ---- player helpers ----
@@ -1941,7 +1946,8 @@ export const createEngine: CreateEngine = (opts = {}) => {
       const armoured = armour !== 0 && h.source.kind === 'player' && h.accuracy === 'hit' && (h.style === 'melee' || h.style === 'ranged');
       const dealt = landOnNpc(npc, armoured ? Math.max(0, h.damage - armour) : h.damage, h.source, h.style, h.label, h.spot, true, 'damage', h);
       if (h.spec !== undefined) log.specHits.push({ target: npc.key, weapon: h.spec, damage: dealt });
-      if (h.drainDefence && h.damage > 0) npc.defence = drainedDefence(npc.defence, h.drainDefence, npc.spawn.combat.defenceFloor);
+      const drainDamage = h.source.kind === 'player' ? h.damage : dealt;
+      if (h.drainDefence && drainDamage > 0) npc.defence = drainedDefence(npc.defence, h.drainDefence, npc.spawn.combat.defenceFloor);
       if (h.drainMagicDefence && dealt > 0) npc.magicDefenceDrain += dealt;
       const flat = h.damage > 0 ? (h.drainDefenceFlat ?? 0) + (h.drainByDamage ? h.damage : 0) : 0;
       if (flat > 0) npc.defence = Math.max(Math.min(npc.defence, npc.spawn.combat.defenceFloor ?? 0), npc.defence - flat);

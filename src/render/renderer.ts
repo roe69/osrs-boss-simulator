@@ -735,7 +735,7 @@ const createSimRenderer = (canvas: HTMLCanvasElement, assets: Assets, initial: R
         const seqs = moveSeqs(a, def);
         // ownMoveSeq: after transformNpc the mover can hold the old form's seq until its next cycle.
         const base = mv && isMoveSeq(a.baseSeq, seqs) && ownMoveSeq(mv.seq, seqs) ? mv.seq : a.baseSeq;
-        const m = a.kind === 'npc' && a.npcId != null ? models.npc(a.npcId) : a.appearance ? playerModel(a.appearance, a.actionSeq, base, frame.cycle, a.dead) : null;
+        const m = a.appearance ? playerModel(a.appearance, a.actionSeq, base, frame.cycle, a.dead) : a.npcId != null ? models.npc(a.npcId) : null;
         const orientation = carry?.views.has(a) ? ((mv ? mv.current : a.orientation) + turnBy) & 2047 : mv ? mv.current : a.orientation;
         let top = -2 * TILE_UNITS;
         if (m) {
@@ -750,7 +750,7 @@ const createSimRenderer = (canvas: HTMLCanvasElement, assets: Assets, initial: R
           owners.push(a.key);
           const from = opaque.count;
           const e = emitter.emit(m, pose, at, view, opaque, alpha, pick, owners.length - 1);
-          if (a.kind === 'player' && m.priorities && opaque.count > from) painted.push([from, opaque.count - from]);
+          if (a.appearance && m.priorities && opaque.count > from) painted.push([from, opaque.count - from]);
           top = e.topY;
           if (hulls.has(a.key)) hulls.set(a.key, emitter.hull(visibleHulls.has(a.key)));
         }

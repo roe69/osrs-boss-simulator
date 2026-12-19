@@ -33,7 +33,7 @@ test runs without one unless it is handed one.
 
 With no add-on, `fightOptions` forces every option in section `extra` off and `visibleOptions` hides them. An
 encounter exposes what an add-on reads as plain fields or getters on its instance (game state, never add-on logic);
-the replay runner wraps an instance by prototype, so getters stay live. Encounters emit no overlay items of their
-own, and the simulator defines no item kinds: an add-on declares its own by declaration merging into
+the replay runner wraps an instance by prototype, so getters stay live. Built-in practice cues use their own
+snapshot field. An add-on declares its overlay item kinds by declaration merging into
 `AddonOverlayItems` (`src/shared/scene.ts`) and draws them in `drawOverlay` (kinds it does not draw are data for
 its other hooks).

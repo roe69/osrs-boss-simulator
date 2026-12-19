@@ -5,7 +5,7 @@ import type { InputPacket } from './input';
 import type { MapSquare } from './map';
 import type { Assets } from './cache';
 import type { LocDef } from './defs';
-import type { WorldSnapshot } from './scene';
+import type { PlayerAppearance, WorldSnapshot } from './scene';
 import type { ActorKey, ActorRef, Area, Rng, TickNo, Tile } from './types';
 import type { Encounter, EncounterOptions } from './encounter';
 import type { SimAddon } from './addon';
@@ -83,6 +83,8 @@ export type RangedDefence = { readonly [K in RangedClass]: number };
 /** Spawn request from an encounter. */
 export interface NpcSpawn {
   readonly npcId: number;
+  /** An encounter-controlled actor that uses a player model. */
+  readonly appearance?: PlayerAppearance;
   readonly name: string;
   readonly combatLevel: number;
   readonly tile: Tile;
@@ -312,6 +314,8 @@ export interface HitSpec {
   readonly blockedByPrayer: boolean;
   /** Cap the roll at the target's hp at prayerTick (tick-eating survives); false for uncapped attacks. */
   readonly capped: boolean;
+  /** Fraction of current Defence drained when this hit damages an NPC. */
+  readonly drainDefence?: number;
   /** Label in the damage-taken table ("TzTok-Jad magic"). */
   readonly label: string;
   /** Hitsplat a damaging hit shows on the player; absent = damage (Olm's acid pools: poison, hitsplat 65). */

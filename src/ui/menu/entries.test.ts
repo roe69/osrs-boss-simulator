@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ActorView, InputPacket, LocDef, MenuContext, NpcDef, ObjDef, WorldSnapshot } from '../../shared';
-import { buildEquipmentMenu, buildInventoryMenu, buildPrayerMenu, buildUseMenu, buildWorldMenu, entryText, levelColor, prayerName, type MenuDeps, type UseTarget } from './entries';
+import { buildCastMenu, buildEquipmentMenu, buildInventoryMenu, buildPrayerMenu, buildUseMenu, buildWorldMenu, entryText, levelColor, prayerName, type MenuDeps, type UseTarget } from './entries';
 import { createContextMenu } from './contextMenu';
 import { fakeSnapshot } from '../dev/fakes';
 
@@ -58,6 +58,17 @@ describe('world menu order', () => {
       'Examine Yt-HurKot  (level-108)',
       'Cancel',
     ]);
+  });
+
+  it('lets a player walk under an encounter teammate and offers no combat target', () => {
+    const ally: ActorView = {
+      ...npc(4, 'AI Mage', 0, -1), attackable: false,
+      appearance: { female: false, kits: [], worn: {}, colors: [], standSeq: 808, walkSeq: 819, runSeq: 824 },
+    };
+    const at = ctx({ ...snap, actors: [ally] }, ['n4']);
+    expect(buildWorldMenu(at, deps()).map(entryText)).toEqual(['Walk here', 'Examine AI Mage', 'Cancel']);
+    expect(buildCastMenu(at, deps(), { selected: 1 }).map(entryText)).toEqual(['Cancel']);
+    expect(buildUseMenu(at, deps(), { selected: { slot: 0, obj: 1 } }).map(entryText)).toEqual(['Cancel']);
   });
 
   it('"depends" puts Attack on a higher-level npc below Walk here', () => {

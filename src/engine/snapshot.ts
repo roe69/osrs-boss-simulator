@@ -149,6 +149,7 @@ export function buildSnapshot(
       key: n.key,
       kind: 'npc',
       npcId: n.spawn.npcId,
+      ...(n.spawn.appearance ? { appearance: n.spawn.appearance } : {}),
       name: n.spawn.name,
       combatLevel: n.spawn.combatLevel,
       size: n.spawn.size,
@@ -160,7 +161,8 @@ export function buildSnapshot(
       ...(n.steps.length > 0 ? { steps: [...n.steps] } : {}),
       // Spawned or faced instantly this tick: target and drawn orientation are set at once.
       ...(n.spawnTick === world.tick || n.instantTick === world.tick ? { instantTurn: true } : {}),
-      baseSeq: n.moveMode === 'none' || n.moveMode === 'teleport' ? n.spawn.standSeq : n.spawn.walkSeq,
+      baseSeq: n.moveMode === 'run' && n.spawn.appearance ? n.spawn.appearance.runSeq
+        : n.moveMode === 'none' || n.moveMode === 'teleport' ? n.spawn.standSeq : n.spawn.walkSeq,
       actionSeq: n.actionSeq,
       spotAnims: n.spotAnims,
       health: n.healthUntil >= cycleBase ? n.hp / Math.max(1, n.maxHp) : null,
