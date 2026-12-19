@@ -14,6 +14,16 @@ export interface KeyLike {
 
 const MODIFIER_CODES = new Set(['ControlLeft', 'ControlRight', 'AltLeft', 'AltRight', 'ShiftLeft', 'ShiftRight', 'MetaLeft', 'MetaRight']);
 
+const NUMBER_TAB_SHORTCUTS: Partial<Record<KeyAction, KeyChord>> = {
+  'tab.combat': 'Digit1',
+  'tab.skills': 'Digit2',
+  'tab.inventory': 'Digit3',
+  'tab.equipment': 'Digit4',
+  'tab.prayer': 'Digit5',
+  'tab.spellbook': 'Digit6',
+  'tab.settings': 'Digit7',
+};
+
 /** Chord of a key event; null for a bare modifier press. Meta counts as Ctrl (macOS Cmd). */
 export function chordOf(e: KeyLike): KeyChord | null {
   if (!e.code || MODIFIER_CODES.has(e.code)) return null;
@@ -33,10 +43,21 @@ export function chordLabel(chord: KeyChord): string {
     .join('+');
 }
 
-/** Action bound to a chord, if any. */
+/** Action explicitly bound to a chord, or the number shortcut for a tab with a binding. */
 export function actionFor(keybinds: Settings['keybinds'], chord: KeyChord): KeyAction | null {
   for (const a of KEY_ACTIONS) if (keybinds[a] === chord) return a;
+  for (const a of KEY_ACTIONS) if (NUMBER_TAB_SHORTCUTS[a] === chord && keybinds[a]) return a;
   return null;
+}
+
+/** Shortcut sheet label, including the number shortcut when it is available. */
+export function keybindLabel(keybinds: Settings['keybinds'], action: KeyAction): string {
+  const chord = keybinds[action];
+  const number = NUMBER_TAB_SHORTCUTS[action];
+  if (number && number !== chord && actionFor(keybinds, number) === action) {
+    return `${chordLabel(chord)} / ${chordLabel(number)}`;
+  }
+  return chordLabel(chord);
 }
 
 /** Keybinds after binding chord to action; any other action holding that chord is unbound (""). */

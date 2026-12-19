@@ -69,9 +69,10 @@ marked Unfinished on that screen plays, but parts of it are still estimates; its
 - The setup's item list works like the game's bank, sorted into weapons, ammo, armour by slot, runes, potions
   and food with the best items first: click an item to withdraw 1, 5, 10, X or all of it, shift-click to wear
   it, drag it onto an inventory, equipment or rune pouch slot, or click a slot first and then the item for it.
-- Default keys: F1 combat, F2 skills, F3 inventory, F4 equipment, F5 prayer, F6 spellbook, F11 settings; WASD
-  or the arrow keys and middle-drag move the camera; Ctrl+K quick search; Ctrl+R restarts the fight. Keys can
-  be rebound in the settings.
+- The top-row number keys and F-keys both switch tabs. Use 1/F1 for combat, 2/F2 for skills, 3/F3 for inventory,
+  4/F4 for equipment, 5/F5 for prayer, 6/F6 for spellbook and 7/F11 for settings. To rebind a key, open Settings
+  and find Keybinds. WASD, the arrow keys and middle-drag move the camera. Ctrl+K opens quick search and
+  Ctrl+R restarts the fight.
 - Esc closes the open menu, panel or dialog; with nothing open it opens the game menu (resume, restart, change
   setup, return to boss select, other encounters, settings, keyboard shortcuts).
 - Hold Alt and drag an overlay or, in the resizable layouts, the minimap, chatbox or side panel to move it;

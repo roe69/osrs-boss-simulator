@@ -272,7 +272,10 @@ Defaults are `DEFAULT_SETTINGS.keybinds`; every one can be rebound in the Settin
 window (click a key, press the new one; Backspace clears, Escape cancels). Binding a key that another action holds
 unbinds that action.
 - General: Ctrl+K encounter list; Ctrl+R restart; Esc close / cancel.
-- Tabs: F1 Combat, F2 Skills, F3 Inventory, F4 Equipment, F5 Prayer, F6 Spellbook, F11 Settings.
+- Tabs use both the top-row number keys and F-keys by default. Press 1/F1 for Combat, 2/F2 for Skills, 3/F3 for
+  Inventory, 4/F4 for Equipment, 5/F5 for Prayer, 6/F6 for Spellbook or 7/F11 for Settings. Changing a tab's binding
+  keeps its number shortcut. An explicit binding for that number takes priority. Clearing a tab's binding also
+  clears its number shortcut.
 - Camera: A/D rotate, W/S tilt. The arrow keys turn the camera too, except in a replay, where they step, and on
   boss select, where they pick a boss.
 - Replay: Space play/pause, Left/Right step, Home/End start/end.

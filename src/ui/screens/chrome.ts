@@ -2,7 +2,7 @@
 // Plugins drawers, the keyboard shortcuts sheet, the software rendering toast.
 
 import { KEY_ACTIONS, type EncounterInfo, type SettingsStore } from '../../shared';
-import { chordLabel } from '../input/keys';
+import { keybindLabel } from '../input/keys';
 import { ACTION_LABEL } from '../settings/osrs';
 import { AUDIO_ROWS, matchesSearch, SETTINGS_GROUPS } from '../settings/schema';
 import { buildLine } from './build';
@@ -49,7 +49,7 @@ export function createShortcuts(store: SettingsStore, onClose: () => void): HTML
       h(
         'div',
         { style: 'overflow-y:auto;padding:10px 18px' },
-        ...KEY_ACTIONS.map((a) => row(ACTION_LABEL[a], chordLabel(kb[a]))),
+        ...KEY_ACTIONS.map((a) => row(ACTION_LABEL[a], keybindLabel(kb, a))),
         h('div', { class: 'rl-label', text: 'Mouse' }),
         row('Invert walk / run', 'Ctrl+Click'),
         row('Rotate camera', 'Middle drag'),
