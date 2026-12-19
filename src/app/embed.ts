@@ -73,8 +73,11 @@ export type EmbedCommand =
   | { readonly type: 'sim:hold'; readonly on: boolean }
   /** Only the front slot on the stage, the others despawn; a select then swaps it in place. */
   | { readonly type: 'sim:solo'; readonly on: boolean }
-  /** No slot on the stage (every one despawns), only the scene; off spawns the front slot (all of them unless solo) back. */
-  | { readonly type: 'sim:empty'; readonly on: boolean }
+  /**
+   * No slot on the stage (every one despawns), only the scene; off spawns the front slot (all of them unless solo) back.
+   * `swap: 'fade'`: the change goes under the copy of the fade swap asked with it (docs/embed.md "Fade swap").
+   */
+  | { readonly type: 'sim:empty'; readonly on: boolean; readonly swap?: 'fade' }
   /**
    * A scene (stageScene.ts parseScene checks it) or null to clear it. `swap: 'fade'` dissolves from the shown scene
    * to this one in place instead of the despawn / spawn (docs/embed.md "Spawn and despawn").
@@ -136,10 +139,12 @@ export function embedCommand(data: unknown): EmbedCommand | null {
   }
   if (d?.type === 'sim:hold') return { type: 'sim:hold', on: !!d.on };
   if (d?.type === 'sim:solo') return { type: 'sim:solo', on: !!d.on };
-  if (d?.type === 'sim:empty') return { type: 'sim:empty', on: !!d.on };
+  if (d?.type === 'sim:empty') {
+    return (d as { swap?: unknown }).swap === 'fade' ? { type: 'sim:empty', on: !!d.on, swap: 'fade' } : { type: 'sim:empty', on: !!d.on };
+  }
   if (d?.type === 'sim:tall') return { type: 'sim:tall', on: typeof d.on === 'boolean' ? d.on : null };
   if (d?.type === 'sim:scene' && 'scene' in d) {
-    return (d as { swap?: unknown }).swap === 'fade' && d.scene ? { type: 'sim:scene', scene: d.scene, swap: 'fade' } : { type: 'sim:scene', scene: d.scene ?? null };
+    return (d as { swap?: unknown }).swap === 'fade' ? { type: 'sim:scene', scene: d.scene ?? null, swap: 'fade' } : { type: 'sim:scene', scene: d.scene ?? null };
   }
   if (d?.type === 'sim:preload') {
     const scenes = (d as { scenes?: unknown }).scenes;

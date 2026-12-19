@@ -565,6 +565,8 @@ async function boot(): Promise<void> {
   let soloNext = -1;
   // The solo swap to soloNext is a fade select: the front slot stays until the cut, made under a sceneFade copy.
   let soloFade = false;
+  // A fade sim:empty waiting (null = none): applied under the fade swap's copy, with the select / scene asked with it.
+  let emptyFade: boolean | null = null;
   // The solo spotlight's strength 0..1, eased toward its slot's look (SPOT_FADE_MS time constant).
   let spotFade = 1;
   const SPOT_FADE_MS = 120;
@@ -610,6 +612,8 @@ async function boot(): Promise<void> {
   };
   // The arena's share now (0..1), eased toward shown or not, so a scene's own ground taking over never cuts.
   let arenaFade = 0;
+  // A fade swap just went: the arena share snaps to its new value under the copy.
+  let arenaSnap = false;
   const ARENA_FADE_MS = 150;
   const ARENA_FADE_TILES = 3;
   // Tiles past the boss's half width, across the view, in which the cutaway takes objects in front of it.
@@ -889,35 +893,52 @@ async function boot(): Promise<void> {
     // A fade swap, loaded: the stage as it stood is copied over the frame, the new scene takes it in place (held at its
     // first tick, as a carry) and the camera snaps to its fit under the copy. Before the fit below, so this frame has it.
     // A fade select (solo) waits for its slot and for a scene asked with it, then both swap under one copy.
+    // A fade sim:empty goes with them; turned off, it waits for the slot it brings back.
     const slotFade = soloFade && soloNext >= 0 && !!presence;
+    const emptyIn = emptyFade !== null && !!presence;
     const sceneIn = !!fadeAsk && sceneNext?.ask === fadeAsk;
-    if (fadeSwapReady(slotFade ? presence!.isReady(soloNext) : null, sceneIn ? 'ready' : sceneChanging ? 'loading' : 'none')) {
+    const slotReady = slotFade ? presence!.isReady(soloNext) : emptyFade === false ? presence!.isReady(turn.target) : emptyIn ? true : null;
+    if (fadeSwapReady(slotReady, sceneIn ? 'ready' : sceneChanging ? 'loading' : 'none')) {
       let copied = false;
+      const copy = (): void => {
+        if (!copied) sceneFade?.capture();
+        copied = true;
+      };
       if (sceneIn) {
-        const st = scenePresence?.state(0);
-        if (st === 'shown' || st === 'spawning') {
-          sceneFade?.capture();
-          copied = true;
+        // Shown, growing in or none: it takes the stage at full size under the copy. Going in a despawn swap
+        // meanwhile: it spawns as any other scene.
+        if (!(soloNext >= 0 && !soloFade)) {
+          copy();
           applyScene(sceneNext!.scene);
+          scenePresence?.snap(0, sceneNext!.scene !== null);
           if (sceneChanging === sceneNext!.ask) sceneChanging = 0;
           sceneNext = null;
           camSnap = true;
         }
-        // Gone or going meanwhile (a solo swap): it spawns as any other scene.
         carryAsk = fadeAsk = 0;
+      }
+      if (emptyIn) {
+        copy();
+        empty = fitEmpty = emptyFade!;
+        emptyFade = null;
+        viewsKey = '';
       }
       if (slotFade) {
         // The new slot stands at full size at once and the old one is gone, the spotlight and the backdrop's clear
         // ring snap to it: all under the copy, which fades out over them.
-        if (!copied) sceneFade?.capture();
+        copy();
         presence!.snap(turn.target, false);
         turn.cut(soloNext, now);
-        presence!.snap(soloNext, true);
+        presence!.snap(soloNext, !empty);
         soloNext = -1;
         soloFade = false;
-        spotFade = 1;
+      }
+      if (emptyIn) for (let i = 0; i < n; i++) presence!.snap(i, !empty && (!solo || i === turn.target));
+      if (copied) {
+        spotFade = empty ? 0 : 1;
         renderer.snapBackdrop();
         camSnap = true;
+        arenaSnap = true;
       }
     }
     if (fitEmpty !== empty && (!stageScene || stageScene.fixed || !scenePresence || scenePresence.state(0) === 'hidden')) fitEmpty = empty;
@@ -957,8 +978,8 @@ async function boot(): Promise<void> {
     turn.update(now);
     // A new or cleared scene takes the stage once the shown one has left it.
     // A carrying scene takes it at once, in place (its play below starts on the next tick, nothing grows in).
-    // A fade scene waiting above for its slot is not a carry.
-    if (sceneNext && (!stageScene || !scenePresence || scenePresence.state(0) === 'hidden' || (sceneNext.ask === carryAsk && !fadeAsk))) {
+    // A fade scene waiting above for its slot is not a carry, and only the fade swap above applies it.
+    if (sceneNext && sceneNext.ask !== fadeAsk && (!stageScene || !scenePresence || scenePresence.state(0) === 'hidden' || (sceneNext.ask === carryAsk && !fadeAsk))) {
       if (sceneNext.ask === carryAsk) {
         carryAsk = 0;
         // Each actor's seq as it stands now, played on by the same actor id in the scene taking over.
@@ -1106,7 +1127,9 @@ async function boot(): Promise<void> {
       const st = presence?.state(turn.target), leaving = empty || (solo && soloNext >= 0 && !soloFade);
       const next = !presence || (st === 'shown' && !leaving) ? (Math.abs(want - arenaFade) < 0.01 ? want : arenaFade + (want - arenaFade) * (1 - Math.exp(-Math.max(0, now - lastFrame) / ARENA_FADE_MS)))
         : st === 'despawning' || st === 'shown' ? arenaFade : want;
-      if (next !== arenaFade) (arenaFade = next), drawnVersion++;
+      const to = arenaSnap ? want : next;
+      arenaSnap = false;
+      if (to !== arenaFade) (arenaFade = to), drawnVersion++;
     }
     renderer.stageFocus = front;
     renderer.stageFade = turn.opacity;
@@ -1956,7 +1979,8 @@ async function boot(): Promise<void> {
     // Solo or empty: swap the one boss in place (despawn, cut, spawn); asking for the boss already there does nothing.
     // A fade select while solo keeps the front one until the cut instead, unless a despawn swap is under way.
     if (presence && (solo || empty)) {
-      soloFade = swap === 'fade' && solo && !empty && (soloNext < 0 || soloFade);
+      // While empty only with a fade sim:empty off waiting (it brings the new slot in under the same copy).
+      soloFade = swap === 'fade' && solo && (!empty || emptyFade === false) && (soloNext < 0 || soloFade);
       if (soloFade && i === turn.target) soloNext = -1;
       else if (soloNext >= 0 || i !== turn.target) soloNext = i;
       if (soloNext < 0) soloFade = false;
@@ -1975,8 +1999,17 @@ async function boot(): Promise<void> {
     }
   };
   /** Empty on: every slot despawns, only the scene stays. Off: the front slot (every slot unless solo) spawns again. */
-  const setEmpty = (on: boolean): void => {
-    if (!presence || on === empty) return;
+  const setEmpty = (on: boolean, swap?: 'fade'): void => {
+    if (!presence) return;
+    // Fade (after ready): waits for the fade select / scene asked with it and goes under the same copy; a solo swap
+    // already asked goes with it.
+    if (swap === 'fade' && told >= 0) {
+      emptyFade = on === empty ? null : on;
+      if (solo && soloNext >= 0 && (!empty || emptyFade === false)) soloFade = true;
+      return;
+    }
+    emptyFade = null;
+    if (on === empty) return;
     empty = on;
     // A fade select waiting meanwhile goes on as a despawn swap.
     soloFade = false;
@@ -2019,7 +2052,7 @@ async function boot(): Promise<void> {
       if (c.type === 'sim:select') selectBoss(c.id, c.swap);
       else if (c.type === 'sim:hold') holdShow = c.on;
       else if (c.type === 'sim:solo') setSolo(c.on);
-      else if (c.type === 'sim:empty') setEmpty(c.on);
+      else if (c.type === 'sim:empty') setEmpty(c.on, c.swap);
       else if (c.type === 'sim:scene') void setScene(c.scene, c.swap);
       else if (c.type === 'sim:inset') inset = c.inset;
       else if (c.type === 'sim:tall') tallHost = c.on;
@@ -2128,8 +2161,11 @@ async function boot(): Promise<void> {
       if (scenePresence) sceneNext = { scene, ask };
       else (applyScene(scene), (sceneChanging = 0));
     };
+    // A fade ask (not in a despawn swap): the shown scene stays until the fade swap in ringCamera applies this one.
+    const fadeIn = swap === 'fade' && !!scenePresence && !(soloNext >= 0 && !soloFade);
     if (data === null) {
-      soloFade = false;
+      if (!fadeIn) soloFade = false;
+      carryAsk = fadeAsk = fadeIn ? ask : 0;
       sceneChanging = ask;
       take(null);
       return true;
@@ -2148,9 +2184,10 @@ async function boot(): Promise<void> {
     // With a fade select waiting it is one dissolve or none: a scene that does not fade makes that a despawn swap.
     const withSlot = soloFade && soloNext >= 0;
     if (swap !== 'fade') soloFade = false;
-    carryAsk = inPlace && (swap === 'fade' || carriesOver(stageScene, r.scene)) ? ask : 0;
-    // A fade swap that is not a carry (or comes with a fade select): the shown one stays while this one loads, then dissolves into it.
-    fadeAsk = carryAsk && swap === 'fade' && (withSlot || !carriesOver(stageScene, r.scene)) ? ask : 0;
+    carryAsk = fadeIn || (inPlace && carriesOver(stageScene, r.scene)) ? ask : 0;
+    // A fade swap that is not a carry (or comes with a fade select or sim:empty): the shown one stays while this one
+    // loads, then dissolves into it; with none shown it appears at full size under the copy.
+    fadeAsk = fadeIn && (withSlot || emptyFade !== null || !inPlace || !carriesOver(stageScene, r.scene)) ? ask : 0;
     scenesLoading++;
     // Progress only before sim:ready (a preloaded scene loads at once after it).
     await loadSceneAssets(r.scene, told < 0 ? `set:${ask}` : undefined);

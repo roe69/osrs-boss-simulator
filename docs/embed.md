@@ -82,7 +82,7 @@ a host may send its first select, scene, inset and so on as soon as it has the h
 | `{ type: 'sim:ring', bosses: [keys], front }` | with `wait=1` only: the ring's slot keys in order and the first front slot (or null), checked as the address's `bosses` / `front` (`stageRing` in `src/app/embed.ts`). No known key left (empty or all unknown) posts `sim:error`. Only the first one counts; any later one, or one without `wait=1`, is ignored |
 | `{ type: 'sim:select', id, swap? }` | turn the ring to that slot (an encounter id or `npc:<id>`) the short way (`__sim.select`; more than 3 slots fades through); while solo, swap the one slot in place instead (below). `swap: 'fade'` while solo and not empty: the slot changes under a short dissolve instead of the despawn / spawn, together with a `swap: 'fade'` scene posted right after it (see "Fade swap of the boss"); any other value, or none, is the despawn / spawn |
 | `{ type: 'sim:solo', on }` | `__sim.solo(on)`: on = only the front slot stays on the stage, the others despawn; off = they spawn again |
-| `{ type: 'sim:empty', on }` | `__sim.empty(on)`: on = every slot despawns and only the scene (if any) stays; off = the front slot spawns again (every slot unless solo). A select while empty moves the ring at once with nothing drawn (as a solo swap) |
+| `{ type: 'sim:empty', on }` | `__sim.empty(on)`: on = every slot despawns and only the scene (if any) stays; off = the front slot spawns again (every slot unless solo). A select while empty moves the ring at once with nothing drawn (as a solo swap). `swap: 'fade'` (after ready): applied under the fade swap's copy instead ("Fade swap of empty") |
 | `{ type: 'sim:hold', on }` | `__sim.hold(on)`: no showcase seqs while on |
 | `{ type: 'sim:scene', scene, swap? }` | set or replace the scene (below); `scene: null` clears it. `swap: 'fade'` replaces the shown scene with a short dissolve in place instead of the despawn / spawn (see Spawn and despawn); any other value, or none, is the despawn / spawn |
 | `{ type: 'sim:preload', scenes: [scene, ...] }` | with `preload=1`: load every slot's showcase seqs and every listed scene's assets before `sim:ready` (below); only the first one gates ready. A later one loads its scenes' assets in the background, not counted in `sim:progress` or `sim:loading` (a host warming the next scene of a timed swap). A scene `parseScene` refuses is logged and skipped |
@@ -231,8 +231,10 @@ its distance).
   canvas over the frame (`src/app/sceneFade.ts`), the new scene takes the stage in place at real size (held at its
   first tick, playing from the next, as a carry), the camera snaps to its fit under the copy, and the copy, opaque
   for two frames, fades out over 450 ms (`SCENE_FADE`, smoothstep): a cross-dissolve of about 0.5 s, no glow and
-  no scaling. The old scene is still in the copy (it stops moving at the swap). With no scene on the stage, or one
-  leaving (a solo swap meanwhile), it spawns as above. Carry over wins over a fade. `__sim.ring.sceneFade` is the
+  no scaling. The old scene is still in the copy (it stops moving at the swap). With no scene on the stage it
+  appears at full size under the copy the same way; `scene: null` with `swap: 'fade'` clears the shown one under
+  the copy. Only in a despawn swap meanwhile (a solo swap without fade) does it spawn as above. Carry over wins over
+  a fade (unless a fade select or fade `sim:empty` waits with it). `__sim.ring.sceneFade` is the
   copy's opacity (0 = none up). A host swapping scenes on a timer this way loses up to one tick (0.6 s) per swap
   instead of about 2 s.
 - Fade swap of the boss: a `sim:select` with `swap: 'fade'` while solo (and not empty) does not despawn the front
@@ -244,7 +246,13 @@ its distance).
   the copy, which then fades out as above: one dissolve of about 0.5 s. `sim:selected` comes on that frame. Another
   fade select while one waits just changes where it goes (back to the slot on the stage cancels it). A plain
   `sim:select`, a `sim:scene` without `swap: 'fade'` (or `null`), `sim:empty` or `sim:solo` meanwhile turns it into the
-  despawn swap below (or the usual turn, solo off). With `sim:empty` on or not solo it is a plain select.
+  despawn swap below (or the usual turn, solo off). With `sim:empty` on (and no fade `sim:empty` off waiting) or not
+  solo it is a plain select.
+- Fade swap of empty: a `sim:empty` with `swap: 'fade'` after `sim:ready` changes nothing at once; it goes under the
+  copy of the fade swap asked with it (post it first, then the select and the scene, in one task), or alone under its
+  own copy once nothing is loading (turned off: once the front slot's assets are in). Empty on: every slot is off the
+  stage at once; off: the front slot stands at full size at once; the spotlight, the arena and the camera snap with it.
+  A host that posts `swap: 'fade'` on every change after its first never shows an empty stage between cards.
 - Solo: the spotlight (shaft and lit floor) fades out over a swap and back in with the new slot, and stays off while the
   stage is empty (`sim:empty`: a scene alone has nothing to spotlight; time constant
   120 ms), so the cut never moves a lit spot; the clear ring the stage fog leaves round the front stand eases to a

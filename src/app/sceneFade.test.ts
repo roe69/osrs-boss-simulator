@@ -28,8 +28,13 @@ describe('scene fade swap', () => {
     expect(embedCommand({ type: 'sim:scene', scene, swap: 'fade' })).toEqual({ type: 'sim:scene', scene, swap: 'fade' });
     expect(embedCommand({ type: 'sim:scene', scene, swap: 'glow' })).toEqual({ type: 'sim:scene', scene });
     expect(embedCommand({ type: 'sim:scene', scene })).toEqual({ type: 'sim:scene', scene });
-    // Clearing the stage has nothing to fade to: it despawns as before.
-    expect(embedCommand({ type: 'sim:scene', scene: null, swap: 'fade' })).toEqual({ type: 'sim:scene', scene: null });
+    // Clearing the stage dissolves too (the next card may have no scene).
+    expect(embedCommand({ type: 'sim:scene', scene: null, swap: 'fade' })).toEqual({ type: 'sim:scene', scene: null, swap: 'fade' });
+  });
+
+  it('reads swap: fade on a sim:empty', () => {
+    expect(embedCommand({ type: 'sim:empty', on: true, swap: 'fade' })).toEqual({ type: 'sim:empty', on: true, swap: 'fade' });
+    expect(embedCommand({ type: 'sim:empty', on: false, swap: 'glow' })).toEqual({ type: 'sim:empty', on: false });
   });
 
   it('reads swap: fade on a sim:select, and nothing else as a swap', () => {
