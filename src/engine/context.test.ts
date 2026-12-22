@@ -90,6 +90,30 @@ describe('EncounterContext', () => {
     expect('screenFade' in s.engine.snapshot()).toBe(false);
   });
 
+  /** How many of `n` identical hits queued on one tick roll accurate against the player. */
+  const landed = (n: number, over: Partial<HitSpec>): number => {
+    const s = setup();
+    let accurate = 0;
+    const onRoll: HitSpec['onRoll'] = (roll) => void (roll.accuracy === 'hit' && accurate++);
+    for (let i = 0; i < n; i++) s.ctx().queueHit(hit({ style: 'melee', accuracy: 'roll', maxHit: 0, onRoll, ...over }));
+    s.engine.runTick([]);
+    return accurate;
+  };
+
+  it('a fixed hitChance replaces the accuracy roll: 0 never hits, 1 always does', () => {
+    expect(landed(200, { hitChance: 0 })).toBe(0);
+    expect(landed(200, { hitChance: 1 })).toBe(200);
+    expect(Math.abs(landed(2000, { hitChance: 0.5 }) - 1000)).toBeLessThan(100);
+  });
+
+  it('defenceBypass lowers the Defence level the accuracy roll is made against', () => {
+    const none = landed(4000, {});
+    const third = landed(4000, { defenceBypass: 0.33 });
+    const twoThirds = landed(4000, { defenceBypass: 0.66 });
+    expect(third).toBeGreaterThan(none);
+    expect(twoThirds).toBeGreaterThan(third);
+  });
+
   it('queueHitIf drops the hit when cancelIf is true at prayerTick', () => {
     const s = setup();
     let cancel = false;

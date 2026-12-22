@@ -795,7 +795,7 @@ export const createEngine: CreateEngine = (opts = {}) => {
       // Attack as drained by a Shadow spell.
       const combat = src ? offenceNow(src) : null;
       playerHits.push({ spec, combat, resolved: false, damage: 0, prayed: null, accuracy: 'none', ...(cancelIf ? { cancelIf } : {}) });
-      const chance = combat && spec.accuracy === 'roll' ? hitChance(attackRollOf(combat, spec), defenceRollOf(spec)) : 1;
+      const chance = combat && spec.accuracy === 'roll' ? spec.hitChance ?? hitChance(attackRollOf(combat, spec), defenceRollOf(spec)) : 1;
       const lo = spec.minHit ?? 0;
       events.push({ kind: 'attack', tick, source: spec.source, target: spec.target, style: spec.style, maxHit: spec.maxHit, expected: (chance * (spec.maxHit + lo)) / 2 });
     } else {
@@ -814,7 +814,7 @@ export const createEngine: CreateEngine = (opts = {}) => {
   }
   function defenceRollOf(spec: HitSpec): number {
     const styles = spec.defenceStyle ? [spec.defenceStyle] : spec.accuracyStyles?.length ? spec.accuracyStyles : [spec.style];
-    return meanRoll(styles, (st) => defenceRollVs({ style: st, ...(spec.meleeType ? { meleeType: spec.meleeType } : {}) }));
+    return meanRoll(styles, (st) => defenceRollVs({ style: st, ...(spec.meleeType ? { meleeType: spec.meleeType } : {}), ...(spec.defenceBypass ? { defenceBypass: spec.defenceBypass } : {}) }));
   }
 
   /** Angle from an npc's centre to the centre of a 1x1 face coordinate. */
@@ -912,10 +912,12 @@ export const createEngine: CreateEngine = (opts = {}) => {
     return player.autocast && canAutocast(player.autocast, w.id, w.category, player.spellbook) ? COMBAT_SPELLS.get(player.autocast.spell) ?? null : null;
   }
 
-  function defenceRollVs(spec: Pick<HitSpec, 'style' | 'meleeType'>): number {
+  function defenceRollVs(spec: Pick<HitSpec, 'style' | 'meleeType' | 'defenceBypass'>): number {
     const w = weaponOf(player, items());
     const s = currentStyle(player, w);
-    return playerDefenceRoll(levels(), player.prayers, wornBonuses(player, items()), s.stance, spec.style, spec.meleeType);
+    const lv = levels();
+    const seen = spec.defenceBypass ? { ...lv, defence: Math.floor(lv.defence * (1 - spec.defenceBypass)) } : lv;
+    return playerDefenceRoll(seen, player.prayers, wornBonuses(player, items()), s.stance, spec.style, spec.meleeType);
   }
 
   /** Why the worn weapon cannot fire (engine.md 7 ammo rules), or null. */
@@ -1956,7 +1958,14 @@ export const createEngine: CreateEngine = (opts = {}) => {
         attMul = h.spec.prayedAccuracy ?? 1;
       }
       let hit = true;
-      if (h.spec.accuracy === 'roll' && h.combat) hit = rollAccuracy(rng, Math.floor(attackRollOf(h.combat, h.spec) * attMul), defenceRollOf(h.spec));
+      if (h.spec.accuracy === 'roll' && h.combat) {
+        if (h.spec.hitChance !== undefined) {
+          hit = rng.next() < h.spec.hitChance;
+          rng.next(); // keep the second draw of a normal accuracy roll
+        } else {
+          hit = rollAccuracy(rng, Math.floor(attackRollOf(h.combat, h.spec) * attMul), defenceRollOf(h.spec));
+        }
+      }
       let dmg = hit ? rollRange(range.min, range.max) : 0;
       // A protection prayer on, but not this hit's (rounding UNVERIFIED: floor).
       if (h.spec.wrongPrayer !== undefined && dmg > 0 && PROTECTIONS.some((p) => p !== prot && player.prayers.has(p))) dmg = Math.floor(dmg * h.spec.wrongPrayer);
