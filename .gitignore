@@ -9,3 +9,8 @@ Thumbs.db
 .vscode/
 *.tsbuildinfo
 .vite/
+
+# Per-PC Claude Code settings and notes
+.claude/settings.local.json
+.claude/worktrees/
+CLAUDE.local.md
