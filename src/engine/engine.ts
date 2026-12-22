@@ -149,6 +149,8 @@ interface Run {
 export const createEngine: CreateEngine = (opts = {}) => {
   const addon = opts.addon ?? null;
   let tick = 0;
+  /** The tick an attack click was last applied on (the route of a click reads the npc where it began the tick). */
+  let clickedTick = -1;
   let rng: Rng = createRng(1);
   /** Picks that never change a game outcome (which hit sound), kept off the combat stream. */
   let cosmetic: Rng = createRng(2);
@@ -1633,6 +1635,7 @@ export const createEngine: CreateEngine = (opts = {}) => {
           player.route = [];
         }
         player.interaction = { npcIndex: npc.index, op: p.op };
+        clickedTick = tick;
         if (player.approach) delete player.approach;
         player.castSpell = null;
         player.destination = null;
@@ -1652,6 +1655,7 @@ export const createEngine: CreateEngine = (opts = {}) => {
           player.route = [];
         }
         player.interaction = { npcIndex: npc.index, op: 2 };
+        clickedTick = tick;
         if (player.approach) delete player.approach;
         player.castSpell = p.spell;
         player.destination = null;
@@ -1863,7 +1867,11 @@ export const createEngine: CreateEngine = (opts = {}) => {
       const at = player.inventory[slot] === null ? slot : player.inventory.findIndex((x) => x === null);
       player.inventory[at] = r;
     }
-    if (target === 'weapon' || off.includes('weapon')) player.specArmed = false;
+    if (target === 'weapon' || off.includes('weapon')) {
+      player.specArmed = false;
+      // A weapon change cancels combat but leaves the queued route and swing timer intact.
+      clearInteraction();
+    }
     if (target === 'weapon') {
       const w = weaponOf(player, tables);
       player.styleIndex = Math.min(player.styleIndex, w.styles.length - 1);
@@ -2132,8 +2140,10 @@ export const createEngine: CreateEngine = (opts = {}) => {
   function chase(target: NpcInternal): void {
     const moved = player.chaseTile && (player.chaseTile.x !== target.tile.x || player.chaseTile.y !== target.tile.y);
     if (player.route.length > 0 && !(moved && player.route.length <= 1)) return;
-    const r = findPath(collision, player.tile, { kind: 'area', area: npcArea(target) });
-    player.chaseTile = target.tile;
+    // A click is read before the NPCs move, so its route goes to where the npc began the tick; a follow routes to where it stands now.
+    const tile = clickedTick === tick ? target.prevTile : target.tile;
+    const r = findPath(collision, player.tile, { kind: 'area', area: areaOf(tile, target.spawn.size) });
+    player.chaseTile = tile;
     player.route = r.found ? r.checkpoints : [];
     if (!r.found || (r.checkpoints.length === 0 && !r.reached)) {
       if (!player.cantReachSaid) ctx.message("I can't reach that!");
@@ -2234,7 +2244,6 @@ export const createEngine: CreateEngine = (opts = {}) => {
     const wantSteps = running && player.runEnergy > 0 ? 2 : 1;
     let steps = 0;
     while (steps < wantSteps && player.route.length > 0) {
-      if (target && canAttackFrom(target)) break;
       if (ap && approachReached(ap)) break;
       if (!stepPlayer()) break;
       steps++;
@@ -2389,6 +2398,7 @@ export const createEngine: CreateEngine = (opts = {}) => {
     world,
     start(s) {
       tick = 0;
+      clickedTick = -1;
       rng = createRng(s.seed);
       cosmetic = createRng((s.seed ^ 0x5eed) >>> 0 || 1);
       collision = layeredCollision(s.collision);

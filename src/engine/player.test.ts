@@ -34,6 +34,39 @@ function hitter(maxHit: number, from = 1, every = 1000): Script {
   };
 }
 
+describe('weapon switches', () => {
+  const fight = (distance: number) => startEngine(
+    scripted({ start: P, npc: spawnAt(T(P.x + distance, P.y), 1, BIG) }),
+    loadout({ equipment: { weapon: { id: 4151, qty: 1 }, ammo: acb.ammo } }, [acb.weapon]),
+  );
+
+  it('drops a chase without stopping the queued run or firing in crossbow range', () => {
+    const e = fight(9);
+    e.runTick([pk.attack(0)]);
+    const p = e.world.player;
+    expect(p.interaction?.npcIndex).toBe(0);
+    const x = p.tile.x;
+    e.runTick([pk.inv(0, acb.weapon.id)]);
+    expect(p.equipment.weapon).toEqual(acb.weapon);
+    expect(p.interaction).toBeNull();
+    expect(p.tile.x).toBeGreaterThan(x);
+    expect(p.attackTimer).toBe(0);
+    e.runTick([pk.attack(0)]);
+    expect(p.attackTimer).toBeGreaterThan(0);
+  });
+
+  it('keeps the swing delay and accepts an explicit attack after the switch', () => {
+    const e = fight(1);
+    e.runTick([pk.attack(0)]);
+    const p = e.world.player;
+    const delay = p.attackTimer;
+    expect(delay).toBeGreaterThan(1);
+    e.runTick([pk.inv(0, acb.weapon.id), pk.attack(0)]);
+    expect(p.attackTimer).toBe(delay - 1);
+    expect(p.interaction?.npcIndex).toBe(0);
+  });
+});
+
 describe('xp in tenths (the game stores xp * 10)', () => {
   it('reports whole-xp drops and running totals; hitpoints fractions carry over', () => {
     const e = startEngine(scripted({ start: P, npc: spawnAt(T(3015, 3010), 5, BIG) }), loadout({ equipment: tbow, styleIndex: 1 }), 3);

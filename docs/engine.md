@@ -137,8 +137,12 @@ Evidence:
   Pathfinding].
 - Following a moving NPC: with one checkpoint left and the target moved, the path is recomputed each tick
   from the current tile; running players can overshoot an approaching target [WIKI Pathfinding].
-- Ranged/magic: an attack click on an out-of-range or out-of-LoS target paths toward it until a tile with
-  range and LoS is reached; unreachable -> "I can't reach that!" [WIKI Line_of_sight 15366337].
+- An attack click outside range or LoS routes to the side of the NPC's footprint at the start of the tick.
+  A follow uses the current footprint. A runner takes both steps before checking range and LoS again, even
+  if the first step would be in range [REC Colosseum: 327/358 chase tiles matched vs 295/358 stopping at
+  first range; 53/60 clicks matched the starting footprint vs 39/60 the current one]. Unreachable ->
+  "I can't reach that!" [WIKI Line_of_sight 15366337].
+- A weapon switch drops the target but keeps the queued route and the swing timer.
 
 ### 3.5 Steps per tick
 - Walk 1 tile per tick, run 2 [WIKI Game_tick] [REC 248: `[run] ... coord=(3174,3429) newcoord=(3176,3429)`].
@@ -204,7 +208,7 @@ shapes); .
   switching to a faster weapon does not shorten the running timer [WIKI Attack_speed 15379352]. Combat spells
   5 ticks, powered staves 4 (shadow and Ayak excepted) [WIKI Attack_speed].
 - An attack starts on the tick the click is processed if the target is in range and the timer is ready;
-  otherwise as soon as both hold (path first, attack the same tick the range is reached) [REC 3.2, 2.].
+  otherwise as soon as both hold (attack after that tick's movement if now in range) [REC 3.2, 2.].
 - NPC attack speed: fixed interval in ticks [WIKI Attack_speed]; TzTok-Jad 8 ticks, melee every 4 ticks
   when adjacent [WIKI TzTok-Jad 15373735]. [REC, npc 3127, 5 event-world files] consecutive Jad attack anims
   are 8 ticks apart (2652 ranged: 11 gaps of 8; 2656 magic: 8 gaps of 8; shorter gaps in the same table are

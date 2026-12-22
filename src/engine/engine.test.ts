@@ -189,6 +189,24 @@ describe('player attacks (engine.md 3.2, 3.3, 6)', () => {
     expect(r2.events.some((x) => x.kind === 'hit' && x.target.kind === 'npc')).toBe(true);
   });
 
+  it('finishes both run steps when the first step brings the bow into range', () => {
+    const e = startEngine(scripted({ start: P, npc: spawnAt(T(3021, 3010)) }), loadout({ equipment: twistedBow }));
+    const r = e.runTick([pk.attack(0)]);
+    expect(e.world.player.tile).toEqual(T(3012, 3010));
+    expect(r.events.some((x) => x.kind === 'attack' && x.source.kind === 'player')).toBe(true);
+  });
+
+  it('routes an attack click to the starting footprint, then follows the moving npc', () => {
+    const e = startEngine(scripted({
+      start: P, npc: spawnAt(T(3013, 3010), 1),
+      script: (n, c) => { if (c.now === 1) c.stepToward(n, T(3013, 3011)); },
+    }));
+    const click = e.runTick([pk.attack(0)]);
+    expect(e.world.player.tile).toEqual(T(3012, 3010));
+    expect(click.events.some((x) => x.kind === 'attack')).toBe(false);
+    expect(e.runTick([]).events.some((x) => x.kind === 'attack' && x.source.kind === 'player')).toBe(true);
+  });
+
   it('walks into range and attacks in the same tick', () => {
     // tbow range 10: start at distance 12 from the footprint; running brings it to 10.
     const e = startEngine(scripted({ start: P, npc: spawnAt(T(3022, 3010)) }), loadout({ equipment: twistedBow }));
