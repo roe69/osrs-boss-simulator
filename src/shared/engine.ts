@@ -43,6 +43,8 @@ export interface CollisionMap {
   canStep(area: Area, dx: number, dy: number): boolean;
   /** WorldArea.hasLineOfSightTo. Not symmetric. */
   hasLineOfSight(from: Area, to: Area): boolean;
+  /** One ray between the closest tiles of the two footprints, from `from` (rayLineOfSight). Not symmetric. */
+  hasSightRay(from: Area, to: Area): boolean;
 }
 
 /** Builds collision from decoded map squares and loc defs (engine-owned). */

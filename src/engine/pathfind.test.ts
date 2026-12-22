@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Tile } from '../shared';
 import { collisionFromMask, createCollisionMap } from './collision';
-import { findPath, MAX_CHECKPOINTS, naiveStep } from './pathfind';
+import { findPath, goalStep, MAX_CHECKPOINTS, naiveStep, sideGoal } from './pathfind';
 import { fightCaves } from './testutil';
 
 const T = (x: number, y: number): Tile => ({ x, y, plane: 0 });
@@ -143,5 +143,50 @@ describe('naive npc step (engine.md 4)', () => {
     expect(naiveStep(m, { x: 0, y: 1, plane: 0, size: 1 }, 2, 2)).toEqual([1, 0]);
     const wall = collisionFromMask(['.#', '.#', '.#'], 0, 0);
     expect(naiveStep(wall, { x: 0, y: 1, plane: 0, size: 1 }, 1, 1)).toBeNull();
+  });
+});
+
+describe('goal of an npc walking against a tile', () => {
+  // tiles between the footprint's span [g, g + n - 1] and tile 0 on one axis; 0 when the span holds it
+  const gap = (g: number, n: number): number => Math.max(g, -(g + n - 1), 0);
+
+  it('puts the footprint next to the tile, never on it, from every direction and size', () => {
+    for (let n = 1; n <= 4; n++) {
+      for (let x = -12; x <= 12; x++) {
+        for (let y = -12; y <= 12; y++) {
+          if (x > -n && x <= 0 && y > -n && y <= 0) continue; // standing on the tile
+          const [gx, gy] = sideGoal(x, y, n, 0, 0);
+          expect(Math.max(gap(gx, n), gap(gy, n)), `size ${n} from (${x}, ${y}) -> (${gx}, ${gy})`).toBe(1);
+        }
+      }
+    }
+  });
+
+  it('walks a size 3 body down its column to the side of the tile it is on and stops there', () => {
+    const m = collisionFromMask(Array.from({ length: 12 }, () => '.........'), 0, 0);
+    const body = { x: 6, y: 9, plane: 0, size: 3 };
+    for (let i = 0; i < 20; i++) {
+      const [gx, gy] = sideGoal(body.x, body.y, 3, 2, 2);
+      const step = goalStep(m, body, gx, gy);
+      if (!step) break;
+      body.x += step[0];
+      body.y += step[1];
+    }
+    expect([body.x, body.y]).toEqual([2, 3]);
+  });
+
+  it('slides a size 3 body along a pillar face when its diagonal and straight x steps are blocked, and stands level with the goal row', () => {
+    // a 3x3 pillar at x 3-5, y 4-6 (rows run from y 9 down to y 0)
+    const m = collisionFromMask(['..............', '..............', '..............', '...###........', '...###........', '...###........', '..............', '..............', '..............', '..............'], 0, 0);
+    const body = { x: 6, y: 5, plane: 0, size: 3 };
+    // the player is past the pillar one row below the body's bottom row: the goal row is the player's row
+    const [gx, gy] = sideGoal(body.x, body.y, 3, 1, 4);
+    expect([gx, gy]).toEqual([2, 4]);
+    expect(m.canStep(body, -1, -1)).toBe(false);
+    expect(m.canStep(body, -1, 0)).toBe(false);
+    expect(goalStep(m, body, gx, gy)).toEqual([0, -1]);
+    // on the goal row there is nothing to slide to
+    const [lx, ly] = sideGoal(body.x, body.y, 3, 1, 5);
+    expect(goalStep(m, body, lx, ly)).toBeNull();
   });
 });

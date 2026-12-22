@@ -15,6 +15,7 @@ import {
   type ActorRef,
   type Area,
   type Assets,
+  type CollisionMap,
   type CombatEvent,
   type CreateEngine,
   type Encounter,
@@ -98,7 +99,7 @@ import {
   THRALLS, thrallTicks,
 } from './thrall';
 import { accuracyFactor, canAutocast, drainShare, FREEZE_IMMUNITY, freezeTicks, healShare, multiTargets, POISON_INTERVAL, poisonDamage, poisonSeverity, SMOKE_POISON_CHANCE, SPELL_RANGE, SPELL_STYLE, SPELL_STYLE_DEFENSIVE, spellDamageXp } from './magic';
-import { findPath, naiveStep } from './pathfind';
+import { findPath, goalStep, naiveStep, routeTiles, sideGoal } from './pathfind';
 import { activate, drainTick, magicDamagePercent, PRAYER_INFO, PRAYER_SOUND, SOUND_PRAYER_OFF, SOUND_PRAYER_OUT } from './prayer';
 import { createRng } from './rng';
 import { buildSnapshot, HEALTH_BAR_CYCLES, slotWearPos, type SnapshotLog, type WearPositions } from './snapshot';
@@ -200,6 +201,20 @@ export const createEngine: CreateEngine = (opts = {}) => {
     const from = n.tile;
     n.tile = tile;
     npcSettled(n, from);
+  };
+  /** Moves a live npc one step as picked by `pick` against the map with the other npcs that block (docs/engine.md 4.1). */
+  const stepNpc = (index: number, pick: (col: CollisionMap, area: Area) => [number, number] | null): boolean => {
+    const n = findNpc(index);
+    if (!n || n.dead || tick <= n.frozenUntil) return false;
+    // Npcs step one at a time in index order onto the others' current tiles (docs/engine.md 4.1).
+    const blockers = n.spawn.blocksNpcs === false ? [] : npcs.filter((o) => o !== n && !o.blockCleared && blocksOthers(o)).map(npcArea);
+    const step = pick(withNpcBlocks(collision, blockers), npcArea(n));
+    if (!step) return false;
+    setNpcTile(n, { x: n.tile.x + step[0], y: n.tile.y + step[1], plane: n.tile.plane });
+    n.moveMode = n.moveMode === 'walk' ? 'run' : 'walk';
+    n.steps.push(n.tile);
+    if (!n.facing) n.orientation = n.faceCoord ? coordAngle(n, n.faceCoord) : stepDirection(step[0], step[1], n.orientation);
+    return true;
   };
   const items = (): ItemTables => run?.items ?? { combat: () => undefined, consumable: () => undefined, ids: () => [] };
   /** An obj's wearPos1..3 from its def, else its slot's position. */
@@ -670,17 +685,29 @@ export const createEngine: CreateEngine = (opts = {}) => {
       if (showSplat) log.hitsplats.push({ target: n.key, kind: 'heal', value: amount, mine: false, startCycle: cycleBase() });
     },
     stepToward(npc, tile) {
-      const n = findNpc(npc.index);
-      if (!n || n.dead || tick <= n.frozenUntil) return false;
-      // Npcs step one at a time in index order onto the others' current tiles (docs/engine.md 4.1).
-      const blockers = n.spawn.blocksNpcs === false ? [] : npcs.filter((o) => o !== n && !o.blockCleared && blocksOthers(o)).map(npcArea);
-      const step = naiveStep(withNpcBlocks(collision, blockers), npcArea(n), tile.x, tile.y);
-      if (!step) return false;
-      setNpcTile(n, { x: n.tile.x + step[0], y: n.tile.y + step[1], plane: n.tile.plane });
-      n.moveMode = n.moveMode === 'walk' ? 'run' : 'walk';
-      n.steps.push(n.tile);
-      if (!n.facing) n.orientation = n.faceCoord ? coordAngle(n, n.faceCoord) : stepDirection(step[0], step[1], n.orientation);
-      return true;
+      return stepNpc(npc.index, (col, area) => naiveStep(col, area, tile.x, tile.y));
+    },
+    stepAgainst(npc, tile) {
+      return stepNpc(npc.index, (col, area) => {
+        const [gx, gy] = sideGoal(area.x, area.y, area.size, tile.x, tile.y);
+        return goalStep(col, area, gx, gy);
+      });
+    },
+    walkRoute(npc, tile, steps) {
+      let route: Tile[] | null = null;
+      let taken = 0;
+      for (let i = 0; i < steps; i++) {
+        const moved = stepNpc(npc.index, (col, area) => {
+          route ??= routeTiles(col, { x: area.x, y: area.y, plane: area.plane }, { kind: 'tile', x: tile.x, y: tile.y }).tiles;
+          const next = route[i];
+          if (!next) return null;
+          const dx = next.x - area.x, dy = next.y - area.y;
+          return area.size === 1 || col.canStep(area, dx, dy) ? [dx, dy] : null;
+        });
+        if (!moved) break;
+        taken++;
+      }
+      return taken;
     },
     face(npc, target) {
       const n = findNpc(npc.index);

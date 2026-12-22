@@ -148,4 +148,32 @@ describe('distance, melee range and line of sight', () => {
     }
     expect(asymmetric).toBe(true);
   });
+
+  describe('sight ray (closest tiles of the two footprints)', () => {
+    const m = collisionFromMask(
+      [
+        '..........',
+        '..........',
+        '..........',
+        '....##....',
+        '....##....',
+        '..........',
+        '..........',
+        '..........',
+      ],
+      0,
+      0,
+    );
+
+    it('follows one ray to the nearest tile of a big footprint where the tile pair search finds no line', () => {
+      // the tile pair search finds no line for this placement; the ray from (0, 0) to the monster's nearest tile (5, 6) is clear
+      expect(m.hasLineOfSight(A(5, 6, 2), A(0, 0))).toBe(false);
+      expect(m.hasSightRay(A(0, 0), A(5, 6, 2))).toBe(true);
+    });
+
+    it('is blocked by a line-of-sight tile on the ray, but not by the full block of the tile it ends on', () => {
+      expect(m.hasSightRay(A(0, 3), A(9, 3))).toBe(false);
+      expect(m.hasSightRay(A(3, 3), A(4, 3))).toBe(true);
+    });
+  });
 });

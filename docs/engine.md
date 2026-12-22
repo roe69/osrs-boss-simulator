@@ -171,6 +171,11 @@ shapes); .
   nearest footprint tile), dy likewise; try the diagonal; if blocked try the x component, then the y
   component; if all blocked, stay. Verify the fallback order on a recording before relying on a corner
   safespot (Jad/Zuk safespots depend on it).
+  An encounter can step an NPC toward the side of the target it stands on (`stepAgainst`): the goal is the tile that
+  puts the footprint against the target tile (`sideGoal`; the sector the NPC is in, cut by the diagonals through the
+  target, picks the side), reached by the same diagonal, then x, then y choice (`goalStep`), so a body blocked on
+  both the diagonal and the straight x step still slides along a wall face when its y step is free. `walkRoute` walks
+  an NPC along the tiles a player click on a tile would take (section 3.4), up to a given number of steps.
 - 4.1 NPC blocking. NPCs step one at a time in index order, each against the others' tiles as they stand at
   that moment (lower indices have already moved this tick): a step whose newly entered tiles hold another live
   NPC is blocked like a wall and the naive fallback takes the next direction. A dead NPC no longer blocks; the
@@ -203,6 +208,9 @@ shapes); .
   fixed point, start at the tile centre (+0x8000, -1 when the minor delta is negative); at each step test
   the entered tile for LOS_FULL | the LoS wall facing the mover (moving west tests LOS_EAST, etc.), and when
   the minor coordinate changes test that tile for the minor-axis LoS bit. Same tile = visible.
+- An encounter can instead ask for one ray (`hasSightRay`): from the closest tile of the first footprint to the
+  closest tile of the second (each footprint's tile nearest the other's south-west corner), by the same walk; the
+  last tile's own full block does not count. Where the pair search finds no line the ray can be clear.
 - Not symmetric in PvM: A seeing B does not imply B sees A [WIKI Line_of_sight: symmetric LoS applies to PvP
   only since 29 Aug 2019]. Safespots exploit this.
 - Large NPC: the NPC's closest tile to the player must be in range and LoS for the player to attack without

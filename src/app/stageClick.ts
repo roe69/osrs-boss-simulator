@@ -10,7 +10,7 @@ import {
   CYCLES_PER_TICK, Collision, stepDirection,
   type ActorKey, type ActorView, type Area, type CollisionMap, type StageCarry, type Tile,
 } from '../shared';
-import { canTravel, lineOfSight } from '../engine/collision';
+import { canTravel, lineOfSight, rayLineOfSight } from '../engine/collision';
 import { findPath, type PathTarget } from '../engine/pathfind';
 import { SCENE_LIMITS, SCENE_NPC_KEY, type SceneFrame, type StageScene } from './stageScene';
 
@@ -103,6 +103,7 @@ export function floorCollision(walk: (x: number, y: number) => boolean, blocked:
     baseX: 0, baseY: 0, width: 0, height: 0, flags,
     canStep: (area, dx, dy) => canTravel(flags, area, dx, dy),
     hasLineOfSight: (from, to) => lineOfSight(flags, from, to),
+    hasSightRay: (from, to) => rayLineOfSight(flags, from, to),
   };
 }
 

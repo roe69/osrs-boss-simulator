@@ -32,7 +32,8 @@ export interface PathResult {
 
 const one = (x: number, y: number, plane: number): Area => ({ x, y, plane, size: 1 });
 
-export function findPath(col: CollisionMap, start: Tile, target: PathTarget): PathResult {
+/** The tiles of the route a player click takes, start excluded (the whole route, not its corners). */
+export function routeTiles(col: CollisionMap, start: Tile, target: PathTarget): { tiles: Tile[]; reached: boolean; found: boolean } {
   const plane = start.plane;
   const gx = start.x - GRID / 2;
   const gy = start.y - GRID / 2;
@@ -75,9 +76,9 @@ export function findPath(col: CollisionMap, start: Tile, target: PathTarget): Pa
 
   let reached = found !== -1;
   if (!reached) found = fallback(target, dist, inGrid, idx);
-  if (found === -1) return { checkpoints: [], reached: false, found: false };
+  if (found === -1) return { tiles: [], reached: false, found: false };
 
-  // Walk back to the start, then keep the corners.
+  // Walk back to the start.
   const tiles: Tile[] = [];
   let cur = found;
   while (dist[cur]! > 0) {
@@ -86,7 +87,12 @@ export function findPath(col: CollisionMap, start: Tile, target: PathTarget): Pa
     cur = idx(gx + Math.floor(cur / GRID) - dx, gy + (cur % GRID) - dy);
   }
   tiles.reverse();
-  return { checkpoints: corners(start, tiles), reached, found: true };
+  return { tiles, reached, found: true };
+}
+
+export function findPath(col: CollisionMap, start: Tile, target: PathTarget): PathResult {
+  const r = routeTiles(col, start, target);
+  return { checkpoints: corners(start, r.tiles), reached: r.reached, found: r.found };
 }
 
 function fallback(
@@ -149,6 +155,35 @@ export function naiveStep(col: CollisionMap, area: Area, tx: number, ty: number)
   const dx = tx < area.x ? -1 : tx > area.x + area.size - 1 ? 1 : 0;
   const dy = ty < area.y ? -1 : ty > area.y + area.size - 1 ? 1 : 0;
   if (dx === 0 && dy === 0) return null;
+  if (dx !== 0 && dy !== 0 && col.canStep(area, dx, dy)) return [dx, dy];
+  if (dx !== 0 && col.canStep(area, dx, 0)) return [dx, 0];
+  if (dy !== 0 && col.canStep(area, 0, dy)) return [0, dy];
+  return null;
+}
+
+/**
+ * The south-west tile a size x size body walks to so that its footprint stands against the tile (tx, ty). The side it
+ * stands against is the sector the body is in (the four sectors are cut by the diagonals through (tx, ty)); along that
+ * side the goal follows the body's offset, clamped to the corners of the ring around the tile.
+ */
+export function sideGoal(x: number, y: number, size: number, tx: number, ty: number): [number, number] {
+  const n = size;
+  const diag = x - tx + (y - ty);
+  const anti = x - tx - (y - ty);
+  // west
+  if (anti < 0 && diag < 1 - n) return [tx - n, ty + (diag >= -n ? diag + n : anti > -n ? -(n + anti) : 0)];
+  // north
+  if (diag >= 1 - n && anti <= 0) return [tx + (anti >= -1 ? Math.min(anti + 1, 0) : diag < 1 ? Math.max(diag - 1, 1 - n) : 0), ty + 1];
+  // east
+  if (anti > 0 && diag > 1 - n) return [tx + 1, ty + (anti <= 1 ? 1 - anti : diag < 1 ? Math.max(diag - 1, 1 - n) : 0)];
+  // south
+  return [tx + (diag > -n ? Math.min(diag + n, 0) : anti < n ? Math.max(anti - n, 1 - n) : 0), ty - n];
+}
+
+/** One step of a body toward the south-west tile (gx, gy): by the sign of the offset on each axis, diagonal first, then x, then y; null when all are blocked or it is there. */
+export function goalStep(col: CollisionMap, area: Area, gx: number, gy: number): [number, number] | null {
+  const dx = Math.sign(gx - area.x);
+  const dy = Math.sign(gy - area.y);
   if (dx !== 0 && dy !== 0 && col.canStep(area, dx, dy)) return [dx, dy];
   if (dx !== 0 && col.canStep(area, dx, 0)) return [dx, 0];
   if (dy !== 0 && col.canStep(area, 0, dy)) return [0, dy];
