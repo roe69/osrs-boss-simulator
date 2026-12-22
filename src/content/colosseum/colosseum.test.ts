@@ -1,14 +1,14 @@
 // The Colosseum waves (docs/bosses/colosseum.md) on the real engine over a mask of the arena.
 
 import { describe, expect, it } from 'vitest';
-import type { CombatEvent, Encounter, EncounterContext, HitSpec, NpcController, NpcState, Tile, TickReport } from '../../shared';
+import type { Area, CombatEvent, Encounter, EncounterContext, HitSpec, InputPacket, NpcController, NpcState, Tile, TickReport } from '../../shared';
 import { createEngine, createItemTables } from '../../engine';
 import { collisionFromMask } from '../../engine/collision';
 import { createRng } from '../../engine/rng';
 import { NO_ASSETS } from '../../engine/state';
 import { SEQ as SOL_SEQ } from '../sol/data';
 import {
-  BEES, BLASPHEMY_DRAIN, DEATH_TICKS, FIRST_ATTACK_DELAY, INTERMISSION_DELAY, JAVELIN, LAST_WAVE, MANTICORE, MINIMUS, MINOTAUR, MONSTERS, PLAYER_START,
+  BEES, BLASPHEMY_DRAIN, DEATH_TICKS, FIRST_ATTACK_DELAY, INTERMISSION_DELAY, JAVELIN, LAST_WAVE, MANTICORE, MINIMUS, MINOTAUR, MONSTERS, PLAYER_START, monsterSpawn,
   REINFORCEMENT_DELAY, SHAMAN, SHOCKWAVE, SPAWN_POINTS, SPOT, WAVE_START_DELAY, WAVES, WARBAND, local, localOf, type Kind,
 } from './data';
 import { buildOffer, reinforcementKinds, reinforcementSpawns, waveKinds, waveSpawns } from './waves';
@@ -30,7 +30,7 @@ function arena() {
 type Inst = ReturnType<Encounter['create']> & { state: ColosseumState };
 type Queued = { tick: number; spec: HitSpec };
 
-function start(options: Record<string, boolean | string | number> = {}, extra: Partial<EncounterContext> = {}, seed = 1) {
+function start(options: Record<string, boolean | string | number> = {}, extra: Partial<EncounterContext> = {}, seed = 1, preset = 0) {
   let ctx!: EncounterContext;
   let inst!: Inst;
   const queued: Queued[] = [];
@@ -48,6 +48,7 @@ function start(options: Record<string, boolean | string | number> = {}, extra: P
       inst = colosseumEncounter.create(ctx) as Inst;
       const wrap = (ctl: NpcController | undefined): NpcController | undefined =>
         ctl && {
+          ...ctl,
           tick: (n) => ctl.tick(n, ctx), onHit: (n, d, b, _c, src) => ctl.onHit?.(n, d, b, ctx, src), onDeath: (n) => ctl.onDeath?.(n, ctx),
         };
       return {
@@ -57,7 +58,7 @@ function start(options: Record<string, boolean | string | number> = {}, extra: P
     },
   };
   const engine = createEngine();
-  const loadout = colosseumEncounter.info.presets[0]!;
+  const loadout = colosseumEncounter.info.presets[preset]!;
   engine.start({ encounter: enc, options: { invincible: true, offers: false, ...options }, loadout, collision: arena(), items: createItemTables(), assets: NO_ASSETS, seed });
   const kinds = (): Kind[] => [...inst.state.mons.values()].map((m) => m.kind);
   return { engine, ctx: () => ctx, s: () => inst.state, inst: () => inst, queued, kinds };
@@ -311,6 +312,7 @@ describe('the monsters (wiki monster pages, recordings per data.ts)', () => {
       expect((q.tick - WAVE_START_DELAY - first[q.spec.label]!) % 6).toBe(0);
       expect(q.spec.applyTick).toBe(q.tick + 1);
       expect(q.spec.maxHit).toBe(max[q.spec.label]);
+      expect(q.spec).toMatchObject({ accuracy: 'roll', hitChance: WARBAND.hitChance });
     }
   });
 
@@ -325,6 +327,68 @@ describe('the monsters (wiki monster pages, recordings per data.ts)', () => {
     expect(s.engine.world.npc(m.npc.index)).toBeDefined();
     runTo(s.engine, k + DEATH_TICKS.manticore);
     expect(s.engine.world.npc(m.npc.index)).toBeUndefined();
+  });
+
+  it('wave monsters block each other, warbanders neither block nor are blocked', () => {
+    const s = start({ warband: false, reinforcements: false });
+    const c = s.ctx();
+    c.spawnNpc(monsterSpawn('jaguar', local(30, 30)));
+    const shaman = c.spawnNpc(monsterSpawn('shaman', local(28, 30)));
+    const seer = c.spawnNpc(monsterSpawn('seer', local(28, 33)));
+    c.spawnNpc(monsterSpawn('jaguar', local(30, 33)));
+    for (let i = 0; i < 3; i++) {
+      c.stepToward(shaman, local(34, 30));
+      c.stepToward(seer, local(34, 33));
+    }
+    expect(shaman.tile).toEqual(local(29, 30));
+    expect(seer.tile).toEqual(local(31, 33));
+  });
+
+  it('a warbander walks to its slot even when another monster stands on it', () => {
+    const s = start({ reinforcements: false });
+    runTo(s.engine, WAVE_START_DELAY + 1);
+    const p = s.engine.world.player.tile;
+    const [sx, sy] = WARBAND.slot.berserker!;
+    const slot = { x: p.x + sx, y: p.y + sy, plane: p.plane };
+    const squatter = s.ctx().spawnNpc(monsterSpawn('shaman', slot));
+    runTo(s.engine, WAVE_START_DELAY + 20);
+    const berserker = [...s.s().mons.values()].find((m) => m.kind === 'berserker')!;
+    expect(squatter.tile).toEqual(slot);
+    expect(berserker.npc.tile).toEqual(slot);
+  });
+
+  it('a size 3 monster walks to the side of the player it is on and stops with its footprint against the player', () => {
+    const s = start({ warband: false, reinforcements: false });
+    const c = s.ctx();
+    const p = s.engine.world.player.tile;
+    const minotaur = c.spawnNpc(monsterSpawn('minotaur', { x: p.x + 4, y: p.y + 9, plane: p.plane }));
+    for (let i = 0; i < 12; i++) c.stepAgainst(minotaur, p);
+    expect(minotaur.tile).toEqual({ x: p.x, y: p.y + 1, plane: p.plane });
+    expect(c.stepAgainst(minotaur, p)).toBe(false);
+  });
+
+  it('a warbander runs two tiles a tick along the route a player click takes: straight steps before diagonals', () => {
+    const s = start({ warband: false, reinforcements: false });
+    const c = s.ctx();
+    const berserker = c.spawnNpc(monsterSpawn('berserker', local(35, 39)));
+    // 13 tiles south and 3 east of its slot it goes south first
+    expect(c.walkRoute(berserker, local(38, 26), 2)).toBe(2);
+    expect(berserker.tile).toEqual(local(35, 37));
+    const next = c.spawnNpc(monsterSpawn('seer', local(38, 27)));
+    expect(c.walkRoute(next, local(38, 26), 2)).toBe(1);
+    expect(c.walkRoute(next, local(38, 26), 2)).toBe(0);
+  });
+
+  it('a monster sights the player along one ray from the player to its footprint, not by the tile pair search', () => {
+    const s = start({ warband: false, reinforcements: false });
+    const col = s.engine.world.collision as { hasLineOfSight: (a: Area, b: Area) => boolean; hasSightRay: (a: Area, b: Area) => boolean };
+    const rays: [Area, Area][] = [];
+    col.hasLineOfSight = () => false;
+    col.hasSightRay = (from, to) => (rays.push([from, to]), true);
+    runTo(s.engine, WAVE_START_DELAY + 40);
+    expect(byLabel(s.queued, 'Serpent shaman magic').length).toBeGreaterThan(0);
+    expect(rays.length).toBeGreaterThan(0);
+    for (const [from] of rays) expect(from).toMatchObject({ ...s.engine.world.player.tile, size: 1 });
   });
 });
 
@@ -385,15 +449,22 @@ describe('modifiers', () => {
     expect(byLabel(r3.queued, 'Serpent shaman magic')[0]!.spec).toMatchObject({ maxHit: 34, accuracy: 'always' });
     const r2 = start({ warband: false, mod_relentless: 'II' });
     runTo(r2.engine, WAVE_START_DELAY + 30);
-    expect(byLabel(r2.queued, 'Serpent shaman magic')[0]!.spec.maxHit).toBe(31);
+    expect(byLabel(r2.queued, 'Serpent shaman magic')[0]!.spec).toMatchObject({ maxHit: 31, defenceBypass: 0.66 });
+    const r1 = start({ warband: false, mod_relentless: 'I' });
+    runTo(r1.engine, WAVE_START_DELAY + 30);
+    expect(byLabel(r1.queued, 'Serpent shaman magic')[0]!.spec).toMatchObject({ maxHit: 29, defenceBypass: 0.33 });
+    expect(byLabel(base.queued, 'Serpent shaman magic')[0]!.spec.defenceBypass).toBeUndefined();
+    expect(byLabel(r3.queued, 'Serpent shaman magic')[0]!.spec.defenceBypass).toBeUndefined();
   });
 
-  it('Blasphemy drains prayer by its share of the damage taken', () => {
+  it('Blasphemy drains its level in prayer points per 5 damage of a hit', () => {
     const drained: number[] = [];
     const s = start({ mod_blasphemy: 'II' }, { drainPrayer: (n: number) => void drained.push(n) });
     runTo(s.engine, WAVE_START_DELAY + 1);
+    s.inst().onPlayerHit!(14, 'x', s.ctx());
     s.inst().onPlayerHit!(50, 'x', s.ctx());
-    expect(drained).toEqual([Math.floor(50 * BLASPHEMY_DRAIN[2])]);
+    expect(drained).toEqual([2 * 2, 2 * 10]);
+    expect(BLASPHEMY_DRAIN).toEqual([0, 1, 2, 3]);
   });
 
   it('Doom kills at its stack limit and the stacks reset when the wave is cleared', () => {
@@ -621,5 +692,51 @@ describe('Sol Heredit takes over after wave 11', () => {
     expect(last!.status).toBe('won');
     expect((s.s().sol as unknown as { state: { deathTick: number } }).state.deathTick).toBeGreaterThan(0);
     expect(SOL_SEQ.death).toBe(10888);
+  });
+});
+
+describe('warband weakness (wiki Fremennik_warband_archer / _seer / _berserker)', () => {
+  /** The damage of every player hit on the first warband member of `kind`, attacking it until it dies. */
+  const hitsOn = (preset: number, kind: Kind, seed: number): number[] => {
+    const s = start({ startWave: 1, reinforcements: false }, {}, seed, preset);
+    runTo(s.engine, s.engine.world.tick + WAVE_START_DELAY);
+    const idx = [...s.s().mons.values()].find((m) => m.kind === kind)!.npc.index;
+    const out: number[] = [];
+    for (let i = 0; i < 200 && out.length < 12; i++) {
+      const target = s.engine.world.npcs.find((n) => n.index === idx);
+      if (!target || target.dead) break;
+      const packets: InputPacket[] = s.engine.world.player.interaction?.npcIndex !== idx ? [{ kind: 'opnpc', index: idx, op: 2, t: 0, frameId: 0 }] : [];
+      for (const ev of s.engine.runTick(packets).events) if (ev.kind === 'hit' && ev.source.kind === 'player' && ev.target.kind === 'npc' && ev.target.index === idx) out.push(ev.damage);
+    }
+    return out;
+  };
+
+  it('the archer takes the largest melee hit every time, the seer the largest ranged hit', () => {
+    const meleeOnArcher = [1, 2, 3, 4, 5, 6].map((seed) => hitsOn(2, 'archer', seed)[0]!);
+    expect(new Set(meleeOnArcher).size).toBe(1);
+    expect(meleeOnArcher[0]).toBeGreaterThan(0);
+    const rangedOnSeer = [1, 2, 3, 4, 5, 6].map((seed) => hitsOn(0, 'seer', seed)[0]!);
+    expect(new Set(rangedOnSeer).size).toBe(1);
+    expect(rangedOnSeer[0]).toBeGreaterThan(0);
+  });
+
+  it('a style that is not its weakness rolls as usual', () => {
+    const rangedOnArcher = [1, 2, 3, 4, 5, 6, 7, 8].flatMap((seed) => hitsOn(0, 'archer', seed));
+    expect(new Set(rangedOnArcher).size).toBeGreaterThan(1);
+  });
+
+  it('each member has one weakness style; specials and other styles are left to the roll', () => {
+    const s = start({ startWave: 1, reinforcements: false });
+    runTo(s.engine, s.engine.world.tick + WAVE_START_DELAY);
+    const attack = (kind: Kind, style: 'melee' | 'ranged' | 'magic', special = false) => {
+      const npc = [...s.s().mons.values()].find((m) => m.kind === kind)!.npc;
+      return s.inst().controller(npc)?.modifyPlayerAttack?.(npc, { style, special } as never, s.ctx());
+    };
+    expect(attack('berserker', 'magic')).toEqual({ alwaysHit: true, maxHit: true });
+    expect(attack('berserker', 'melee')).toBeUndefined();
+    expect(attack('berserker', 'magic', true)).toBeUndefined();
+    expect(attack('seer', 'ranged')).toEqual({ alwaysHit: true, maxHit: true });
+    expect(attack('archer', 'melee')).toEqual({ alwaysHit: true, maxHit: true });
+    expect(attack('archer', 'magic')).toBeUndefined();
   });
 });

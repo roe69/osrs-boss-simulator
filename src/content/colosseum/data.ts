@@ -176,9 +176,13 @@ export const MONSTERS: Record<Kind, MonsterDef> = {
   },
 };
 
+/** A warbander neither blocks nor is blocked by other monsters; the wave's own monsters block each other. */
 export function monsterSpawn(kind: Kind, tile: Tile): NpcSpawn {
   const m = MONSTERS[kind];
-  return { npcId: m.npcId, name: m.name, combatLevel: m.combatLevel, tile, size: m.size, standSeq: m.stand, walkSeq: m.walk, orientation: 0, combat: m.combat };
+  return {
+    npcId: m.npcId, name: m.name, combatLevel: m.combatLevel, tile, size: m.size, standSeq: m.stand, walkSeq: m.walk, orientation: 0, combat: m.combat,
+    blocksNpcs: !(kind in WARBAND_OFFSETS),
+  };
 }
 
 // ---- attacks ----
@@ -239,6 +243,11 @@ export const MINOTAUR = { maxHit: 74, delay: 1, healBelow: 0.75, healRange: 7, h
 export const WARBAND = {
   first: { berserker: 3, seer: 4, archer: 5 } as Record<string, number>, every: 6, delay: 1, seerSound: 7961,
   max: { berserker: 29, seer: 12, archer: 14 } as Record<string, number>,
+  /**
+   * Chance a warband hit is accurate, whatever the player's defence (WIKI Strategies: "very accurate regardless of the player's defensive gear";
+   * REC all: 881 of 964 seer casts show their impact, 111 of 119 unprotected attacks hit, across the three roles).
+   */
+  hitChance: 0.92,
   /** Slot beside the player: berserker north, archer west, seer east, the fourth south; south is every role's fallback (REC all: 2706 of 2716 attacks from the own side or south). */
   slot: { berserker: [0, 1], archer: [-1, 0], seer: [1, 0], quartet: [0, -1] } as Record<string, readonly [number, number]>,
   fallback: [0, -1] as readonly [number, number],
@@ -289,9 +298,12 @@ export const MODIFIERS: readonly { readonly id: ModifierId; readonly name: strin
 /** The first wave always offers these three (WIKI Strategies). */
 export const FIRST_OFFER: readonly ModifierId[] = ['blasphemy', 'relentless', 'frailty'];
 
-/** Relentless: max hit +1 / +3 / +6 (WIKI); level III skips the accuracy roll. The defence bypass of I / II (33% / 66%) is not simulated. */
+/** Relentless: max hit +1 / +3 / +6 (WIKI); level III skips the accuracy roll. */
 export const RELENTLESS_BONUS = [0, 1, 3, 6] as const;
-export const BLASPHEMY_DRAIN = [0, 0.2, 0.4, 0.6] as const;
+/** Relentless: the share of the player's Defence level enemy attacks bypass (WIKI Fortis_Colosseum/Modifiers: 33% and 66%). */
+export const RELENTLESS_BYPASS = [0, 0.33, 0.66, 0] as const;
+/** Blasphemy: prayer points drained per 5 full points of damage in one hit, by level. */
+export const BLASPHEMY_DRAIN = [0, 1, 2, 3] as const;
 export const DOOM_LIMIT = [0, 15, 10, 5] as const;
 export const FRAILTY_PERCENT = [0, 10, 20, 40] as const;
 export const MYOPIA_TILES = [0, 2, 4, 6] as const;

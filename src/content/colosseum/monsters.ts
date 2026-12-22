@@ -3,7 +3,7 @@
 
 import { Collision, type ActorRef, type Area, type EncounterContext, type HitSpec, type NpcState, type Tile } from '../../shared';
 import {
-  FIRST_ATTACK_DELAY, JAGUAR, JAVELIN, MANTICORE, MINOTAUR, MONSTERS, RELENTLESS_BONUS, SHAMAN, SHOCKWAVE, SPOT, WARBAND, WARBAND_WALK_AFTER,
+  FIRST_ATTACK_DELAY, JAGUAR, JAVELIN, MANTICORE, MINOTAUR, MONSTERS, RELENTLESS_BONUS, RELENTLESS_BYPASS, SHAMAN, SHOCKWAVE, SPOT, WARBAND, WARBAND_WALK_AFTER,
   type Kind, type Style, type Tier,
 } from './data';
 
@@ -47,16 +47,16 @@ function inReach(c: EncounterContext, m: Mon, range = MONSTERS[m.kind].range): b
   const p = playerArea(c);
   if (range <= 1) return c.world.inMeleeRange(me, p);
   const d = c.world.distance(me, p);
-  return d > 0 && d <= range && c.world.collision.hasLineOfSight(me, p);
+  return d > 0 && d <= range && c.world.collision.hasSightRay(p, me);
 }
 
-/** One step toward the player unless in reach; on its first turn it steps even in reach (UNVERIFIED, third-party observation). */
+/** One step toward the player's near side unless in reach; on its first turn it steps even in reach (UNVERIFIED, third-party observation). */
 function walk(c: EncounterContext, m: Mon, steps = 1): void {
   const p = c.world.player;
   if (m.npc.dead || p.dead) return;
   const first = c.now === m.spawnTick + 1;
   if (!first && inReach(c, m)) return;
-  for (let i = 0; i < steps; i++) if (!c.stepToward(m.npc, p.tile)) break;
+  for (let i = 0; i < steps; i++) if (!c.stepAgainst(m.npc, p.tile)) break;
 }
 
 interface Shot {
@@ -66,6 +66,8 @@ interface Shot {
   readonly apply: number;
   readonly prayerAt?: number;
   readonly meleeType?: 'slash' | 'crush' | 'stab';
+  /** A fixed chance of an accurate hit instead of the attack roll against the player's defence. */
+  readonly hitChance?: number;
   /** Runs when the hit is rolled unless the accuracy roll missed (impact graphics: none on a miss). */
   readonly onLanded?: () => void;
 }
@@ -76,7 +78,7 @@ function hit(c: EncounterContext, m: Mon, r: Rules, s: Shot, cancelIf?: () => bo
   const spec: HitSpec = {
     source: refOf(m.npc), target: PLAYER, style: s.style, ...(s.meleeType ? { meleeType: s.meleeType } : {}),
     maxHit: s.max + RELENTLESS_BONUS[r.relentless], prayerTick: s.prayerAt ?? c.now, applyTick: s.apply,
-    accuracy: r.relentless === 3 ? 'always' : 'roll', blockedByPrayer: true, capped: true, label: s.label,
+    accuracy: r.relentless === 3 ? 'always' : 'roll', ...(RELENTLESS_BYPASS[r.relentless] ? { defenceBypass: RELENTLESS_BYPASS[r.relentless] } : {}), ...(s.hitChance !== undefined ? { hitChance: s.hitChance } : {}), blockedByPrayer: true, capped: true, label: s.label,
     // A prayed hit is not rolled by the engine; the game still shows its impact (on an accurate roll), so it counts as landed.
     ...(landed ? { onRoll: (roll) => void (roll.accuracy !== 'miss' && landed()) } : {}),
   };
@@ -265,10 +267,8 @@ const SLOT_FOR = (m: Mon): readonly [number, number] => WARBAND.slot[m.role ?? m
 /** The tile a warbander wants: its slot beside the player, else the south one (WIKI: they route to the player; the slots are UNVERIFIED, third-party observation). */
 function slotTile(c: EncounterContext, m: Mon): Tile {
   const p = c.world.player.tile;
-  const free = (dx: number, dy: number): boolean => {
-    const f = c.world.collision.flags(p.x + dx, p.y + dy, p.plane);
-    return (f & Collision.BlockMovementFull) === 0 && !c.world.npcs.some((o) => o !== m.npc && !o.dead && o.tile.x === p.x + dx && o.tile.y === p.y + dy);
-  };
+  // Warbanders pass through other monsters, so only terrain makes a slot unusable.
+  const free = (dx: number, dy: number): boolean => (c.world.collision.flags(p.x + dx, p.y + dy, p.plane) & Collision.BlockMovementFull) === 0;
   const [sx, sy] = SLOT_FOR(m);
   if (free(sx, sy) || (p.x + sx === m.npc.tile.x && p.y + sy === m.npc.tile.y)) return { x: p.x + sx, y: p.y + sy, plane: p.plane };
   return { x: p.x + WARBAND.fallback[0], y: p.y + WARBAND.fallback[1], plane: p.plane };
@@ -278,7 +278,7 @@ function warband(c: EncounterContext, m: Mon, r: Rules): void {
   const p = c.world.player;
   if (p.dead || c.now < m.spawnTick + WARBAND_WALK_AFTER) return;
   const slot = slotTile(c, m);
-  for (let i = 0; i < 2; i++) if (m.npc.tile.x !== slot.x || m.npc.tile.y !== slot.y) c.stepToward(m.npc, slot);
+  c.walkRoute(m.npc, slot, 2);
   // A Quartet extra keeps its own role's attack tick.
   const since = c.now - m.spawnTick - WARBAND.first[m.kind]!;
   if (since < 0 || since % WARBAND.every !== 0) return;
@@ -300,7 +300,7 @@ function warband(c: EncounterContext, m: Mon, r: Rules): void {
   }
   const style: Style = kind === 'berserker' ? 'melee' : kind === 'archer' ? 'ranged' : 'magic';
   const shot: Shot = {
-    style, max: WARBAND.max[kind]!, label: MONSTERS[kind].name, apply: c.now + WARBAND.delay, ...(style === 'melee' ? { meleeType: 'stab' as const } : {}),
+    style, max: WARBAND.max[kind]!, hitChance: WARBAND.hitChance, label: MONSTERS[kind].name, apply: c.now + WARBAND.delay, ...(style === 'melee' ? { meleeType: 'stab' as const } : {}),
     // The seer's impact only on an accurate roll (REC all: 881 with, 83 without).
     ...(kind === 'seer' ? { onLanded: () => c.spotAnim(PLAYER, SPOT.fireblastImpact, 124, WARBAND.flight.seer.end) } : {}),
   };
