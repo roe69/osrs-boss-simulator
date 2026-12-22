@@ -15,6 +15,7 @@ import {
   type ActorRef,
   type Area,
   type Assets,
+  type CollisionMap,
   type CombatEvent,
   type CreateEngine,
   type Encounter,
@@ -98,7 +99,7 @@ import {
   THRALLS, thrallTicks,
 } from './thrall';
 import { accuracyFactor, canAutocast, drainShare, FREEZE_IMMUNITY, freezeTicks, healShare, multiTargets, POISON_INTERVAL, poisonDamage, poisonSeverity, SMOKE_POISON_CHANCE, SPELL_RANGE, SPELL_STYLE, SPELL_STYLE_DEFENSIVE, spellDamageXp } from './magic';
-import { findPath, naiveStep } from './pathfind';
+import { findPath, goalStep, naiveStep, routeTiles, sideGoal } from './pathfind';
 import { activate, drainTick, magicDamagePercent, PRAYER_INFO, PRAYER_SOUND, SOUND_PRAYER_OFF, SOUND_PRAYER_OUT } from './prayer';
 import { createRng } from './rng';
 import { buildSnapshot, HEALTH_BAR_CYCLES, slotWearPos, type SnapshotLog, type WearPositions } from './snapshot';
@@ -149,6 +150,8 @@ interface Run {
 export const createEngine: CreateEngine = (opts = {}) => {
   const addon = opts.addon ?? null;
   let tick = 0;
+  /** The tick an attack click was last applied on (the route of a click reads the npc where it began the tick). */
+  let clickedTick = -1;
   let rng: Rng = createRng(1);
   /** Picks that never change a game outcome (which hit sound), kept off the combat stream. */
   let cosmetic: Rng = createRng(2);
@@ -171,6 +174,48 @@ export const createEngine: CreateEngine = (opts = {}) => {
   const findNpc = (index: number): NpcInternal | undefined => npcs.find((n) => n.index === index && !n.removed);
   const refOf = (n: NpcInternal): ActorRef => ({ kind: 'npc', index: n.index });
   const PLAYER_REF: ActorRef = { kind: 'player', pid: 0 };
+  /** Whether `n` is an npc other npcs are blocked by (docs/engine.md 4.1). */
+  const blocksOthers = (n: NpcInternal): boolean => !n.dead && n.spawn.blocksNpcs !== false;
+  /** A step of the player onto `tile` clears the block of each size-1 npc standing there (docs/engine.md 4.1). */
+  const playerCrossed = (tile: Tile): void => {
+    for (const o of npcs) {
+      if (o.spawn.size === 1 && o.tile.x === tile.x && o.tile.y === tile.y && o.tile.plane === tile.plane && blocksOthers(o)) o.blockCleared = true;
+    }
+  };
+  const covers = (origin: Tile, size: number, t: Tile): boolean =>
+    t.plane === origin.plane && t.x >= origin.x && t.y >= origin.y && t.x < origin.x + size && t.y < origin.y + size;
+  /** A blocking body clears the tiles it leaves, then flags its new footprint, in npc turn order. */
+  const npcSettled = (n: NpcInternal, from?: Tile): void => {
+    if (from && from.x === n.tile.x && from.y === n.tile.y && from.plane === n.tile.plane) return;
+    if (n.blockCleared) delete n.blockCleared;
+    if (!blocksOthers(n)) return;
+    const size = n.spawn.size;
+    for (const o of npcs) {
+      if (o === n || o.spawn.size !== 1 || !blocksOthers(o)) continue;
+      if (covers(n.tile, size, o.tile)) {
+        if (o.blockCleared) delete o.blockCleared;
+      } else if (from && covers(from, size, o.tile)) o.blockCleared = true;
+    }
+  };
+  const setNpcTile = (n: NpcInternal, tile: Tile): void => {
+    const from = n.tile;
+    n.tile = tile;
+    npcSettled(n, from);
+  };
+  /** Moves a live npc one step as picked by `pick` against the map with the other npcs that block (docs/engine.md 4.1). */
+  const stepNpc = (index: number, pick: (col: CollisionMap, area: Area) => [number, number] | null): boolean => {
+    const n = findNpc(index);
+    if (!n || n.dead || tick <= n.frozenUntil) return false;
+    // Npcs step one at a time in index order onto the others' current tiles (docs/engine.md 4.1).
+    const blockers = n.spawn.blocksNpcs === false ? [] : npcs.filter((o) => o !== n && !o.blockCleared && blocksOthers(o)).map(npcArea);
+    const step = pick(withNpcBlocks(collision, blockers), npcArea(n));
+    if (!step) return false;
+    setNpcTile(n, { x: n.tile.x + step[0], y: n.tile.y + step[1], plane: n.tile.plane });
+    n.moveMode = n.moveMode === 'walk' ? 'run' : 'walk';
+    n.steps.push(n.tile);
+    if (!n.facing) n.orientation = n.faceCoord ? coordAngle(n, n.faceCoord) : stepDirection(step[0], step[1], n.orientation);
+    return true;
+  };
   const items = (): ItemTables => run?.items ?? { combat: () => undefined, consumable: () => undefined, ids: () => [] };
   /** An obj's wearPos1..3 from its def, else its slot's position. */
   const wearPos: WearPositions = (id, slot) => {
@@ -252,6 +297,7 @@ export const createEngine: CreateEngine = (opts = {}) => {
         poisonNextTick: -1,
         magicDefenceDrain: 0,
       };
+      npcSettled(npc);
       npcs.push(npc);
       return npc;
     },
@@ -284,7 +330,7 @@ export const createEngine: CreateEngine = (opts = {}) => {
       const start = cycleBase() + Math.max(0, delayCycles);
       n.forceMove = { from: n.tile, startCycle: start, endCycle: start + Math.max(0, durationCycles) };
       // The mover snaps to the end tile; the renderer draws the slide from forceMove.
-      n.tile = tile;
+      setNpcTile(n, tile);
       n.prevTile = tile;
       n.steps = [];
       n.moveMode = 'teleport';
@@ -377,7 +423,7 @@ export const createEngine: CreateEngine = (opts = {}) => {
       const n = findNpc(npc.index);
       if (!n) return;
       const dx = Math.sign(tile.x - n.tile.x), dy = Math.sign(tile.y - n.tile.y);
-      n.tile = tile;
+      setNpcTile(n, tile);
       n.moveMode = mode;
       if (mode === 'teleport') {
         n.prevTile = tile;
@@ -639,17 +685,29 @@ export const createEngine: CreateEngine = (opts = {}) => {
       if (showSplat) log.hitsplats.push({ target: n.key, kind: 'heal', value: amount, mine: false, startCycle: cycleBase() });
     },
     stepToward(npc, tile) {
-      const n = findNpc(npc.index);
-      if (!n || n.dead || tick <= n.frozenUntil) return false;
-      // Npcs step one at a time in index order onto the others' current tiles (docs/engine.md 4.1).
-      const blockers = n.spawn.blocksNpcs === false ? [] : npcs.filter((o) => o !== n && !o.dead && o.spawn.blocksNpcs !== false).map(npcArea);
-      const step = naiveStep(withNpcBlocks(collision, blockers), npcArea(n), tile.x, tile.y);
-      if (!step) return false;
-      n.tile = { x: n.tile.x + step[0], y: n.tile.y + step[1], plane: n.tile.plane };
-      n.moveMode = n.moveMode === 'walk' ? 'run' : 'walk';
-      n.steps.push(n.tile);
-      if (!n.facing) n.orientation = n.faceCoord ? coordAngle(n, n.faceCoord) : stepDirection(step[0], step[1], n.orientation);
-      return true;
+      return stepNpc(npc.index, (col, area) => naiveStep(col, area, tile.x, tile.y));
+    },
+    stepAgainst(npc, tile) {
+      return stepNpc(npc.index, (col, area) => {
+        const [gx, gy] = sideGoal(area.x, area.y, area.size, tile.x, tile.y);
+        return goalStep(col, area, gx, gy);
+      });
+    },
+    walkRoute(npc, tile, steps) {
+      let route: Tile[] | null = null;
+      let taken = 0;
+      for (let i = 0; i < steps; i++) {
+        const moved = stepNpc(npc.index, (col, area) => {
+          route ??= routeTiles(col, { x: area.x, y: area.y, plane: area.plane }, { kind: 'tile', x: tile.x, y: tile.y }).tiles;
+          const next = route[i];
+          if (!next) return null;
+          const dx = next.x - area.x, dy = next.y - area.y;
+          return area.size === 1 || col.canStep(area, dx, dy) ? [dx, dy] : null;
+        });
+        if (!moved) break;
+        taken++;
+      }
+      return taken;
     },
     face(npc, target) {
       const n = findNpc(npc.index);
@@ -737,7 +795,7 @@ export const createEngine: CreateEngine = (opts = {}) => {
       // Attack as drained by a Shadow spell.
       const combat = src ? offenceNow(src) : null;
       playerHits.push({ spec, combat, resolved: false, damage: 0, prayed: null, accuracy: 'none', ...(cancelIf ? { cancelIf } : {}) });
-      const chance = combat && spec.accuracy === 'roll' ? hitChance(attackRollOf(combat, spec), defenceRollOf(spec)) : 1;
+      const chance = combat && spec.accuracy === 'roll' ? spec.hitChance ?? hitChance(attackRollOf(combat, spec), defenceRollOf(spec)) : 1;
       const lo = spec.minHit ?? 0;
       events.push({ kind: 'attack', tick, source: spec.source, target: spec.target, style: spec.style, maxHit: spec.maxHit, expected: (chance * (spec.maxHit + lo)) / 2 });
     } else {
@@ -756,7 +814,7 @@ export const createEngine: CreateEngine = (opts = {}) => {
   }
   function defenceRollOf(spec: HitSpec): number {
     const styles = spec.defenceStyle ? [spec.defenceStyle] : spec.accuracyStyles?.length ? spec.accuracyStyles : [spec.style];
-    return meanRoll(styles, (st) => defenceRollVs({ style: st, ...(spec.meleeType ? { meleeType: spec.meleeType } : {}) }));
+    return meanRoll(styles, (st) => defenceRollVs({ style: st, ...(spec.meleeType ? { meleeType: spec.meleeType } : {}), ...(spec.defenceBypass ? { defenceBypass: spec.defenceBypass } : {}) }));
   }
 
   /** Angle from an npc's centre to the centre of a 1x1 face coordinate. */
@@ -854,10 +912,12 @@ export const createEngine: CreateEngine = (opts = {}) => {
     return player.autocast && canAutocast(player.autocast, w.id, w.category, player.spellbook) ? COMBAT_SPELLS.get(player.autocast.spell) ?? null : null;
   }
 
-  function defenceRollVs(spec: Pick<HitSpec, 'style' | 'meleeType'>): number {
+  function defenceRollVs(spec: Pick<HitSpec, 'style' | 'meleeType' | 'defenceBypass'>): number {
     const w = weaponOf(player, items());
     const s = currentStyle(player, w);
-    return playerDefenceRoll(levels(), player.prayers, wornBonuses(player, items()), s.stance, spec.style, spec.meleeType);
+    const lv = levels();
+    const seen = spec.defenceBypass ? { ...lv, defence: Math.floor(lv.defence * (1 - spec.defenceBypass)) } : lv;
+    return playerDefenceRoll(seen, player.prayers, wornBonuses(player, items()), s.stance, spec.style, spec.meleeType);
   }
 
   /** Why the worn weapon cannot fire (engine.md 7 ammo rules), or null. */
@@ -1633,6 +1693,7 @@ export const createEngine: CreateEngine = (opts = {}) => {
           player.route = [];
         }
         player.interaction = { npcIndex: npc.index, op: p.op };
+        clickedTick = tick;
         if (player.approach) delete player.approach;
         player.castSpell = null;
         player.destination = null;
@@ -1652,6 +1713,7 @@ export const createEngine: CreateEngine = (opts = {}) => {
           player.route = [];
         }
         player.interaction = { npcIndex: npc.index, op: 2 };
+        clickedTick = tick;
         if (player.approach) delete player.approach;
         player.castSpell = p.spell;
         player.destination = null;
@@ -1863,7 +1925,11 @@ export const createEngine: CreateEngine = (opts = {}) => {
       const at = player.inventory[slot] === null ? slot : player.inventory.findIndex((x) => x === null);
       player.inventory[at] = r;
     }
-    if (target === 'weapon' || off.includes('weapon')) player.specArmed = false;
+    if (target === 'weapon' || off.includes('weapon')) {
+      player.specArmed = false;
+      // A weapon change cancels combat but leaves the queued route and swing timer intact.
+      clearInteraction();
+    }
     if (target === 'weapon') {
       const w = weaponOf(player, tables);
       player.styleIndex = Math.min(player.styleIndex, w.styles.length - 1);
@@ -1892,7 +1958,14 @@ export const createEngine: CreateEngine = (opts = {}) => {
         attMul = h.spec.prayedAccuracy ?? 1;
       }
       let hit = true;
-      if (h.spec.accuracy === 'roll' && h.combat) hit = rollAccuracy(rng, Math.floor(attackRollOf(h.combat, h.spec) * attMul), defenceRollOf(h.spec));
+      if (h.spec.accuracy === 'roll' && h.combat) {
+        if (h.spec.hitChance !== undefined) {
+          hit = rng.next() < h.spec.hitChance;
+          rng.next(); // keep the second draw of a normal accuracy roll
+        } else {
+          hit = rollAccuracy(rng, Math.floor(attackRollOf(h.combat, h.spec) * attMul), defenceRollOf(h.spec));
+        }
+      }
       let dmg = hit ? rollRange(range.min, range.max) : 0;
       // A protection prayer on, but not this hit's (rounding UNVERIFIED: floor).
       if (h.spec.wrongPrayer !== undefined && dmg > 0 && PROTECTIONS.some((p) => p !== prot && player.prayers.has(p))) dmg = Math.floor(dmg * h.spec.wrongPrayer);
@@ -2124,6 +2197,7 @@ export const createEngine: CreateEngine = (opts = {}) => {
     }
     player.tile = { x: player.tile.x + step[0], y: player.tile.y + step[1], plane: player.tile.plane };
     player.steps.push(player.tile);
+    playerCrossed(player.tile);
     if (!player.facing) player.orientation = stepDirection(step[0], step[1], player.orientation);
     if (player.tile.x === next.x && player.tile.y === next.y) player.route.shift();
     return true;
@@ -2132,8 +2206,10 @@ export const createEngine: CreateEngine = (opts = {}) => {
   function chase(target: NpcInternal): void {
     const moved = player.chaseTile && (player.chaseTile.x !== target.tile.x || player.chaseTile.y !== target.tile.y);
     if (player.route.length > 0 && !(moved && player.route.length <= 1)) return;
-    const r = findPath(collision, player.tile, { kind: 'area', area: npcArea(target) });
-    player.chaseTile = target.tile;
+    // A click is read before the NPCs move, so its route goes to where the npc began the tick; a follow routes to where it stands now.
+    const tile = clickedTick === tick ? target.prevTile : target.tile;
+    const r = findPath(collision, player.tile, { kind: 'area', area: areaOf(tile, target.spawn.size) });
+    player.chaseTile = tile;
     player.route = r.found ? r.checkpoints : [];
     if (!r.found || (r.checkpoints.length === 0 && !r.reached)) {
       if (!player.cantReachSaid) ctx.message("I can't reach that!");
@@ -2234,7 +2310,6 @@ export const createEngine: CreateEngine = (opts = {}) => {
     const wantSteps = running && player.runEnergy > 0 ? 2 : 1;
     let steps = 0;
     while (steps < wantSteps && player.route.length > 0) {
-      if (target && canAttackFrom(target)) break;
       if (ap && approachReached(ap)) break;
       if (!stepPlayer()) break;
       steps++;
@@ -2389,6 +2464,7 @@ export const createEngine: CreateEngine = (opts = {}) => {
     world,
     start(s) {
       tick = 0;
+      clickedTick = -1;
       rng = createRng(s.seed);
       cosmetic = createRng((s.seed ^ 0x5eed) >>> 0 || 1);
       collision = layeredCollision(s.collision);

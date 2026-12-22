@@ -43,6 +43,8 @@ export interface CollisionMap {
   canStep(area: Area, dx: number, dy: number): boolean;
   /** WorldArea.hasLineOfSightTo. Not symmetric. */
   hasLineOfSight(from: Area, to: Area): boolean;
+  /** One ray between the closest tiles of the two footprints, from `from` (rayLineOfSight). Not symmetric. */
+  hasSightRay(from: Area, to: Area): boolean;
 }
 
 /** Builds collision from decoded map squares and loc defs (engine-owned). */
@@ -294,6 +296,8 @@ export interface HitSpec {
   readonly style: CombatStyle;
   /** Defence bonus a melee hit rolls against; absent = stab. */
   readonly meleeType?: MeleeType;
+  /** Share (0..1) of the player's Defence level the accuracy roll ignores (Colosseum Relentless I / II); absent = none. */
+  readonly defenceBypass?: number;
   readonly maxHit: number;
   /** Lowest damage when it hits (minHit..maxHit; equal = fixed); absent = 0. */
   readonly minHit?: number;
@@ -310,6 +314,8 @@ export interface HitSpec {
   readonly applyTick: TickNo;
   /** 'roll' = npc attack roll vs player defence; 'always' = no accuracy check. */
   readonly accuracy: 'roll' | 'always';
+  /** With accuracy 'roll': a fixed chance (0..1) instead of both rolls. Attack-roll modifiers such as prayedAccuracy do not apply. */
+  readonly hitChance?: number;
   /** Protection prayer blocks it fully (false for prayer-ignoring attacks). */
   readonly blockedByPrayer: boolean;
   /** Cap the roll at the target's hp at prayerTick (tick-eating survives); false for uncapped attacks. */

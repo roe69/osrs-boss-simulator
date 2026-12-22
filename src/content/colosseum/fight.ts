@@ -149,6 +149,15 @@ export function createFight(ctx: EncounterContext): EncounterInstance & { readon
   };
 
   const monCtl: NpcController = {
+    modifyPlayerAttack(n, attack) {
+      if (attack.special) return;
+      const kind = s.mons.get(n.index)?.kind;
+      if ((kind === 'archer' && attack.style === 'melee') ||
+          (kind === 'seer' && attack.style === 'ranged') ||
+          (kind === 'berserker' && attack.style === 'magic')) {
+        return { alwaysHit: true, maxHit: true };
+      }
+    },
     tick(n, c) {
       const m = s.mons.get(n.index);
       if (m && s.phase === 'wave') takeTurn(c, m, rules);
@@ -447,7 +456,7 @@ export function createFight(ctx: EncounterContext): EncounterInstance & { readon
     onPlayerHit(damage, label, c) {
       if (s.sol) return s.sol.onPlayerHit?.(damage, label, c);
       if (damage <= 0 || s.phase !== 'wave') return;
-      if (lv('blasphemy') > 0) c.drainPrayer(Math.floor(damage * BLASPHEMY_DRAIN[lv('blasphemy')]));
+      if (lv('blasphemy') > 0) c.drainPrayer(Math.floor(damage / 5) * BLASPHEMY_DRAIN[lv('blasphemy')]);
       if (lv('doom') > 0) {
         s.doomStacks++;
         if (s.doomStacks >= DOOM_LIMIT[lv('doom')]) c.killPlayer('Doom');

@@ -2,7 +2,7 @@
 
 import { describe, expect, it } from 'vitest';
 import type { Encounter, NpcSpawn, NpcState, Tile } from '../shared';
-import { JAD_COMBAT, startEngine } from './enginetest';
+import { JAD_COMBAT, pk, startEngine } from './enginetest';
 
 const T = (x: number, y: number): Tile => ({ x, y, plane: 0 });
 const one = (tile: Tile, over: Partial<NpcSpawn> = {}): NpcSpawn => ({
@@ -29,6 +29,60 @@ function run(spawns: readonly NpcSpawn[], walk: readonly (Tile | null)[], ticks 
   for (let i = 0; i < ticks; i++) e.runTick([]);
   return e.world.npcs;
 }
+
+/**
+ * The player walks to `to` from `from` while the npcs head for `walk[i]` (none = stands); `pillar` is a blocked tile.
+ * Returns the engine after `ticks` ticks (the walk click lands on tick 1).
+ */
+function crossing(spawns: readonly NpcSpawn[], walk: readonly (Tile | null)[], from: Tile, to: Tile, pillar: Tile | null, ticks: number) {
+  const enc: Encounter = {
+    info: { id: 'test', name: 'test', subtitle: '', wikiUrl: '', tags: [], lobbyNpcId: 0, options: [], presets: [], practice: [] },
+    regions: () => [],
+    assets: () => ({}) as never,
+    create(ctx) {
+      ctx.placePlayer(from);
+      if (pillar) ctx.setBlocked(pillar, true);
+      const ns = spawns.map((s) => ctx.spawnNpc(s));
+      return {
+        controller: (n: NpcState) => ({ tick: (npc, c) => { const target = walk[ns.findIndex((m) => m.index === n.index)]; if (target) c.stepToward(npc, target); } }),
+        status: () => 'running',
+      };
+    },
+  };
+  const e = startEngine(enc);
+  for (let i = 0; i < ticks; i++) e.runTick(i === 0 ? [pk.walk(to.x, to.y)] : []);
+  return e.world.npcs;
+}
+
+describe('a tile the player stepped on stops blocking npcs (engine.md 4.1)', () => {
+  // Pillar at (3008, 3008); the player runs round it from (3008, 3007) to (3007, 3008) over (3007, 3007), where a size-1 npc stands.
+  const pillar = T(3008, 3008);
+  const shaman = one(T(3007, 3007));
+  const jaguar = one(T(3008, 3006), { size: 2 });
+  const west = T(3000, 3006);
+
+  it('a size-2 npc steps onto it on the next npc turn and keeps stepping', () => {
+    const before = crossing([shaman, jaguar], [null, west], T(3008, 3007), T(3007, 3008), pillar, 1);
+    expect(before[1]!.tile).toEqual(T(3008, 3006));
+    const after = crossing([shaman, jaguar], [null, west], T(3008, 3007), T(3007, 3008), pillar, 2);
+    expect(after[1]!.tile).toEqual(T(3007, 3006));
+    const later = crossing([shaman, jaguar], [null, west], T(3008, 3007), T(3007, 3008), pillar, 18);
+    expect(later[1]!.tile).toEqual(T(3000, 3006));
+  });
+
+  it('a diagonal step in open ground does not clear the tile it cuts', () => {
+    const ns = crossing([shaman, jaguar], [null, west], T(3008, 3007), T(3007, 3008), null, 18);
+    expect(ns[1]!.tile).toEqual(T(3008, 3006));
+  });
+
+  it('a follower can enter the shared tile only once the blocking npc has stepped off', () => {
+    const follow = (ticks: number) => crossing([shaman, jaguar, one(T(3007, 3008))], [null, west, T(3007, 3000)], T(3008, 3007), T(3007, 3008), pillar, ticks);
+    expect(follow(3)[2]!.tile).toEqual(T(3007, 3008));
+    const ns = follow(4);
+    expect(ns[1]!.tile).toEqual(T(3005, 3006));
+    expect(ns[2]!.tile).toEqual(T(3007, 3007));
+  });
+});
 
 describe('npcs block each other (engine.md 4.1)', () => {
   it('a step onto a standing npc is blocked and the naive fallback takes the other axis', () => {

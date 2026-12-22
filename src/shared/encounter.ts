@@ -242,6 +242,10 @@ export interface EncounterContext {
   venomNpc(npc: NpcState): void;
   /** Naive npc step toward a tile (docs/engine.md 4), respecting collision. Returns true if it moved. */
   stepToward(npc: NpcState, tile: Tile): boolean;
+  /** Like stepToward, but toward the tile where the npc's footprint stands against `tile` on the side the npc is on (the tile itself is never stepped onto). */
+  stepAgainst(npc: NpcState, tile: Tile): boolean;
+  /** Walks an npc up to `steps` tiles along the route a player click on `tile` would take (breadth first, west / east / south / north before the diagonals), respecting collision. Returns the tiles walked. */
+  walkRoute(npc: NpcState, tile: Tile, steps: number): number;
   /** Move an npc ignoring collision: 'walk' / 'run' lerp, 'teleport' snaps. */
   moveNpc(npc: NpcState, tile: Tile, mode: 'walk' | 'run' | 'teleport'): void;
   /** Face an actor (also while moving); null = reset: the npc keeps its current angle (docs/facing.md 2). */

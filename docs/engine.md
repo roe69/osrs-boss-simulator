@@ -137,8 +137,12 @@ Evidence:
   Pathfinding].
 - Following a moving NPC: with one checkpoint left and the target moved, the path is recomputed each tick
   from the current tile; running players can overshoot an approaching target [WIKI Pathfinding].
-- Ranged/magic: an attack click on an out-of-range or out-of-LoS target paths toward it until a tile with
-  range and LoS is reached; unreachable -> "I can't reach that!" [WIKI Line_of_sight 15366337].
+- An attack click outside range or LoS routes to the side of the NPC's footprint at the start of the tick.
+  A follow uses the current footprint. A runner takes both steps before checking range and LoS again, even
+  if the first step would be in range [REC Colosseum: 327/358 chase tiles matched vs 295/358 stopping at
+  first range; 53/60 clicks matched the starting footprint vs 39/60 the current one]. Unreachable ->
+  "I can't reach that!" [WIKI Line_of_sight 15366337].
+- A weapon switch drops the target but keeps the queued route and the swing timer.
 
 ### 3.5 Steps per tick
 - Walk 1 tile per tick, run 2 [WIKI Game_tick] [REC 248: `[run] ... coord=(3174,3429) newcoord=(3176,3429)`].
@@ -167,6 +171,11 @@ shapes); .
   nearest footprint tile), dy likewise; try the diagonal; if blocked try the x component, then the y
   component; if all blocked, stay. Verify the fallback order on a recording before relying on a corner
   safespot (Jad/Zuk safespots depend on it).
+  An encounter can step an NPC toward the side of the target it stands on (`stepAgainst`): the goal is the tile that
+  puts the footprint against the target tile (`sideGoal`; the sector the NPC is in, cut by the diagonals through the
+  target, picks the side), reached by the same diagonal, then x, then y choice (`goalStep`), so a body blocked on
+  both the diagonal and the straight x step still slides along a wall face when its y step is free. `walkRoute` walks
+  an NPC along the tiles a player click on a tile would take (section 3.4), up to a given number of steps.
 - 4.1 NPC blocking. NPCs step one at a time in index order, each against the others' tiles as they stand at
   that moment (lower indices have already moved this tick): a step whose newly entered tiles hold another live
   NPC is blocked like a wall and the naive fallback takes the next direction. A dead NPC no longer blocks; the
@@ -179,6 +188,14 @@ shapes); .
   lower index in all but one), no two NPCs stepped onto one tile in the same tick, and 16 steps (0.3%) went
   onto a standing live NPC (8 of them the split Tz-Kek pair 3120, 3 Yt-HurKots) - those exceptions are not
   modelled.
+  A step of the player onto the tile of a standing size-1 blocking NPC (every tile a step enters, so also the
+  middle tile of a run) clears that NPC's block: from the next NPC turn the tile stops blocking other NPCs, until
+  the NPC itself moves or a blocking NPC's footprint covers that tile. Leaving a shared tile clears it for
+  later NPCs in turn order. A diagonal step does not enter either of the two tiles beside it.
+  [REC Colosseum, 7 crossings into a stationary Serpent Shaman: 5 after a run around a pillar corner, 1 after
+  the player stood on the tile, 1 after a larger NPC stepped off. A Jaguar Warrior entered the shaman's tile
+  18 ticks after the player ran over it and attacked immediately.] UNVERIFIED: crossing a size-2+ NPC (never
+  cleared) and a spawn landing on the tile (blocks again).
 - Melee range: the two footprints touch on a side, not a corner (axis distances sum to 1) [RL
   WorldArea.isInMeleeDistance]. Halberds/salamanders: range 2 [WIKI Attack_range, not detailed here].
 - Distance for range checks and hit delay: Chebyshev, edge to edge [WIKI Hit_delay] [RL
@@ -191,6 +208,9 @@ shapes); .
   fixed point, start at the tile centre (+0x8000, -1 when the minor delta is negative); at each step test
   the entered tile for LOS_FULL | the LoS wall facing the mover (moving west tests LOS_EAST, etc.), and when
   the minor coordinate changes test that tile for the minor-axis LoS bit. Same tile = visible.
+- An encounter can instead ask for one ray (`hasSightRay`): from the closest tile of the first footprint to the
+  closest tile of the second (each footprint's tile nearest the other's south-west corner), by the same walk; the
+  last tile's own full block does not count. Where the pair search finds no line the ray can be clear.
 - Not symmetric in PvM: A seeing B does not imply B sees A [WIKI Line_of_sight: symmetric LoS applies to PvP
   only since 29 Aug 2019]. Safespots exploit this.
 - Large NPC: the NPC's closest tile to the player must be in range and LoS for the player to attack without
@@ -204,7 +224,7 @@ shapes); .
   switching to a faster weapon does not shorten the running timer [WIKI Attack_speed 15379352]. Combat spells
   5 ticks, powered staves 4 (shadow and Ayak excepted) [WIKI Attack_speed].
 - An attack starts on the tick the click is processed if the target is in range and the timer is ready;
-  otherwise as soon as both hold (path first, attack the same tick the range is reached) [REC 3.2, 2.].
+  otherwise as soon as both hold (attack after that tick's movement if now in range) [REC 3.2, 2.].
 - NPC attack speed: fixed interval in ticks [WIKI Attack_speed]; TzTok-Jad 8 ticks, melee every 4 ticks
   when adjacent [WIKI TzTok-Jad 15373735]. [REC, npc 3127, 5 event-world files] consecutive Jad attack anims
   are 8 ticks apart (2652 ranged: 11 gaps of 8; 2656 magic: 8 gaps of 8; shorter gaps in the same table are

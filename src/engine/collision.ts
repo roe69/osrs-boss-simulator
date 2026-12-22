@@ -31,6 +31,7 @@ export function createCollisionMap(baseX: number, baseY: number, width: number, 
     },
     canStep: (area, dx, dy) => canTravel(flags, area, dx, dy),
     hasLineOfSight: (from, to) => lineOfSight(flags, from, to),
+    hasSightRay: (from, to) => rayLineOfSight(flags, from, to),
   };
   return map;
 }
@@ -69,6 +70,7 @@ export function layeredCollision(base: CollisionMap): LayeredCollisionMap {
     },
     canStep: (area, dx, dy) => canTravel(flags, area, dx, dy),
     hasLineOfSight: (from, to) => lineOfSight(flags, from, to),
+    hasSightRay: (from, to) => rayLineOfSight(flags, from, to),
   };
 }
 
@@ -288,10 +290,21 @@ export function lineOfSight(flagsAt: Flags, from: Area, to: Area): boolean {
   return false;
 }
 
-/** Tile-to-tile line of sight (16.16 fixed point walk on the major axis). */
-export function tileLineOfSight(flagsAt: Flags, plane: number, x1: number, y1: number, x2: number, y2: number): boolean {
+/**
+ * One ray from the closest tile of `from` to the closest tile of `to` (each footprint's tile nearest the other's south-west
+ * corner), blocked by line-of-sight flags on the way; the last tile's own full block does not count. Not symmetric: the ray
+ * runs from `from`, so a monster asks with the player first.
+ */
+export function rayLineOfSight(flagsAt: Flags, from: Area, to: Area): boolean {
+  if (from.plane !== to.plane) return false;
+  const near = (at: number, other: number, size: number): number => (at >= other ? at : Math.min(other, at + size - 1));
+  return tileLineOfSight(flagsAt, from.plane, near(from.x, to.x, from.size), near(from.y, to.y, from.size), near(to.x, from.x, to.size), near(to.y, from.y, to.size), true);
+}
+
+/** Tile-to-tile line of sight (16.16 fixed point walk on the major axis); with `openEnd` the last tile's full block is ignored. */
+export function tileLineOfSight(flagsAt: Flags, plane: number, x1: number, y1: number, x2: number, y2: number, openEnd = false): boolean {
   if (x1 === x2 && y1 === y2) return true;
-  const flags = (x: number, y: number): number => flagsAt(x, y, plane);
+  const flags = (x: number, y: number): number => (openEnd && x === x2 && y === y2 ? flagsAt(x, y, plane) & ~C.LosFull : flagsAt(x, y, plane));
   const dx = x2 - x1;
   const dy = y2 - y1;
   const dxAbs = Math.abs(dx);
