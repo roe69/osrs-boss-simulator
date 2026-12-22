@@ -183,6 +183,14 @@ shapes); .
   lower index in all but one), no two NPCs stepped onto one tile in the same tick, and 16 steps (0.3%) went
   onto a standing live NPC (8 of them the split Tz-Kek pair 3120, 3 Yt-HurKots) - those exceptions are not
   modelled.
+  A step of the player onto the tile of a standing size-1 blocking NPC (every tile a step enters, so also the
+  middle tile of a run) clears that NPC's block: from the next NPC turn the tile stops blocking other NPCs, until
+  the NPC itself moves or a blocking NPC's footprint covers that tile. Leaving a shared tile clears it for
+  later NPCs in turn order. A diagonal step does not enter either of the two tiles beside it.
+  [REC Colosseum, 7 crossings into a stationary Serpent Shaman: 5 after a run around a pillar corner, 1 after
+  the player stood on the tile, 1 after a larger NPC stepped off. A Jaguar Warrior entered the shaman's tile
+  18 ticks after the player ran over it and attacked immediately.] UNVERIFIED: crossing a size-2+ NPC (never
+  cleared) and a spawn landing on the tile (blocks again).
 - Melee range: the two footprints touch on a side, not a corner (axis distances sum to 1) [RL
   WorldArea.isInMeleeDistance]. Halberds/salamanders: range 2 [WIKI Attack_range, not detailed here].
 - Distance for range checks and hit delay: Chebyshev, edge to edge [WIKI Hit_delay] [RL

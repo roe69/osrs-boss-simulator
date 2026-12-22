@@ -173,6 +173,34 @@ export const createEngine: CreateEngine = (opts = {}) => {
   const findNpc = (index: number): NpcInternal | undefined => npcs.find((n) => n.index === index && !n.removed);
   const refOf = (n: NpcInternal): ActorRef => ({ kind: 'npc', index: n.index });
   const PLAYER_REF: ActorRef = { kind: 'player', pid: 0 };
+  /** Whether `n` is an npc other npcs are blocked by (docs/engine.md 4.1). */
+  const blocksOthers = (n: NpcInternal): boolean => !n.dead && n.spawn.blocksNpcs !== false;
+  /** A step of the player onto `tile` clears the block of each size-1 npc standing there (docs/engine.md 4.1). */
+  const playerCrossed = (tile: Tile): void => {
+    for (const o of npcs) {
+      if (o.spawn.size === 1 && o.tile.x === tile.x && o.tile.y === tile.y && o.tile.plane === tile.plane && blocksOthers(o)) o.blockCleared = true;
+    }
+  };
+  const covers = (origin: Tile, size: number, t: Tile): boolean =>
+    t.plane === origin.plane && t.x >= origin.x && t.y >= origin.y && t.x < origin.x + size && t.y < origin.y + size;
+  /** A blocking body clears the tiles it leaves, then flags its new footprint, in npc turn order. */
+  const npcSettled = (n: NpcInternal, from?: Tile): void => {
+    if (from && from.x === n.tile.x && from.y === n.tile.y && from.plane === n.tile.plane) return;
+    if (n.blockCleared) delete n.blockCleared;
+    if (!blocksOthers(n)) return;
+    const size = n.spawn.size;
+    for (const o of npcs) {
+      if (o === n || o.spawn.size !== 1 || !blocksOthers(o)) continue;
+      if (covers(n.tile, size, o.tile)) {
+        if (o.blockCleared) delete o.blockCleared;
+      } else if (from && covers(from, size, o.tile)) o.blockCleared = true;
+    }
+  };
+  const setNpcTile = (n: NpcInternal, tile: Tile): void => {
+    const from = n.tile;
+    n.tile = tile;
+    npcSettled(n, from);
+  };
   const items = (): ItemTables => run?.items ?? { combat: () => undefined, consumable: () => undefined, ids: () => [] };
   /** An obj's wearPos1..3 from its def, else its slot's position. */
   const wearPos: WearPositions = (id, slot) => {
@@ -254,6 +282,7 @@ export const createEngine: CreateEngine = (opts = {}) => {
         poisonNextTick: -1,
         magicDefenceDrain: 0,
       };
+      npcSettled(npc);
       npcs.push(npc);
       return npc;
     },
@@ -286,7 +315,7 @@ export const createEngine: CreateEngine = (opts = {}) => {
       const start = cycleBase() + Math.max(0, delayCycles);
       n.forceMove = { from: n.tile, startCycle: start, endCycle: start + Math.max(0, durationCycles) };
       // The mover snaps to the end tile; the renderer draws the slide from forceMove.
-      n.tile = tile;
+      setNpcTile(n, tile);
       n.prevTile = tile;
       n.steps = [];
       n.moveMode = 'teleport';
@@ -379,7 +408,7 @@ export const createEngine: CreateEngine = (opts = {}) => {
       const n = findNpc(npc.index);
       if (!n) return;
       const dx = Math.sign(tile.x - n.tile.x), dy = Math.sign(tile.y - n.tile.y);
-      n.tile = tile;
+      setNpcTile(n, tile);
       n.moveMode = mode;
       if (mode === 'teleport') {
         n.prevTile = tile;
@@ -644,10 +673,10 @@ export const createEngine: CreateEngine = (opts = {}) => {
       const n = findNpc(npc.index);
       if (!n || n.dead || tick <= n.frozenUntil) return false;
       // Npcs step one at a time in index order onto the others' current tiles (docs/engine.md 4.1).
-      const blockers = n.spawn.blocksNpcs === false ? [] : npcs.filter((o) => o !== n && !o.dead && o.spawn.blocksNpcs !== false).map(npcArea);
+      const blockers = n.spawn.blocksNpcs === false ? [] : npcs.filter((o) => o !== n && !o.blockCleared && blocksOthers(o)).map(npcArea);
       const step = naiveStep(withNpcBlocks(collision, blockers), npcArea(n), tile.x, tile.y);
       if (!step) return false;
-      n.tile = { x: n.tile.x + step[0], y: n.tile.y + step[1], plane: n.tile.plane };
+      setNpcTile(n, { x: n.tile.x + step[0], y: n.tile.y + step[1], plane: n.tile.plane });
       n.moveMode = n.moveMode === 'walk' ? 'run' : 'walk';
       n.steps.push(n.tile);
       if (!n.facing) n.orientation = n.faceCoord ? coordAngle(n, n.faceCoord) : stepDirection(step[0], step[1], n.orientation);
@@ -2132,6 +2161,7 @@ export const createEngine: CreateEngine = (opts = {}) => {
     }
     player.tile = { x: player.tile.x + step[0], y: player.tile.y + step[1], plane: player.tile.plane };
     player.steps.push(player.tile);
+    playerCrossed(player.tile);
     if (!player.facing) player.orientation = stepDirection(step[0], step[1], player.orientation);
     if (player.tile.x === next.x && player.tile.y === next.y) player.route.shift();
     return true;

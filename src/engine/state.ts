@@ -92,6 +92,8 @@ export interface NpcInternal extends Presentation {
   forceMove?: ForceMove;
   /** Envenomed (venomNpc): the next proc's damage; absent until used. */
   venomDamage?: number;
+  /** The player stepped on this size-1 npc's tile: it stops blocking other npcs until it moves or a blocking npc's step covers its tile (docs/engine.md 4.1); absent otherwise. */
+  blockCleared?: true;
 }
 
 /** A player hit on an npc, rolled at the attack, landing in the npc phase of applyTick. */
