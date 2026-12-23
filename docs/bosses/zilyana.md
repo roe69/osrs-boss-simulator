@@ -17,7 +17,7 @@ Recordings:
 
 - Region 11602 (45 << 8 | 82), plane 0. Walkable floor x 2889..2907, y 5258..5275 (19 x 18) from the map's collision.
   The Saradomin altar (loc 26364, 4x4) fills the west wall at (2885..2888, 5267..5270); the entrance is the east
-  doorway (loc 26504) at (2908, 5265). The test's collision is this box.
+  doorway (loc 26504) at (2908, 5265). Both are clickable (`docs/bosses/graardor.md` 1). The test's collision is this box.
 - Starts: Door (2907, 5265), the tile inside the doorway (both recordings enter on it); North-east (2907, 5272), tile 1
   of the wiki Strategies page's Bow of Faerdhinen kiting markers (region local (27, 24)).
 - Spawns (SW tiles), the same at all 69 GridMaster respawns: Zilyana (2897, 5269), Starlight (2903, 5261), Growler

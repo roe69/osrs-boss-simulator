@@ -4,7 +4,7 @@ import {
   INVENTORY_SIZE, SETUP_OPTIONS, type Encounter, type EncounterOptionDef, type EquipSlot, type ItemStack,
   type Loadout, type Prayer,
 } from '../../shared';
-import { STAGE_SEQ, GUARD_SEQ, KREE_SEQ, NPC, PLANE, REGION, SOUND, SPOT, START_MODES } from './data';
+import { STAGE_SEQ, GUARD_SEQ, KREE_SEQ, NPC, PLANE, REGION, ROOM_LOCS, SOUND, SPOT, START_MODES } from './data';
 import { BODYGUARDS_OPTION, createFight, KNOCKBACK_OPTION, START_OPTION } from './fight';
 
 const one = (id: number): ItemStack => ({ id, qty: 1 });
@@ -73,6 +73,7 @@ export const kreeArraEncounter: Encounter = {
     seqs: [...Object.values(KREE_SEQ), ...Object.values(GUARD_SEQ)],
     spotAnims: Object.values(SPOT),
     sounds: Object.values(SOUND),
+    locs: ROOM_LOCS.map((l) => l.id),
     regions: [REGION],
   }),
   create: (ctx) => createFight(ctx),

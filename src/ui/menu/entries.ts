@@ -97,16 +97,19 @@ function npcEntries(actor: ActorView, deps: MenuDeps): { ops: MenuEntry[]; exami
 }
 
 /**
- * Ops of the clickable locs (snapshot opLocs) whose footprint holds the tile under the cursor. The client picks
- * locs by model; the sim by the tile under the cursor (a tall loc is clicked on its base).
+ * Ops of the clickable locs (snapshot opLocs) under the cursor: a runtime loc by its model, as the client picks
+ * them, and any by a footprint that holds the tile under the cursor (a map loc is clicked on its base).
  */
 function locEntries(ctx: MenuContext, deps: MenuDeps): { ops: MenuEntry[]; examines: MenuEntry[] } {
   const ops: MenuEntry[] = [];
   const examines: MenuEntry[] = [];
   const t = ctx.tile;
-  if (!t) return { ops, examines };
-  for (const l of ctx.snapshot.opLocs ?? []) {
-    if (t.plane !== l.tile.plane || t.x < l.tile.x || t.y < l.tile.y || t.x >= l.tile.x + l.sizeX || t.y >= l.tile.y + l.sizeY) continue;
+  const locs = ctx.snapshot.opLocs ?? [];
+  for (const l of locs) {
+    const onTile = !!t && t.plane === l.tile.plane && t.x >= l.tile.x && t.y >= l.tile.y && t.x < l.tile.x + l.sizeX && t.y < l.tile.y + l.sizeY;
+    // A model pick names the loc id only, so it counts where that id is a single clickable loc.
+    const onModel = !!ctx.props?.includes(`l${l.id}`) && locs.every((o) => o === l || o.id !== l.id);
+    if (!onTile && !onModel) continue;
     const def = deps.locDef?.(l.id);
     if (!def) continue;
     const base = { target: def.name, targetColor: 'loc' as const };

@@ -3,9 +3,10 @@
 import type { ActorRef, EncounterContext, EncounterInstance, EncounterOptions, NpcController, NpcState, Tile, World } from '../../shared';
 import {
   ATTACK_SPEED, BREE_FLIGHT, CAST_HEIGHT, COMBAT_TICKS, DESPAWN, GROWLER_FLIGHT, GUARD_INFO, GUARD_RANGE, GUARDS, MAGIC_DELAY, MAGIC_HIT_RANGE,
-  MAGIC_IMPACT_CYCLES, MAGIC_MIN_HIT, MAGIC_ONE_IN, MAX_HIT, SOUND, SOUND_RANGE, SPLASH_HEIGHT, SPLASH_RANGE, SPOT, STARTS, STRIKE_DELAY_CYCLES,
+  MAGIC_IMPACT_CYCLES, MAGIC_MIN_HIT, MAGIC_ONE_IN, MAX_HIT, ROOM_LOCS, SOUND, SOUND_RANGE, SPLASH_HEIGHT, SPLASH_RANGE, SPOT, STARTS, STRIKE_DELAY_CYCLES,
   ZILYANA_SEQ, flightEnd, flightTicks, guardSpawn, retaliationDelay, zilyanaSpawn, type Guard, type StartMode,
 } from './data';
+import { addRoomLocs } from '../godwars';
 
 const PLAYER: ActorRef = { kind: 'player', pid: 0 };
 const refOf = (n: NpcState): ActorRef => ({ kind: 'npc', index: n.index });
@@ -53,6 +54,7 @@ export function createFight(ctx: EncounterContext): ZilyanaInstance {
   const o = readOptions(ctx.options);
   const startTile = STARTS[o.start];
   ctx.placePlayer(startTile);
+  addRoomLocs(ctx, ROOM_LOCS);
   const s: ZilyanaState = { boss: null, minions: [], deaths: new Map(), attacks: [], nextAttack: ctx.now, combatUntil: -1, forceMagic: false };
 
   const boss = ctx.spawnNpc(zilyanaSpawn());

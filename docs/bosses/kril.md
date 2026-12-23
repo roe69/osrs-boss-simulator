@@ -21,6 +21,7 @@ Finished: every mechanic is in; the small unrecorded residue is listed in sectio
 
 - Region 11603 (45 << 8 | 83), plane 2. Walkable floor x 2918..2936, y 5318..5331 (19 x 14). The door is the gap in the
   north wall at x 2925 (y 5332); the Zamorak altar (loc 26363, 4x4, "Pray") stands at (2937, 5323) in the east wall.
+  Both are clickable (`docs/bosses/graardor.md` 1), and the Red-X stall works on him (3 there) [W Red-X names him].
   The test's collision is this box.
 - Starts: Door (2925, 5331), the tile inside the door (the recorded player's tile on every spawn); South-east corner
   (2936, 5318), beside the altar, where the wiki's attackers wait for the respawn (Strategies "Attacker").

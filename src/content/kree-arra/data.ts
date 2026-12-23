@@ -5,12 +5,19 @@
 // plane 2. UNVERIFIED = neither recording nor wiki gives the number.
 
 import type { NpcCombat, NpcSpawn, Tile } from '../../shared';
+import { BIG_DOOR, type RoomLoc } from '../godwars';
 
 /** The Armadyl general's chamber, map square (44 << 8 | 82) [CACHE]; the room is on plane 2. */
 export const REGION = 11346;
 export const PLANE = 2;
 
 const t = (x: number, y: number): Tile => ({ x, y, plane: PLANE });
+
+/** Clickable objects of the room, SW tile and rotation as the map places them [CACHE]: the south Big door and the Armadyl altar. */
+export const ROOM_LOCS: readonly RoomLoc[] = [
+  { id: BIG_DOOR, tile: t(2839, 5295), rotation: 3 },
+  { id: 26365, tile: t(2821, 5301), rotation: 3 },
+];
 
 /**
  * The walkable floor [MAP]: x 2824..2842, y 5296..5308 (19 x 13). The door is on the south wall at (2839, 5295); the

@@ -254,6 +254,16 @@ describe('clickable locs and item use', () => {
     expect(buildWorldMenu(ctx(withLoc, [], { x: 12, y: 20, plane: 0 }), d).map(entryText)).toEqual(['Walk here', 'Cancel']);
   });
 
+  it('a runtime loc is clicked on its model too, off its footprint or with no tile behind it', () => {
+    const d = deps({ locDef: () => logs });
+    const off = { ...ctx(withLoc, [], { x: 12, y: 20, plane: 0 }), props: ['l777'] };
+    expect(buildWorldMenu(off, d).map(entryText)).toEqual(['Take-axe Logs', 'Walk here', 'Examine Logs', 'Cancel']);
+    expect(buildWorldMenu({ ...off, tile: null }, d).map(entryText)).toEqual(['Take-axe Logs', 'Examine Logs', 'Cancel']);
+    // Two clickable locs of one id: the model does not say which, so only the footprint counts.
+    const two = { ...withLoc, opLocs: [...withLoc.opLocs, { id: 777, tile: { x: 30, y: 30, plane: 0 }, sizeX: 2, sizeY: 2 }] };
+    expect(buildWorldMenu({ ...off, snapshot: two }, d).map(entryText)).toEqual(['Walk here', 'Cancel']);
+  });
+
   it('Use mode: Use <item> -> <npc> for each npc, then Cancel; choosing drops the selection', () => {
     const use: UseTarget = { selected: { slot: 3, obj: 6664 } };
     const d = deps({ objDef: () => ({ name: 'Fishing explosive' }) as ObjDef });

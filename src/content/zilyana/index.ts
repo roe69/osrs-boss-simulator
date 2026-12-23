@@ -4,7 +4,7 @@ import {
   INVENTORY_SIZE, SETUP_OPTIONS, type Encounter, type EncounterOptionDef, type EquipSlot, type ItemStack,
   type Loadout, type Prayer,
 } from '../../shared';
-import { STAGE_SEQ, BREE_SEQ, GROWLER_SEQ, NPC, PLANE, REGION, SOUND, SPOT, STARLIGHT_SEQ, START_MODES, ZILYANA_SEQ } from './data';
+import { STAGE_SEQ, BREE_SEQ, GROWLER_SEQ, NPC, PLANE, REGION, ROOM_LOCS, SOUND, SPOT, STARLIGHT_SEQ, START_MODES, ZILYANA_SEQ } from './data';
 import { BODYGUARDS_OPTION, createFight, START_OPTION } from './fight';
 
 const one = (id: number): ItemStack => ({ id, qty: 1 });
@@ -72,6 +72,7 @@ export const zilyanaEncounter: Encounter = {
     seqs: [...Object.values(ZILYANA_SEQ), ...Object.values(STARLIGHT_SEQ), ...Object.values(GROWLER_SEQ), ...Object.values(BREE_SEQ)],
     spotAnims: Object.values(SPOT),
     sounds: Object.values(SOUND),
+    locs: ROOM_LOCS.map((l) => l.id),
     regions: [REGION],
   }),
   create: (ctx) => createFight(ctx),

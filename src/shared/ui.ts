@@ -30,6 +30,8 @@ export interface MenuEntry {
 /** What the menu is built from: the pick at the press and the snapshot on screen. */
 export interface MenuContext {
   readonly actors: readonly ActorKey[];
+  /** Runtime locs and items under the cursor (PickResult.props). */
+  readonly props?: readonly string[];
   readonly tile: Tile | null;
   readonly snapshot: WorldSnapshot;
   readonly shift: boolean;

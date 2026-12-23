@@ -8,12 +8,19 @@
 // One magic hit landed in all of it and no bodyguard died: what that hides is marked UNVERIFIED.
 
 import type { NpcCombat, NpcSpawn, Tile } from '../../shared';
+import { BIG_DOOR, type RoomLoc } from '../godwars';
 
 /** Saradomin's Encampment boss room, map square (45 << 8 | 82) [CACHE]; the room is on plane 0. */
 export const REGION = 11602;
 export const PLANE = 0;
 
 const t = (x: number, y: number): Tile => ({ x, y, plane: PLANE });
+
+/** Clickable objects of the room, SW tile and rotation as the map places them [CACHE]: the east Big door and the Saradomin altar. */
+export const ROOM_LOCS: readonly RoomLoc[] = [
+  { id: BIG_DOOR, tile: t(2908, 5265), rotation: 2 },
+  { id: 26364, tile: t(2885, 5267), rotation: 3 },
+];
 
 /**
  * The walkable floor [MAP]: x 2889..2907, y 5258..5275 (19 x 18). The Saradomin altar (loc 26364, 4x4) fills the west

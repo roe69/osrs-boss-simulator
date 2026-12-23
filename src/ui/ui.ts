@@ -204,7 +204,7 @@ export const createUi: CreateUi = (deps: UiDeps): Ui => {
     if (!snapshot) return [];
     const s = scale();
     const pick = renderer.pick({ x: p.x * s, y: p.y * s });
-    const mc = { actors: pick.actors, tile: pick.tile, snapshot, shift: p.shift, t: p.t, frameId: pick.frameId };
+    const mc = { actors: pick.actors, props: pick.props, tile: pick.tile, snapshot, shift: p.shift, t: p.t, frameId: pick.frameId };
     if (spellTarget.selected !== null) return withFeedback(buildCastMenu(mc, menuDeps, spellTarget), pick.tile);
     if (useTarget.selected !== null) return withFeedback(buildUseMenu(mc, menuDeps, useTarget), pick.tile);
     const entries = buildWorldMenu(mc, menuDeps);

@@ -9,12 +9,19 @@
 // Protect from Melee, not poison-immune, the bodyguards killed (npc-side values, poison severity, prayer drain only).
 
 import type { NpcCombat, NpcSpawn, Tile } from '../../shared';
+import { BIG_DOOR, type RoomLoc } from '../godwars';
 
 /** Zamorak's Fortress boss room, map square (45 << 8 | 83) [CACHE]; the room is on plane 2. */
 export const REGION = 11603;
 export const PLANE = 2;
 
 const t = (x: number, y: number): Tile => ({ x, y, plane: PLANE });
+
+/** Clickable objects of the room, SW tile and rotation as the map places them [CACHE]: the north Big door and the Zamorak altar. */
+export const ROOM_LOCS: readonly RoomLoc[] = [
+  { id: BIG_DOOR, tile: t(2925, 5332), rotation: 1 },
+  { id: 26363, tile: t(2937, 5323), rotation: 1 },
+];
 
 /**
  * The walkable floor [MAP]: x 2918..2936, y 5318..5331 (19 x 14). The door is the gap in the north wall at x 2925

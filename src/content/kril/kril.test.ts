@@ -200,6 +200,7 @@ describe("K'ril: attacks", () => {
   it('never attacks with the player under him, and walks to a player out of reach', () => {
     const r = start({ bodyguards: false });
     r.ctx().placePlayer(T(SPAWN.kril.x + 2, SPAWN.kril.y + 2));
+    r.s().redX = true;
     runN(r, 30);
     expect(r.s().attacks).toEqual([]);
     const far = start({ bodyguards: false, start: 'South-east corner' });
@@ -213,6 +214,7 @@ describe("K'ril: attacks", () => {
     const r = start({ bodyguards: false });
     const boss = r.s().boss!;
     r.ctx().placePlayer(T(SPAWN.kril.x + 2, SPAWN.kril.y + 2));
+    r.s().redX = true;
     runN(r, 20);
     r.ctx().placePlayer(T(SPAWN.kril.x + 2, SPAWN.kril.y + 5));
     const t0 = r.engine.world.tick;

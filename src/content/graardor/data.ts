@@ -5,12 +5,19 @@
 // UNVERIFIED = neither recording nor wiki gives it.
 
 import type { NpcCombat, NpcSpawn, Tile } from '../../shared';
+import { BIG_DOOR, type RoomLoc } from '../godwars';
 
 /** Bandos' Stronghold, map square (44 << 8 | 83) [CACHE]; the room is on plane 2. */
 export const REGION = 11347;
 export const PLANE = 2;
 
 const t = (x: number, y: number): Tile => ({ x, y, plane: PLANE });
+
+/** Clickable objects of the room, SW tile and rotation as the map places them [CACHE]: the west Big door and the Bandos altar. */
+export const ROOM_LOCS: readonly RoomLoc[] = [
+  { id: BIG_DOOR, tile: t(2863, 5354), rotation: 0 },
+  { id: 26366, tile: t(2869, 5370), rotation: 0 },
+];
 
 /** The walkable floor of the room [MAP]: x 2864..2876, y 5351..5369. The Big door is the loc at (2863, 5354). */
 export const ROOM = { x0: 2864, x1: 2876, y0: 5351, y1: 5369 } as const;

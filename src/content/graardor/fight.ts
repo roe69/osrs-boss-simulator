@@ -3,10 +3,11 @@
 import type { ActorRef, EncounterContext, EncounterInstance, EncounterOptions, HitRoll, NpcController, NpcState, Tile, World } from '../../shared';
 import {
   ATTACK_SPEED, CAST_HEIGHT, COMBAT_TICKS, GRAARDOR_DESPAWN, GRAARDOR_SEQ, GRIMSPIKE_COMBAT, GRIMSPIKE_FLIGHT, IMPACT_HEIGHT, MAX_HIT, MINION_DESPAWN,
-  MINION_RANGE, MINION_SEQ, NPC, RANGED_MIN_HIT, RANGED_ONE_IN, SHOCKWAVE, SHOUT_EVERY, SHOUTS, SOUND, SOUND_RANGE, SPOT, STARTS, STEELWILL_COMBAT,
+  MINION_RANGE, MINION_SEQ, NPC, RANGED_MIN_HIT, RANGED_ONE_IN, SHOCKWAVE, SHOUT_EVERY, SHOUTS, ROOM_LOCS, SOUND, SOUND_RANGE, SPOT, STARTS, STEELWILL_COMBAT,
   STEELWILL_FLIGHT, STEELWILL_TILE, STRONGSTACK_COMBAT, STRONGSTACK_TILE, flightEnd, graardorSpawn, landTicks, minionSpawn, retaliationDelay,
   type StartMode,
 } from './data';
+import { addRoomLocs, redXAfter, stepOffPlayer } from '../godwars';
 
 const PLAYER: ActorRef = { kind: 'player', pid: 0 };
 const refOf = (n: NpcState): ActorRef => ({ kind: 'npc', index: n.index });
@@ -38,6 +39,8 @@ export interface GraardorState {
   /** Tick Graardor next attacks, and the end of his 8-tick combat timer. */
   nextAttack: number;
   combatUntil: number;
+  /** The player's last click was on an object, npc or item: he does not step off them (godwars.ts). */
+  redX: boolean;
 }
 
 export interface GraardorInstance extends EncounterInstance { readonly state: GraardorState }
@@ -55,7 +58,8 @@ export function createFight(ctx: EncounterContext): GraardorInstance {
   const o = readOptions(ctx.options);
   const start = STARTS[o.start];
   ctx.placePlayer(start.player);
-  const s: GraardorState = { boss: null, minions: [], deaths: new Map(), attacks: [], nextAttack: ctx.now, combatUntil: -1 };
+  addRoomLocs(ctx, ROOM_LOCS);
+  const s: GraardorState = { boss: null, minions: [], deaths: new Map(), attacks: [], nextAttack: ctx.now, combatUntil: -1, redX: false };
 
   const spawnTick = ctx.now;
   const boss = ctx.spawnNpc(graardorSpawn(start.graardor, start.facing));
@@ -87,7 +91,12 @@ export function createFight(ctx: EncounterContext): GraardorInstance {
       const since = c.now - spawnTick;
       if (since > 0 && since % SHOUT_EVERY === 0) c.say(n, SHOUTS[c.world.rng.int(SHOUTS.length - 1)]!);
       const p = c.world.player;
-      if (p.dead || under(n, p.tile)) return;
+      if (p.dead) return;
+      // The Red-X stall: under him he holds still after an object click, else he steps off the player.
+      if (under(n, p.tile)) {
+        if (!s.redX) stepOffPlayer(n, c);
+        return;
+      }
       if (!c.world.inMeleeRange(footprint(n), playerArea(c.world))) {
         c.stepToward(n, p.tile);
         return;
@@ -214,6 +223,10 @@ export function createFight(ctx: EncounterContext): GraardorInstance {
   return {
     state: s,
     controller: (n) => controllers.get(n.index),
+    onPacket(packet) {
+      s.redX = redXAfter(packet, s.redX);
+      return false;
+    },
     status(c) {
       if (c.world.player.dead) return 'lost';
       const d = s.deaths.get(boss.index);

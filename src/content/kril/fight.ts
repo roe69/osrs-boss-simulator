@@ -3,10 +3,11 @@
 import type { ActorRef, EncounterContext, EncounterInstance, EncounterOptions, HitRoll, NpcCombat, NpcController, NpcState, Tile, World } from '../../shared';
 import {
   ATTACK_SPEED, BALFRUG_COMBAT, CAST_HEIGHT, CAST_SOUND_DELAY, COMBAT_TICKS, DEMONBANE, FLIGHT, POISON_START, GUARD_DESPAWN, GUARD_RANGE, GUARD_SEQ, GUARD_SPAWN_DELAY,
-  GUARD_DEATH_DELAY, KRIL_DESPAWN, KRIL_MAGIC_LAND, KRIL_SEQ, MAGIC_ONE_IN, MAX_HIT, MIN_HIT, NPC, SIZE, SMASH_DRAIN, SMASH_MESSAGE, SMASH_ONE_IN, SMASH_YELL, SOUND, SOUND_RANGE, SPAWN,
+  GUARD_DEATH_DELAY, KRIL_DESPAWN, KRIL_MAGIC_LAND, KRIL_SEQ, MAGIC_ONE_IN, MAX_HIT, MIN_HIT, NPC, SIZE, SMASH_DRAIN, SMASH_MESSAGE, SMASH_ONE_IN, SMASH_YELL, ROOM_LOCS, SOUND, SOUND_RANGE, SPAWN,
   SPECTRAL, SPLASH_HEIGHT, SPOT, STARTS, TSTANON_COMBAT, ZAKLN_COMBAT, flightEnd, guardSpawn, krilSpawn, landTicks, retaliationDelay,
   type StartMode,
 } from './data';
+import { addRoomLocs, redXAfter, stepOffPlayer } from '../godwars';
 
 const PLAYER: ActorRef = { kind: 'player', pid: 0 };
 const refOf = (n: NpcState): ActorRef => ({ kind: 'npc', index: n.index });
@@ -40,6 +41,8 @@ export interface KrilState {
   /** Tick K'ril next attacks, and the end of his 8-tick combat timer. */
   nextAttack: number;
   combatUntil: number;
+  /** The player's last click was on an object, npc or item: he does not step off them (godwars.ts). */
+  redX: boolean;
   /** Practice: his next attack is the prayer smash whatever the roll or the prayer. */
   forceSmash: boolean;
   /** Ticks a melee swing poisoned the player. */
@@ -67,8 +70,9 @@ export function createFight(ctx: EncounterContext): KrilInstance {
   const o = readOptions(ctx.options);
   const startTile = STARTS[o.start];
   ctx.placePlayer(startTile);
+  addRoomLocs(ctx, ROOM_LOCS);
   const t0 = ctx.now;
-  const s: KrilState = { boss: null, minions: [], deaths: new Map(), attacks: [], drains: [], nextAttack: t0, combatUntil: -1, forceSmash: false, poisons: [] };
+  const s: KrilState = { boss: null, minions: [], deaths: new Map(), attacks: [], drains: [], nextAttack: t0, combatUntil: -1, redX: false, forceSmash: false, poisons: [] };
 
   const boss = ctx.spawnNpc(krilSpawn());
   s.boss = boss;
@@ -155,7 +159,12 @@ export function createFight(ctx: EncounterContext): KrilInstance {
         return;
       }
       const p = c.world.player;
-      if (p.dead || under(n, p.tile)) return;
+      if (p.dead) return;
+      // The Red-X stall: under him he holds still after an object click, else he steps off the player.
+      if (under(n, p.tile)) {
+        if (!s.redX) stepOffPlayer(n, c);
+        return;
+      }
       // Melee and magic alike only from melee range [W Strategies; REC]. Walking at the player he is in combat; a step
       // that brings him into reach of the player's tile swings on the same tick [REC 64 of 64].
       if (!c.world.inMeleeRange(footprint(n), playerArea(c.world))) {
@@ -291,6 +300,10 @@ export function createFight(ctx: EncounterContext): KrilInstance {
   return {
     state: s,
     controller: (n) => controllers.get(n.index),
+    onPacket(packet) {
+      s.redX = redXAfter(packet, s.redX);
+      return false;
+    },
     onTickStart(c) {
       if (o.bodyguards && s.minions.length === 0 && c.now >= t0 + GUARD_SPAWN_DELAY && !s.deaths.has(boss.index)) spawnGuards(c);
     },

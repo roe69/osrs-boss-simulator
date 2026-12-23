@@ -11,6 +11,10 @@ them gives is marked UNVERIFIED.
 
 - Region 11347 (44 << 8 | 83), plane 2. Walkable floor x 2864..2876, y 5351..5369 (13 x 19). The west Big door is the loc at
   (2863, 5354), the Bandos altar sits on the north wall (y 5370+). The test's collision is this box.
+- Door and altar (all four generals' rooms, `src/content/godwars.ts`): the map's door is a multiloc (26502 Armadyl, 26503
+  Bandos, 26504 Saradomin, 26505 Zamorak; varbit 11708) with no model; the sim adds the form it shows at 0, Big door 40419
+  ("Open", "Peek"), and the altar (26365 / 26366 / 26364 / 26363, "Pray", "Teleport") as runtime locs, so both are clicked on
+  their model [CACHE]. A click walks the player beside them; the ops themselves do nothing here.
 - Spawns [REC, every respawn]: Graardor SW tile (2872, 5358) (13 of 13), Strongstack (2866, 5358), Steelwill (2872, 5352),
   Grimspike (2868, 5362). Start tiles (region-local tile + (2816, 5312), wiki Strategies markers): Standard player
   (2864, 5354) inside the door; Altar-Door: player (2870, 5354), Graardor (2868, 5362) so his 4x4 is centred on x 2870,
@@ -37,6 +41,10 @@ Seqs [CACHE, REC]: Graardor stand 7017, walk 7016, melee 7018, ground slam 7021,
 - Graardor attacks every 6 ticks (100 of 100 gaps [REC]), only from melee range (114 of 114 attacks [REC], 64 of 64 [REC2];
   wiki: the ranged attack too): 2/3 melee up to 60, 1/3 ranged slam (36 of 114 [REC]), uniform 15..35 once it hits [W, Mod
   Ash 17 Jan 2016 and 23 Oct 2018; REC landed slams 16..34]. He cannot attack with the player under him.
+- Red-X [W Red-X]: with the player under him he does not path to them while their last click was on an object, npc or item;
+  after a walk click he steps off, one tile a tick in a random straight direction (UNVERIFIED). [REC2]: he stayed put on 4
+  of 4 ticks with the player under him after an attack click. K'ril does the same. The wiki's altar-door cycle on its middle
+  row markers (x 2870, y 5354 / 5360 / 5366 / 5369 / 5363 / 5357) then kills him without one attack [W Strategies; test].
 - Melee lands on the attack tick: the room's splats fit attack + 0 for him and Strongstack (138 expected-vs-recorded
   mismatches at +0, 268 with his at +1) [REC]. Synth 3871 plays on each melee (78 of 78), none on the slam.
 - Slam: spotanim 1203 on him (height 30), projectile 1202 launch 31, end 70, heights 0 -> 0, progress 200, slope 8..23 per
@@ -70,8 +78,8 @@ Seqs [CACHE, REC]: Graardor stand 7017, walk 7016, melee 7018, ground slam 7021,
 ## 5. Options and practice
 
 Start (Standard / Altar-Door / 6:0), Bodyguards (on). Practice: "Back to the start" (player to the chosen start tile) and the
-action "Heal General Graardor". Not modelled: the Red-X stall (clicking the door or altar while under him) and the route
-markers of the Altar-Door and 6:0 methods; both need an object-click path the engine has no packet for.
+action "Heal General Graardor". Not modelled: the route
+markers of the Altar-Door and 6:0 methods; what the door's and the altar's ops do (praying, leaving the room).
 
 ## 6. Setups
 
@@ -82,6 +90,8 @@ Sanguinesti staff for the fang and shadow presets; the cache rows of those weapo
 
 ## 7. UNVERIFIED
 
+- The direction and the one tile a tick of his step off a player under him; whether Red-X also needs a recent hit on him
+  (the wiki says so, the sim does not ask).
 - The Altar-Door boss and Grimspike tiles; the bodyguards' first action on tick 0; their ranged reach (16).
 - The prayer read tick of the slam and Steelwill's bolt (cast tick here); the slam's end cycle beyond d 1 (never fired there).
 None of these changes how the fight plays from the standard start, so the encounter stays Available.

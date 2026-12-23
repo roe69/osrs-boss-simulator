@@ -8,13 +8,14 @@ import {
 import {
   ATTACK_SPEED, ATTACKS_PER_SPECIAL, CENTRE_SW, CHOKE, CONSUME, CONTAIN, CURSE_ATTACKS, CURSE_ORDER, DARKNESS, DASH, DASH_ENDS,
   DASH_FACE, DEFLECT_BACK, DRAG, FLY, FREEZE, MELEE_RUN, IMMUNE_MARGIN, POISON, TURMOIL, TURMOIL_SKILLS, INTRO, INTRO_FACE,
-  INTRO_IMMUNE, LEECH, LOC, LOC_SHAPE, MAGE_DESPAWN, MAGE_FIRST,
+  BARRIER, INTRO_IMMUNE, LEECH, LOC, LOC_SHAPE, MAGE_DESPAWN, MAGE_FIRST,
   MAGE_NO_PROJ_TICKS, MAGES, MAX_HIT, MSG, NEX_FLIGHT, NEX_HEIGHTS, NEXT_PHASE_DELAY, NPC, PHASE_FIRST, PHASE_SPECIALS, PHASES,
   PLAYER_START, PRAYED_KEEP, PRISON, REAVER_DESPAWN, REAVER_FIRST, REAVER_FLIGHT, REAVER_REACH, SACRIFICE, SAY, SEQ, SIPHON, SMASH,
   SOUL_SPLIT_DELAY, SOUND, SOUND_DELAY, SPECIAL_RECOVER, SPOT, THRESHOLD, WRATH, WRATH_BOLTS, WRATH_CLOUDS, WRATH_SLOPE,
   ZAROS_EXTRA, ZAROS_HEAL, MAGE_FLIGHT, FORM_ICON, darknessLevel, failSay, hitTicks, mageFlightEnd, mageSpawn, nexFlightEnd, nexSpawn, reaverSpawn,
   type Curse, type MageId, type Phase, type Special,
 } from './data';
+import { addRoomLocs } from '../godwars';
 
 const PLAYER: ActorRef = { kind: 'player', pid: 0 };
 const refOf = (n: NpcState): ActorRef => ({ kind: 'npc', index: n.index });
@@ -102,6 +103,7 @@ export function inDashStrip(end: Tile, p: Tile): boolean {
 export function createFight(ctx: EncounterContext): NexInstance {
   const o = readOptions(ctx.options);
   ctx.placePlayer(PLAYER_START);
+  addRoomLocs(ctx, [BARRIER]);
   const nex = ctx.spawnNpc(nexSpawn());
   const s: NexState = {
     nex, mages: new Map(), reavers: [], phase: 'intro', vulnerable: null, nextAction: Infinity, sinceSpecial: 0, specialIndex: 0,

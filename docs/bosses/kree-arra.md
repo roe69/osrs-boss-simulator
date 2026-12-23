@@ -22,7 +22,7 @@ Transcript facts used below: gfx and sounds the game puts on the player are sent
 
 - Region 11346 (44 << 8 | 82), plane 2. Walkable floor x 2824..2842, y 5296..5308 (19 x 13), a plain rectangle
   [MAP: buildCollision of the region]. The door is on the south wall at (2839, 5295); a player entering stands on
-  (2839, 5296) [OFF t353, GM 80 entries].
+  (2839, 5296) [OFF t353, GM 80 entries]. The door and the altar (2821, 5301) are clickable (`docs/bosses/graardor.md` 1).
 - Spawns (SW tiles) [GM 80 of 80, OFF t358]: Kree'arra (2832, 5302) facing south, Flight Kilisa (2833, 5297) south,
   Wingman Skree (2840, 5303) south, Flockleader Geerin (2828, 5299) west. Kree'arra is there when the player steps in;
   the bodyguards appear 5 ticks later [GM 80 of 80, OFF t353 -> t358].

@@ -4,8 +4,9 @@ import type { ActorRef, EncounterContext, EncounterInstance, EncounterOptions, H
 import {
   ATTACK_SOUND_DELAY, ATTACK_SPEED, FIRST_ATTACK, GEERIN_COMBAT, GEERIN_FLIGHT, GUARD_DESPAWN, GUARD_RANGE, GUARD_SEQ, GUARD_SPAWN_DELAY,
   KILISA_COMBAT, KNOCKBACK_CHANCE, KREE_DESPAWN, KREE_FLIGHT, KREE_SEQ, MAGIC_CHANCE, MAX_HIT, NPC, PLAYER_GFX_HEIGHT, SKREE_COMBAT,
-  SKREE_FLIGHT, SOUND, SOUND_RANGE, SPAWN, SPOT, STARTS, flightEnd, guardSpawn, kreeFlightEnd, kreeSpawn, landTicks, type StartMode,
+  SKREE_FLIGHT, ROOM_LOCS, SOUND, SOUND_RANGE, SPAWN, SPOT, STARTS, flightEnd, guardSpawn, kreeFlightEnd, kreeSpawn, landTicks, type StartMode,
 } from './data';
+import { addRoomLocs } from '../godwars';
 
 const PLAYER: ActorRef = { kind: 'player', pid: 0 };
 const refOf = (n: NpcState): ActorRef => ({ kind: 'npc', index: n.index });
@@ -76,6 +77,7 @@ export function createFight(ctx: EncounterContext): KreeInstance {
   const startTile = STARTS[o.start];
   const t0 = ctx.now;
   ctx.placePlayer(startTile);
+  addRoomLocs(ctx, ROOM_LOCS);
   const s: KreeState = {
     boss: null, minions: [], deaths: new Map(), attacks: [], knockbacks: [], nextAttack: t0 + FIRST_ATTACK.kree, forceKnock: false,
   };

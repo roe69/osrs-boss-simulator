@@ -137,6 +137,7 @@ describe('Graardor: attacks (wiki General_Graardor 15410456)', () => {
   it('never attacks from under him', () => {
     const r = start({ bodyguards: false });
     r.ctx().placePlayer(T(STARTS.Standard.graardor.x + 1, STARTS.Standard.graardor.y + 1));
+    r.s().redX = true;
     runN(r, 30);
     expect(r.s().attacks).toEqual([]);
   });

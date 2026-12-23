@@ -23,7 +23,8 @@ Ticks "+n" count from the say or seq that starts an action; "of N" counts record
 
 - Region 11601 (45 << 8 | 81), plane 0. The floor is a ring round four pits with a 3-wide cross of bridges, x
   2913..2938, y 5190..5216; bridges x 2924..2926 and y 5202..5204 [cache collision]. The player enters through the
-  barrier at (2909, 5202) and stands on (2914, 5203) when she appears [R6 kill 1].
+  barrier at (2909, 5202) and stands on (2914, 5203) when she appears [R6 kill 1]. The barrier is a multiloc (42967,
+  varbit 13184); the sim draws the form at 0, Ancient Barrier 42937, clickable with no effect (its form in a fight: UNVERIFIED).
 - Nex's SW tile (2924, 5202), the centre of the cross, facing west [R every kill]. Mages on the corners [R]: Fumus
   (2913, 5215), Umbra (2937, 5215), Cruor (2937, 5191), Glacies (2913, 5191), facing 1792 / 256 / 768 / 1280.
 

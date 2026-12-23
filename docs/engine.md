@@ -608,8 +608,8 @@ no extra rng is drawn.
   `ctx.stopSpotAnim(actorOrTile, id)` ends them now.
 - Clickable locs: `ctx.setLocClickable({ id, tile, rotation? }, true)` lists the loc in `WorldSnapshot.opLocs`
   (footprint from the loc def, sizes swapped on an odd rotation; no def = 1x1). The world menu shows its def ops
-  (loc colour cyan) when the tile under the cursor is in the footprint - the client picks locs by model, the sim
-  by tile. A choice sends `oploc`; the player paths to a tile sharing a side with the footprint (no wall between;
+  (loc colour cyan) when the cursor is on the model of a runtime loc (`PickResult.props`, one clickable loc per id; a
+  map loc is made one by adding it again with its own id) or the tile under it is in the footprint. A choice sends `oploc`; the player paths to a tile sharing a side with the footprint (no wall between;
   wall-shape reach is not modelled) and on arrival `EncounterInstance.onLocOp(loc, op, ctx)` runs once.
 - Npc ops: with `NpcController.onOp` set, an op other than the def's Attack op (else op 2) walks into melee reach
   and calls it once on arrival (also on an npc with no Attack op); without it every op attacks as before.

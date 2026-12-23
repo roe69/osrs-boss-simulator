@@ -52,7 +52,9 @@ export const SPOT = {
 } as const;
 
 /** Runtime locs (R loc_add_change_v2, shape 10; C names and collision). */
-export const LOC = { shadow: 42942, contain: 42943, prison: 42944 } as const;
+export const LOC = { shadow: 42942, contain: 42943, prison: 42944, barrier: 42937 } as const;
+/** The entrance's Ancient Barrier: the form its multiloc 42967 shows at varbit 13184 = 0 [C]. */
+export const BARRIER = { id: LOC.barrier, tile: { x: 2909, y: 5202, plane: 0 }, rotation: 3 } as const;
 export const LOC_SHAPE = 10;
 
 /** Area sounds [id, range] (R sound_area on the same tick as each action). */
